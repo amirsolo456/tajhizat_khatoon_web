@@ -1,13 +1,19 @@
 @model Product
-<article class="product-card"><a class="product-card-link" href="/product/@Uri.EscapeDataString(Model.Slug)">
+@{ var glass = ViewData["HomeGlass"] is true; }
+<article class="product-card @(glass?"home-product-card":null)"><a class="product-card-link" href="/product/@Uri.EscapeDataString(Model.Slug)">
     <partial name="_Media" model="new ProductMedia(Model)"/>
     <h3 class="product-card-title" title="@Model.Name">@Model.Name</h3>
+    @if(glass){<p class="home-product-description">@Model.Description</p>}
     <div class="product-card-pricing">
         <div class="product-card-price-value">
             @if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
             <partial name="_PriceDisplay" model="Model.Irr"/>
         </div>
-        <span class="product-card-details">جزئیات محصول <span aria-hidden="true" dir="ltr">‹</span></span>
+        @if(glass)
+        {
+            <span class="product-card-details home-product-bag" title="انتخاب محصول و افزودن به سبد خرید"><partial name="_HomeIcon" model='("bag")'/><span class="home-visually-hidden">مشاهده محصول و انتخاب مدل</span></span>
+        }
+        else {<span class="product-card-details">جزئیات محصول <span aria-hidden="true" dir="ltr">‹</span></span>}
     </div>
     <small class="stock-status product-card-stock">@(Model.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود" : "مدل نمایش‌داده‌شده ناموجود")</small>
 </a></article>

@@ -1,29 +1,73 @@
 @page
 @{
     ViewData["Title"] = "فروشگاه تجهیزات دامداری";
+    ViewData["HomeGlass"] = true;
     var categories = await Catalog.GetCategoriesAsync(HttpContext.RequestAborted);
     var brands = await Catalog.GetBrandsAsync(HttpContext.RequestAborted);
-    var products = await Catalog.SearchPageAsync(pageSize: 4, cancellationToken: HttpContext.RequestAborted);
+    var products = await Catalog.SearchPageAsync(pageSize: 8, cancellationToken: HttpContext.RequestAborted);
+    // Keep the existing published-catalog selection. No sales ranking or curated placements exist on master.
+    var featured = products.Items.Take(2).ToList();
+    var grid = products.Items.Skip(2).Take(6).ToList();
+    if (grid.Count == 0) { grid = products.Items.Take(6).ToList(); }
 }
 @if(TempData["CartNotice"] is string notice)
 {
     <div class="cart-notice" role="status">@notice <a href="/cart">مشاهده سبد خرید</a></div>
 }
 <partial name="_Banner"/>
-<h2 id="categories">دسته‌بندی محصولات</h2>
-<div class="categories">
-@foreach (var c in categories)
-{
-    <partial name="_CategoryCard" model="c"/>
-}
-</div>
-<div class="row"><h2>منتخب خاتون</h2><a href="/products">مشاهده همه ←</a></div>
-<partial name="_ProductGrid" model="products.Items"/>
-
-@if(brands.Count>0)
-{
-    <h2>برندها</h2>
-    <div class="brand-grid">
-        @foreach(var brand in brands){<partial name="_BrandCard" model="brand"/>}
+<section class="home-section home-categories" aria-labelledby="categories">
+    <h2 class="home-section-title" id="categories">دسته‌بندی محصولات</h2>
+    <div class="home-category-carousel" data-category-carousel>
+        <div class="home-category-track" data-category-track tabindex="0" role="region" aria-label="دسته‌بندی محصولات">
+            @foreach (var c in categories)
+            {
+                <partial name="_CategoryCard" model="c"/>
+            }
+        </div>
+        <div class="home-carousel-controls" hidden data-category-controls>
+            <button type="button" data-category-prev aria-label="دسته‌های قبلی">‹</button>
+            <button type="button" data-category-next aria-label="دسته‌های بعدی">›</button>
+        </div>
     </div>
+</section>
+@if(featured.Count > 0)
+{
+    <section class="home-section home-featured" aria-labelledby="home-featured-title">
+        <h2 class="home-section-title" id="home-featured-title">منتخب خاتون</h2>
+        @foreach(var product in featured)
+        {
+            <article class="home-featured-card">
+                <a href="/product/@Uri.EscapeDataString(product.Slug)" class="home-featured-link">
+                    <div class="home-featured-media"><partial name="_Media" model="new ProductMedia(product)"/></div>
+                    <div class="home-featured-copy">
+                        <h3>@product.Name</h3>
+                        <p>@product.Description</p>
+                        <span class="home-pill">مشاهده محصول <span aria-hidden="true">←</span></span>
+                    </div>
+                </a>
+            </article>
+        }
+    </section>
 }
+<section class="home-section home-products" aria-labelledby="home-products-title">
+    <h2 class="home-section-title" id="home-products-title">محصولات فروشگاه</h2>
+    @if(grid.Count > 0)
+    {
+        <partial name="_ProductGrid" model="grid"/>
+    }
+    else
+    {
+        <p class="home-empty">هنوز محصولی برای نمایش موجود نیست.</p>
+    }
+    <a class="home-pill home-all-products" href="/products">مشاهده همه محصولات <span aria-hidden="true">←</span></a>
+</section>
+@if(brands.Count > 0)
+{
+    <section class="home-section home-brands" aria-labelledby="home-brands-title">
+        <h2 class="home-section-title" id="home-brands-title">برندها</h2>
+        <div class="brand-grid">
+            @foreach(var brand in brands){<partial name="_BrandCard" model="brand"/>}
+        </div>
+    </section>
+}
+<partial name="_HomeReviews"/>

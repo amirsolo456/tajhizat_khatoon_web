@@ -1,1 +1,16 @@
+@if(ViewData["HomeGlass"] is true)
+{
+    <footer class="home-footer">
+        <div class="wrap home-footer-columns">
+            <div><partial name="_Logo"/><p>فروشگاه تخصصی تجهیزات دامداری</p></div>
+            <div><h2>دسترسی سریع</h2><a href="/">خانه</a><a href="/products">محصولات</a><a href="/#categories">دسته‌بندی‌ها</a></div>
+            <div><h2>حساب کاربری</h2><a href="/customer">ورود / حساب کاربری</a><a href="/cart">سبد خرید</a></div>
+        </div>
+        <div class="wrap home-copyright">تمام حقوق برای تجهیزات خاتون محفوظ است.</div>
+    </footer>
+}
+else
+{
 <footer><div class="wrap row"><partial name="_Logo"/><small>کاتالوگ آزمایشی · تصاویر و قیمت‌ها نمونه‌اند</small><a href="/products">فهرست محصولات</a></div></footer>
+
+}

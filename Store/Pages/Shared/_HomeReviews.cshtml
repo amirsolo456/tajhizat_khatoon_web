@@ -1,0 +1,11 @@
+@* Presentation-only scaffold. Render approved real reviews when a review source exists.
+   No reviews, identities, stars or ratings may be invented. Hidden until that integration. *@
+<template id="home-review-card-template">
+    <article class="home-review-card">
+        <div class="home-review-person">
+            <img class="home-review-avatar" alt="" width="56" height="56" loading="lazy"/>
+            <div><h3 data-review-name></h3><span data-review-rating></span></div>
+        </div>
+        <p data-review-text></p>
+    </article>
+</template>

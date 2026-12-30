@@ -1,0 +1,7 @@
+@model string
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" width="24" height="24">
+    @if(Model == "search") { <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/> }
+    else if(Model == "account") { <circle cx="12" cy="7" r="4"/><path d="M4.5 21v-2a7.5 7.5 0 0 1 15 0v2Z"/> }
+    else if(Model == "cart") { <path d="M2 3h3l3 13h11l3-10H6"/><circle cx="9" cy="20" r="1.2"/><circle cx="18" cy="20" r="1.2"/> }
+    else if(Model == "bag") { <rect x="4" y="7" width="16" height="14" rx="2"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/> }
+</svg>

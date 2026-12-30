@@ -13,8 +13,9 @@
 @if (noIndex) { <meta name="robots" content="noindex"> }
 @if (canonical is not null) { <link rel="canonical" href="@canonical"> }
 <link rel="stylesheet" href="~/theme.css" asp-append-version="true">
-</head><body>
+</head><body class="@(ViewData["HomeGlass"] is true ? "home-glass" : null)">
 <partial name="_Header"/>
 <main>@RenderBody()</main>
 <partial name="_Footer"/>
+@if(ViewData["HomeGlass"] is true){<script src="~/home.js" asp-append-version="true" defer></script>}
 </body></html>

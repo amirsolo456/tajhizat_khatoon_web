@@ -2,6 +2,29 @@
 @using Store.Services
 @inject CartService Cart
 @{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; var count=await Cart.CountAsync(Context,Context.RequestAborted); }
+@if(ViewData["HomeGlass"] is true)
+{
+    <header class="home-header"><div class="wrap home-header-row">
+        <partial name="_Logo"/>
+        <nav class="home-nav" aria-label="منوی اصلی">
+            <a href="/" aria-current="page">خانه</a>
+            <a href="/products">محصولات</a>
+            <details class="home-nav-categories">
+                <summary>دسته‌بندی‌ها</summary>
+                <div class="home-nav-menu">
+                    <a href="/#categories">همه دسته‌بندی‌ها</a>
+                    @foreach(var c in categories){<a href="/category/@Uri.EscapeDataString(c.Slug)">@c.Name</a>}
+                </div>
+            </details>
+        </nav>
+        <div class="home-header-actions">
+            <a href="/customer" aria-label="@(customer?"حساب کاربری":"ورود / ثبت‌نام")"><partial name="_HomeIcon" model='("account")'/><span class="home-visually-hidden">@(customer?"حساب کاربری":"ورود / ثبت‌نام")</span></a>
+            <a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><partial name="_HomeIcon" model='("cart")'/><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a>
+        </div>
+    </div></header>
+}
+else
+{
 <header><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
@@ -12,3 +35,5 @@
 <a href="/category/@Uri.EscapeDataString(c.Slug)">@c.Name</a>
 }
 </nav></header>
+
+}

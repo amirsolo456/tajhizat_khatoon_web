@@ -218,6 +218,62 @@ try{
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'touch switches back to image');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
     await viewport(320,720);await navigate('/products');await checkCards(320);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
+    // Dark homepage acceptance: exact catalogue URLs, 5 requested viewports, real geometry and full-page evidence.
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    for(const width of [1920,1440,1024,768,390]){
+        await viewport(width,width<600?844:1000);
+        await navigate('/');
+        const state=await evaluate(`(async()=>{
+            const root=document.documentElement;
+            const cards=[...document.querySelectorAll('.home-product-card')];
+            const box=e=>e.getBoundingClientRect();
+            const images=[...document.querySelectorAll('.home-product-card img,.home-featured-card img,.home-category-track img,.home-hero-slide:not([hidden]) img')];
+            for(const image of images){image.loading='eager';await image.decode();}
+            return {overflow:root.scrollWidth-root.clientWidth, count:cards.length,
+                hero:box(document.querySelector('.home-hero')).width,viewport:root.clientWidth,
+                columns:getComputedStyle(document.querySelector('.home-products .product-card-grid')).gridTemplateColumns.split(' ').length,
+                cards:cards.map(c=>({height:box(c).height,width:box(c).width, top:box(c).top,
+                    imageW:box(c.querySelector('.media')).width,imageH:box(c.querySelector('.media')).height,
+                    title:box(c.querySelector('.product-card-title')).top-box(c).top,
+                    price:box(c.querySelector('.product-card-pricing')).top-box(c).top,
+                    fit:c.querySelector('img')?getComputedStyle(c.querySelector('img')).objectFit:'contain'})),
+                categoryColumns:Math.round((document.querySelector('[data-category-track]').clientWidth+parseFloat(getComputedStyle(document.querySelector('[data-category-track]')).columnGap))/(box(document.querySelector('[data-category-track] .category')).width+parseFloat(getComputedStyle(document.querySelector('[data-category-track]')).columnGap))),
+                visibleSlides:document.querySelectorAll('[data-hero-slide]:not([hidden])').length,
+                headerCart:!!document.querySelector('header [data-cart-count]'),
+                body:document.body.classList.contains('home-glass')};
+        })()`);
+        assert.ok(state.body&&state.headerCart&&state.count>=2&&state.visibleSlides===1,JSON.stringify(state));
+        assert.ok(state.overflow<=3&&Math.abs(state.hero-state.viewport)<3,'home full-width and no overflow '+JSON.stringify(state));
+        assert.equal(state.columns,width>1024?3:2);assert.equal(state.categoryColumns,width>700?4:2);
+        for(const c of state.cards){
+            assert.ok(Math.abs(c.imageW-c.imageH)<2&&c.fit==='contain','square photo');
+            for(const other of state.cards.filter(o=>Math.abs(o.top-c.top)<4)){
+                for(const key of ['height','width','title','price'])assert.ok(Math.abs(c[key]-other[key])<2,'equal row '+key+' '+JSON.stringify(state));
+            }
+        }
+        const metrics=await command('Page.getLayoutMetrics');
+        const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+        await writeFile(join(screenshots,'home-glass-full-'+width+'.png'),Buffer.from(full.data,'base64'));
+        console.log('PASS: dark homepage '+width+'px');
+    }
+    await viewport(1440,900);await navigate('/');
+    await click('[data-hero-dot="1"]');
+    assert.equal(await evaluate("document.querySelector('[data-hero-dot=\"1\"]').getAttribute('aria-current')"),'true');
+    assert.equal(await evaluate("document.querySelectorAll('[data-hero-slide]:not([hidden])').length"),1);
+    await click('[data-category-next]');
+    await eventually(()=>evaluate("Math.abs(document.querySelector('[data-category-track]').scrollLeft)>5"),'category carousel next');
+    await click('[data-category-prev]');
+    await eventually(()=>evaluate("Math.abs(document.querySelector('[data-category-track]').scrollLeft)<5"),'category carousel previous');
+    await evaluate("document.querySelector('[data-hero-slide]:not([hidden]) input[type=search]').value='سرنگ';true");
+    await click('[data-hero-slide]:not([hidden]) button[type=submit]');
+    await eventually(()=>evaluate("location.pathname==='/products'&&location.search.includes('q=')&&document.readyState==='complete'"),'actual homepage search');
+    assert.equal(await evaluate("document.body.classList.contains('home-glass')"),false,'dark styling limited to homepage');
+    await navigate('/');
+    const destination=await evaluate("document.querySelector('.home-product-card .product-card-link').getAttribute('href')");
+    await click('.home-product-card .home-product-bag');
+    await eventually(()=>evaluate("location.pathname==="+JSON.stringify(destination)+"&&document.readyState==='complete'"),'card leads to real product selection');
+    await command('Emulation.setEmulatedMedia',{features:[]});
+    console.log('PASS: home hero controls, category navigation, real search, product destination, scoped design');
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/products');await checkCards(1366);
     // Real mouse hover: 250ms lift/zoom, soft shadow, no sibling movement, reset on exit.
