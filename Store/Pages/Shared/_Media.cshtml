@@ -2,8 +2,9 @@
 @{
     var p=Model.Product;
     var albumImages=p.GalleryImages??[];
+    var albumVideos=p.Videos??[];
     var items=albumImages.Select(x=>new {Url=x.Url,Thumbnail=x.ThumbnailUrl,Title=x.AlternativeText,Video=false,Order=x.DisplayOrder})
-        .OrderBy(x=>x.Order).ThenBy(x=>x.Video).ToList();
+        .Concat(albumVideos.Select(x=>new {Url=x.Url,Thumbnail=x.PosterUrl,Title=x.Title,Video=true,Order=x.DisplayOrder})).OrderBy(x=>x.Order).ThenBy(x=>x.Video).ToList();
     var first=items.FirstOrDefault();
 }
 <div class="product-gallery" data-product-gallery="@(Model.Detail?"true":null)">
@@ -14,14 +15,16 @@
     else if(Model.Detail&&first is not null)
     {
         <div class="media real-media" data-gallery-stage>
-            <img src="@first.Url" alt="@first.Title" decoding="async" width="640" height="640"/>
+            @if(first.Video){<video src="@first.Url" poster="@first.Thumbnail" controls preload="none" playsinline aria-label="@first.Title"></video>}
+            else {<img src="@first.Url" alt="@first.Title" decoding="async" width="640" height="640"/>}
         </div>
-        <div class="gallery-thumbnails" aria-label="آلبوم تصاویر">
+        <div class="gallery-thumbnails" aria-label="آلبوم تصاویر و فیلم‌ها">
             @foreach(var item in items)
             {
-                <button type="button" class="gallery-select" aria-pressed="@(item==first?"true":"false")" aria-label="@item.Title"
-                    data-gallery-image="@item.Url" data-gallery-alt="@item.Title">
+                <button type="button" class="gallery-select" aria-pressed="@(item==first?"true":"false")" aria-label="@(item.Video?"پخش فیلم: ":"تصویر: ")@item.Title"
+                    data-gallery-image="@(item.Video?null:item.Url)" data-gallery-video="@(item.Video?item.Url:null)" data-gallery-poster="@item.Thumbnail" data-gallery-alt="@item.Title">
                     <img src="@item.Thumbnail" alt="" loading="lazy" decoding="async" width="100" height="100"/>
+                    @if(item.Video){<span class="gallery-play" aria-hidden="true">▶</span>}
                 </button>
             }
         </div>

@@ -1,0 +1,32 @@
+@model AdminVideoEditorForm
+@using Store.Services
+@{
+    var row=Model.Row;
+    var id=row?.Id.ToString()??"new";
+}
+<section class="admin-media-row" data-video-id="@row?.Id">
+    @if(row is not null){
+        var source=VideoReferences.AdminUrl(row.Reference);
+        var poster=VideoReferences.AdminUrl(row.Poster);
+        @if(source is not null){<video src="@source" poster="@poster" width="240" controls preload="none" playsinline aria-label="@row.Title"></video>}
+        <p>@row.DurationSeconds ثانیه</p>
+    }
+    @if(!Model.Archived)
+    {
+        <form method="post" enctype="multipart/form-data" asp-page="/Admin/Media/Video" asp-route-id="@Model.ProductId" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+            <input type="hidden" name="Input.Revision" value="@Model.Revision"/>
+            @if(row is not null){<input type="hidden" name="Input.VideoId" value="@row.Id"/>}
+            <div class="admin-field"><label for="video-file-@id">@(row is null?"انتخاب فایل فیلم":"انتخاب فیلم جایگزین")</label><input id="video-file-@id" name="Input.File" type="file" accept=".mp4,.mov,video/mp4,video/quicktime" required="@(row is null)"/></div>
+            <partial name="_AdminTextField" model='new AdminField("Input.Title","عنوان فیلم",row?.Title,Required:true,Id:$"title-video-{id}")'/>
+            <partial name="_AdminNumberField" model='new AdminField("Input.Order","ترتیب نمایش",(row?.Order??Model.SuggestedOrder).ToString(),Required:true,Min:"0",Max:"10000",Id:$"order-video-{id}")'/>
+            <partial name="_AdminButton" model='new ActionButton(row is null?"بارگذاری فیلم":"ذخیره / جایگزینی فیلم",CssClass:"admin-button primary")'/>
+        </form>
+        @if(row is not null){
+            <form method="post" asp-page="/Admin/Media/Video" asp-route-id="@Model.ProductId" asp-page-handler="Remove" asp-antiforgery="true">
+                <input type="hidden" name="Input.Revision" value="@Model.Revision"/>
+                <input type="hidden" name="Input.VideoId" value="@row.Id"/>
+                <partial name="_AdminButton" model='new ActionButton("حذف از آلبوم",CssClass:"admin-button",Confirmation:"فیلم از نمایش خارج شود؟")'/>
+            </form>
+        }
+    }
+</section>

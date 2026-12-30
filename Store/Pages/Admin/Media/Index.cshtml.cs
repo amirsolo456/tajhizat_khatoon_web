@@ -6,11 +6,12 @@ namespace Store.Pages.Admin.Media;
 
 [RequestSizeLimit(MediaStorage.MaximumRequestBytes)]
 [RequestFormLimits(MultipartBodyLengthLimit=MediaStorage.MaximumBytes)]
-public sealed class IndexModel(CatalogMediaService media) : PageModel
+public sealed class IndexModel(CatalogMediaService media,ProductVideoService videos) : PageModel
 {
     public string Kind {get;private set;}="";
     public long Id {get;private set;}
     public MediaEditor Editor {get;private set;}=null!;
+    public IReadOnlyList<VideoRow> Videos {get;private set;}=[];
     [BindProperty] public MediaInput Input {get;set;}=new();
     [TempData] public string? Notice {get;set;}
     [TempData] public string? Failure {get;set;}
@@ -20,7 +21,7 @@ public sealed class IndexModel(CatalogMediaService media) : PageModel
         if(!CatalogMediaService.ValidKind(kind))return false;
         Kind=kind;Id=id;var editor=await media.GetAsync(kind,id,ct);
         if(editor is null)return false;
-        Editor=editor;return true;
+        Editor=editor;if(kind=="product")Videos=await videos.ListAsync(id,ct);return true;
     }
     public async Task<IActionResult> OnGetAsync(string kind,long id,CancellationToken ct)=>await LoadAsync(kind,id,ct)?Page():NotFound();
     public async Task<IActionResult> OnPostSaveAsync(string kind,long id,CancellationToken ct)=>await ChangeAsync(kind,id,false,ct);

@@ -782,6 +782,69 @@ namespace Store.Migrations
                     b.ToTable("ProductVariants", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.ProductVideo", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DurationSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileReference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("PixelHeight")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PixelWidth")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PosterReference")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FileReference")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "DisplayOrder");
+
+                    b.ToTable("ProductVideos", "dbo");
+                });
+
             modelBuilder.Entity("Store.Data.VariantAttributeValue", b =>
                 {
                     b.Property<long>("ProductVariantId")
@@ -1036,6 +1099,18 @@ namespace Store.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("Store.Data.ProductVideo", b =>
+                {
+                    b.HasOne("Store.Data.Product", "Product")
+                        .WithMany("Videos")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductVideos_Products");
+
+                    b.Navigation("Product");
+                });
+
             modelBuilder.Entity("Store.Data.VariantAttributeValue", b =>
                 {
                     b.HasOne("Store.Data.AttributeValue", "AttributeValue")
@@ -1088,6 +1163,8 @@ namespace Store.Migrations
                     b.Navigation("Specifications");
 
                     b.Navigation("Variants");
+
+                    b.Navigation("Videos");
                 });
 
             modelBuilder.Entity("Store.Data.ProductVariant", b =>

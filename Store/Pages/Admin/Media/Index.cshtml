@@ -25,7 +25,12 @@
         @foreach(var row in gallery){<partial name="_AdminMediaEditorForm" model='new AdminMediaEditorForm("product",editor.Revision,editor.Archived,false,row)'/>}
         @if(!editor.Archived&&gallery.Count<20){<partial name="_AdminMediaEditorForm" model='new AdminMediaEditorForm("product",editor.Revision,false,false,SuggestedOrder:gallery.Count)'/>}
     </section>
-
+    <section id="detail-videos" class="admin-media-section">
+        <h2>۳. فیلم‌های آلبوم صفحه جزئیات</h2>
+        <p>MP4 یا MOV؛ حداکثر ۶۰ مگابایت، ۲ دقیقه و ۵ فیلم. فیلم بعد از پردازش در کنار عکس‌ها قابل انتخاب و پخش است.</p>
+        @foreach(var row in Model.Videos){<partial name="_AdminVideoEditorForm" model='new AdminVideoEditorForm(Model.Id,editor.Revision,editor.Archived,row)'/>}
+        @if(!editor.Archived&&Model.Videos.Count<5){<partial name="_AdminVideoEditorForm" model='new AdminVideoEditorForm(Model.Id,editor.Revision,false,SuggestedOrder:Model.Videos.Count)'/>}
+    </section>
 }
 else
 {

@@ -14,6 +14,7 @@ public sealed partial class MediaStorage
     public const int MaximumSide = 8192;
     public const long MaximumPixels = 24_000_000;
     private readonly string root;
+    internal string StorageRoot=>root;
     private readonly SemaphoreSlim slots = new(2, 2);
 
     [GeneratedRegex(@"\A[a-f0-9]{32}(?:-thumb)?\.webp\z", RegexOptions.CultureInvariant)]

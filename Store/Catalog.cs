@@ -3,13 +3,14 @@ namespace Store;
 public record Category(string Slug, string Name,string? ImageUrl=null);
 public record CatalogBrand(string Name,string? LogoUrl=null);
 public record CatalogImage(string Url,string ThumbnailUrl,string AlternativeText,int DisplayOrder=0);
+public record CatalogVideo(string Url,string PosterUrl,string Title,int DisplayOrder,int DurationSeconds);
 public record ProductMedia(Product Product,bool Detail=false);
 public record ProductSpecificationInfo(string Name,string Value,string? Unit);
 public record PriceTierInfo(int MinimumQuantity,int? MaximumQuantity,long Irr);
 public record CatalogVariantInfo(long Id,string Sku,string? Model,string? Color,string? Capacity,string? Power,string? Size,long RetailIrr,long AvailableQuantity,IReadOnlyList<string> Attributes,IReadOnlyList<PriceTierInfo> Tiers);
 public record PriceQuote(long VariantId,string Sku,int Quantity,long UnitIrr,long TotalIrr,long AvailableQuantity);
 public record Product(Category Category, string Slug, string Name, string Sku, long Irr,
-    string Description, long AvailableQuantity = 0, int VariantCount = 1, IReadOnlyList<ProductSpecificationInfo>? Specifications = null, IReadOnlyList<CatalogVariantInfo>? Variants = null,IReadOnlyList<CatalogImage>? Images=null,CatalogBrand? Brand=null,CatalogImage? CardImage=null,IReadOnlyList<CatalogImage>? GalleryImages=null);
+    string Description, long AvailableQuantity = 0, int VariantCount = 1, IReadOnlyList<ProductSpecificationInfo>? Specifications = null, IReadOnlyList<CatalogVariantInfo>? Variants = null,IReadOnlyList<CatalogImage>? Images=null,CatalogBrand? Brand=null,CatalogImage? CardImage=null,IReadOnlyList<CatalogImage>? GalleryImages=null,IReadOnlyList<CatalogVideo>? Videos=null);
 
 public record CatalogPage(IReadOnlyList<Product> Items, int Page, int PageSize, int TotalCount)
 {

@@ -7,7 +7,7 @@ namespace Store.Data;
 public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options) : IdentityDbContext<AdminUser, AdminRole, long>(options)
 {
     public DbSet<Category> Categories => Set<Category>(); public DbSet<Brand> Brands => Set<Brand>(); public DbSet<Product> Products => Set<Product>();
-    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>(); public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>(); public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<ProductCategory> ProductCategories => Set<ProductCategory>(); public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>(); public DbSet<ProductImage> ProductImages => Set<ProductImage>(); public DbSet<ProductVideo> ProductVideos => Set<ProductVideo>();
     public DbSet<AttributeDefinition> AttributeDefinitions => Set<AttributeDefinition>(); public DbSet<AttributeValue> AttributeValues => Set<AttributeValue>(); public DbSet<ProductSpecification> ProductSpecifications => Set<ProductSpecification>();
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
@@ -108,6 +108,17 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.HasIndex(x => new { x.ProductId, x.DisplayOrder });
             e.HasOne(x => x.Product).WithMany(x => x.Images).HasForeignKey(x => x.ProductId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductImages_Products");
+        });
+        b.Entity<ProductVideo>(e =>
+        {
+            e.ToTable("ProductVideos");
+            e.Property(x=>x.FileReference).HasMaxLength(80);
+            e.Property(x=>x.PosterReference).HasMaxLength(80);
+            e.Property(x=>x.Title).HasMaxLength(300);
+            e.HasIndex(x=>x.FileReference).IsUnique();
+            e.HasIndex(x=>new {x.ProductId,x.DisplayOrder});
+            e.HasOne(x=>x.Product).WithMany(x=>x.Videos).HasForeignKey(x=>x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductVideos_Products");
         });
         b.Entity<AttributeDefinition>(e =>
         {

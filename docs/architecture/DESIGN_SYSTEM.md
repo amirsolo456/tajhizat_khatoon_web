@@ -45,3 +45,7 @@ Warehouse and inventory workflows reuse the shared RTL form, status, button and 
 ## 006-E feedback: card and gallery separation
 
 The existing ProductImages.IsFeatured flag designates the single dedicated card image; other photos are independent detail-gallery entries. No gallery photo is promoted automatically. The editor uses separate forms for both roles, links from product list/edit, and opens after saving a draft. The detail album has a keyboard-operable thumbnail selector loaded only on detail pages.
+
+## 006-E selectable video album
+
+The management page groups three sections: card image, independent detail gallery, and detail video uploads, all in the same page. Media videos use unique server-side references, explicit title/order, a bounded form, and administrator-only previews. On product details the shared media component combines gallery photos with video poster thumbnails sorted by display order (photos before videos at ties). Keyboard-operable buttons update one stage, indicate selection with aria-pressed, and start video playback only after explicit selection. Switching away stops the previous video. A detail gallery with no media retains its labeled placeholder; list cards load only the dedicated thumbnail. Video player is responsive and uses browser controls, preload none for initial video, and no store-wide scripts.

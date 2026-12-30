@@ -30,7 +30,7 @@ public sealed class Product : AuditedEntity
     public long? BrandId { get; set; } public Brand? Brand { get; set; } public string? SeoTitle { get; set; } public string? SeoDescription { get; set; }
     public bool IsPublished { get; set; }
     public ICollection<ProductCategory> ProductCategories { get; } = []; public ICollection<ProductVariant> Variants { get; } = [];
-    public ICollection<ProductImage> Images { get; } = []; public ICollection<ProductSpecification> Specifications { get; } = [];
+    public ICollection<ProductImage> Images { get; } = []; public ICollection<ProductVideo> Videos { get; } = []; public ICollection<ProductSpecification> Specifications { get; } = [];
 }
 public sealed class ProductCategory { public long ProductId { get; set; } public Product Product { get; set; } = null!; public long CategoryId { get; set; } public Category Category { get; set; } = null!; }
 public sealed class ProductVariant : AuditedEntity
@@ -41,6 +41,13 @@ public sealed class ProductVariant : AuditedEntity
     public ICollection<VariantAttributeValue> AttributeValues { get; } = []; public ICollection<InventoryBalance> InventoryBalances { get; } = []; public ICollection<PriceTier> PriceTiers { get; } = [];
 }
 public sealed class ProductImage : AuditedEntity { public long ProductId { get; set; } public Product Product { get; set; } = null!; public string FileReference { get; set; } = ""; public string? AlternativeText { get; set; } public int DisplayOrder { get; set; } public bool IsFeatured { get; set; } public string? DerivativeReference { get; set; } }
+public sealed class ProductVideo : AuditedEntity
+{
+    public long ProductId {get;set;} public Product Product {get;set;}=null!;
+    public string FileReference {get;set;}=""; public string PosterReference {get;set;}="";
+    public string Title {get;set;}=""; public int DisplayOrder {get;set;}
+    public int DurationSeconds {get;set;} public int PixelWidth {get;set;} public int PixelHeight {get;set;} public long SizeBytes {get;set;}
+}
 public sealed class AttributeDefinition : AuditedEntity { public string Name { get; set; } = ""; public string Slug { get; set; } = ""; public ICollection<AttributeValue> Values { get; } = []; }
 public sealed class AttributeValue : AuditedEntity { public long AttributeDefinitionId { get; set; } public AttributeDefinition Definition { get; set; } = null!; public string Value { get; set; } = ""; public ICollection<VariantAttributeValue> Variants { get; } = []; }
 public sealed class ProductSpecification : AuditedEntity { public long ProductId { get; set; } public Product Product { get; set; } = null!; public string Name { get; set; } = ""; public string Value { get; set; } = ""; public string? Unit { get; set; } }

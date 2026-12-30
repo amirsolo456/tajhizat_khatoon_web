@@ -83,6 +83,8 @@ builder.Services.AddScoped<WarehouseAdminService>();
 builder.Services.AddScoped<InventoryQueryService>();
 builder.Services.AddSingleton<MediaStorage>();
 builder.Services.AddScoped<CatalogMediaService>();
+builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
+builder.Services.AddScoped<ProductVideoService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 
@@ -170,6 +172,17 @@ static async Task<IResult> DeliverMedia(string reference, bool admin, CatalogMed
 }
 app.MapGet("/media/{reference}", (string reference,CatalogMediaService c,MediaStorage m,HttpContext h,CancellationToken ct)=>DeliverMedia(reference,false,c,m,h,ct));
 app.MapGet("/admin/media/file/{reference}", (string reference,CatalogMediaService c,MediaStorage m,HttpContext h,CancellationToken ct)=>DeliverMedia(reference,true,c,m,h,ct)).RequireAuthorization("AdminOnly");
+static async Task<IResult> DeliverVideo(string reference,bool admin,ProductVideoService videos,IVideoStorage storage,HttpContext context,CancellationToken ct)
+{
+    if(!await videos.IsVisibleAsync(reference,admin,ct))return Results.NotFound();
+    var stream=storage.Open(reference);if(stream is null)return Results.NotFound();
+    context.Response.Headers["X-Content-Type-Options"]="nosniff";
+    context.Response.Headers["Cache-Control"]=admin?"private, no-store":"public, max-age=60, must-revalidate";
+    var movie=reference.EndsWith(".mp4",StringComparison.Ordinal);
+    return Results.File(stream,movie?"video/mp4":"image/png",enableRangeProcessing:movie);
+}
+app.MapGet("/media/video/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,false,v,s,h,ct));
+app.MapGet("/admin/media/video-file/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,true,v,s,h,ct)).RequireAuthorization("AdminOnly");
 app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
     Results.Text(publishing.IndexingEnabled
         ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /api/\nDisallow: /components\n"

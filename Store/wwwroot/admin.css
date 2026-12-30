@@ -7,3 +7,4 @@
 .admin-media-row .admin-form{flex:1;min-width:min(100%,240px)}
 
 .admin-media-section{padding:var(--gap);margin-block:var(--gap);border:1px solid var(--light);border-radius:var(--radius);background:var(--white)}
+.admin-media-row video{max-width:100%;object-fit:contain;background:var(--background);border-radius:var(--radius)}

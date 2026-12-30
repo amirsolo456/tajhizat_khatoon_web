@@ -45,13 +45,16 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
             images.Select(ToImage).ToList(),
             p.Brand is {IsActive:true,IsArchived:false} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null,
             images.FirstOrDefault(i=>i.IsFeatured) is {} card?ToImage(card):null,
-            includeSpecifications?images.Where(i=>!i.IsFeatured).Select(ToImage).ToList():null);
+            includeSpecifications?images.Where(i=>!i.IsFeatured).Select(ToImage).ToList():null,
+            includeSpecifications?p.Videos.Where(v=>VideoReferences.IsReference(v.FileReference)&&VideoReferences.IsReference(v.PosterReference))
+                .OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Select(v=>new CatalogVideo(VideoReferences.PublicUrl(v.FileReference)!,VideoReferences.PublicUrl(v.PosterReference)!,v.Title,v.DisplayOrder,v.DurationSeconds)).ToList():null);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
     {
         var item = await WithDisplayData(Published().Where(p => p.Slug == slug))
             .Include(p=>p.Images.Where(i=>i.IsActive&&!i.IsArchived).OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Take(21))
+            .Include(p=>p.Videos.Where(v=>v.IsActive&&!v.IsArchived).OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Take(5))
             .Include(p => p.Specifications.Where(s => s.IsActive && !s.IsArchived))
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0))
                 .ThenInclude(v => v.PriceTiers.Where(t=>t.IsActive&&!t.IsArchived))
