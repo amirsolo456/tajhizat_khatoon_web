@@ -13,7 +13,7 @@ Branch: `feature/cart-orders-008`, based on the owner-approved 007 (including mi
 
 ## Local rehearsal (after owner approval of this migration)
 
-The current actual original database is already phase 007. Do not copy test records into it, enable automatic existing-database migration, or run the phase 007 promotion script to apply phase 008. Stop debugging; back up the original and restore a **separate** named test copy, or use the existing approved `KhatoonEquipmentDb_Rehearsal` if suitable. From the repository root, run one PowerShell command at a time:
+The current actual original database is already phase 007. Do not copy test records into it or enable automatic existing-database migration. The dedicated `scripts/Upgrade-LocalMain008.ps1` helper defaults to a fresh restored-copy rehearsal; `-ApplyToMain` explicitly opts into in-place promotion after the backup, migration, row-count, empty-new-table, media and database-integrity checks pass. Stop debugging; back up the original and restore a **separate** named test copy, or use the existing approved `KhatoonEquipmentDb_Rehearsal` if suitable. From the repository root, run one PowerShell command at a time:
 
 ```powershell
 $env:ASPNETCORE_ENVIRONMENT = 'Production'

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008]
+    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008]
   workflow_dispatch:
 permissions:
   contents: read
@@ -245,8 +245,8 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { throw 'CI local upgrade failed' }
 
-          # The preceding 007 helper is deliberately pinned to 007. This isolated runner also checks the additive 008 migration.
-          dotnet ef database update 20261230203500_AddShoppingCart --project Store --startup-project Store --connection $env:ConnectionStrings__KhatoonEquipmentDb
+          # Run the actual 008 promotion helper on the synthetic LocalDB, not a user's database.
+          & .\scripts\Upgrade-LocalMain008.ps1 -ApplyToMain
           if ($LASTEXITCODE -ne 0) { throw 'CI LocalDB cart migration failed' }
           $localCs = $env:ConnectionStrings__KhatoonEquipmentDb -replace 'Encrypt=True','Encrypt=False'
           $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
