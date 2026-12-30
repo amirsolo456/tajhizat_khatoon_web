@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
@@ -12,7 +13,7 @@ namespace Store.Pages.Customer;
 [EnableRateLimiting("customer-otp")]
 public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider protection) : PageModel
 {
-    [BindProperty] public string Code {get;set;}="";
+    [BindProperty,Required(ErrorMessage="کد تأیید را وارد کنید.")] public string Code {get;set;}="";
     public string MaskedPhone {get;private set;}="";
     private (Guid Id,string Phone)? Challenge()
     {

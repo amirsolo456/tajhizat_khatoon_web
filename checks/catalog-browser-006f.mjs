@@ -151,6 +151,25 @@ try{
     await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='archived'"),'confirmed archive');
     assert.equal((await fetch(base+'/product/ci-video-product')).status,404);
     console.log('PASS: 006-F real Chrome desktop/mobile RTL, responsive forms/tables, actual video playback, keyboard selection, confirmation cancel/accept');
+    if(process.env.CustomerAuth__Provider==='Development'){
+        await viewport(390,844);
+        await navigate('/customer/login');await layout('customer-login-mobile',390);
+        await evaluate("document.querySelector('[name=Phone]').value='09120000004';true");
+        await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'OTP verification page');
+        await evaluate('document.fonts.ready.then(()=>true)');
+        await layout('customer-verify-mobile',390);
+        const testOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000004 ')).at(-1)?.split(' ')[1];
+        assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
+        await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
+        await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase().replace(/\/$/,'')==='/customer'&&document.readyState==='complete'"),'customer account after OTP');
+        await evaluate('document.fonts.ready.then(()=>true)');
+        await layout('customer-account-mobile',390);
+        await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);
+        console.log('PASS: 007 actual customer OTP browser sign-in, RTL mobile/desktop account pages');
+    }
+
 } finally {
     if(socket)socket.close();chrome.kill();
     await delay(200);await rm(profile,{recursive:true,force:true}).catch(()=>{});

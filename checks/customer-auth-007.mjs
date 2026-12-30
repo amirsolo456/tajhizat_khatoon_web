@@ -34,10 +34,10 @@ const expiry=session();assert.equal((await issue(expiry,'+989120000002')).status
 const customer=session();assert.equal((await issue(customer,'00989120000003')).status,302);const valid=await code('+989120000003'),opaque=customer.cookies.get('Khatoon.CustomerOtp');assert.ok(opaque&&!opaque.includes(valid));
 let r=await verify(customer,valid);assert.equal(r.status,302);assert.match(r.headers.get('location'),/\/customer/i);assert.ok(r.headers.getSetCookie().some(c=>c.startsWith('Khatoon.Customer=')&&/httponly/i.test(c)));
 assert.equal((await customer.request('/admin')).status,302,'customer cannot enter admin');
-let h=await page(customer,'/customer');assert.match(h,/\+989120000003/);assert.match((await customer.request('/customer')).headers.get('cache-control'),/no-store/);
+let h=await page(customer,'/customer');assert.ok(/(?:\+|&#x2B;|&#43;)989120000003/i.test(h),'verified normalized phone displayed');assert.match((await customer.request('/customer')).headers.get('cache-control'),/no-store/);
 assert.equal((await customer.request('/customer',{Name:'Test customer'})).status,400);
 assert.equal((await customer.request('/customer',{Name:'Synthetic customer',Phone:'09120000004',Id:'1',IsActive:'false',__RequestVerificationToken:token(h)})).status,302);
-h=await page(customer,'/customer');assert.ok(h.includes('Synthetic customer'));assert.ok(h.includes('+989120000003'));
+h=await page(customer,'/customer');assert.ok(h.includes('Synthetic customer'));assert.ok(/(?:\+|&#x2B;|&#43;)989120000003/i.test(h),'phone remains verified and unchanged');
 assert.equal((await customer.request('/customer/logout')).status,302);assert.equal((await customer.request('/customer')).status,200,'GET does not sign out');
 assert.equal((await customer.request('/customer/logout',{})).status,400);
 assert.equal((await customer.request('/customer/logout',{__RequestVerificationToken:token(h)})).status,302);

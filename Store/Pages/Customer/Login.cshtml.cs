@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication;
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -12,7 +13,7 @@ public sealed class LoginModel(CustomerPhoneAuth auth,IDataProtectionProvider pr
 {
     internal const string ChallengeCookie="Khatoon.CustomerOtp";
     internal const string Purpose="Khatoon.CustomerOtp.v1";
-    [BindProperty] public string Phone {get;set;}="";
+    [BindProperty,Required(ErrorMessage="شماره موبایل را وارد کنید.")] public string Phone {get;set;}="";
     public bool Enabled=>auth.Enabled;
     public async Task<IActionResult> OnGetAsync()
         =>(await HttpContext.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded?RedirectToPage("/Customer/Index"):Page();
