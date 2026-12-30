@@ -1,0 +1,2 @@
+@model Store.AdminSelectModel
+<div class="admin-field"><label for="@Model.Name-search">@Model.Label</label><input id="@Model.Name-search" class="admin-select-search" type="search" placeholder="جستجو…" data-target="@Model.Name" /><select id="@Model.Name" name="@Model.Name"><option value="">انتخاب کنید</option>@foreach (var option in Model.Options) { <option value="@option.Value" selected="@(option.Selected || option.Value == Model.Value)">@option.Label</option> }</select></div>

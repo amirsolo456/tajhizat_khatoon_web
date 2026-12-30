@@ -17,3 +17,7 @@ Check wide and narrow RTL layouts, focus visibility, labels, keyboard navigation
 ## Stabilization
 
 Admin and login pages use the shared Button and PriceDisplay partials where applicable and admin brand colors consume the same generated theme variables. Pagination is a reusable partial. The administrator's full product editing workflow, reusable field/editor controls, and media library are the next design-system extension; sample field partials are not yet full input components.
+
+## Admin component extension
+
+The administration surface uses shared Razor partials in `Store/Pages/Shared` for fields, selectors, status badges, validation, notifications, image placeholders, modal actions and pagination. Configuration is passed through `Store/AdminComponentModels.cs`; page-specific business rules remain in PageModels/services. Admin colors continue to come from the generated theme token source; `admin.css` contains layout and component rules only.

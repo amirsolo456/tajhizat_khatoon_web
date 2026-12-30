@@ -60,6 +60,8 @@ builder.Services.AddRateLimiter(options =>
             : RateLimitPartition.GetNoLimiter("read"));
 });
 builder.Services.AddScoped<ICatalog, EfCatalog>();
+builder.Services.AddScoped<PricingService>();
+builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 

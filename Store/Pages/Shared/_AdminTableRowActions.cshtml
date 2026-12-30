@@ -1,0 +1,2 @@
+@model IReadOnlyList<Store.ActionButton>
+<div class="admin-row-actions">@foreach (var action in Model) { <partial name="_AdminButton" model="action" /> }</div>

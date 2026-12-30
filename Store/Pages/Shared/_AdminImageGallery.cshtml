@@ -1,0 +1,2 @@
+@model IReadOnlyList<string>
+<div class="admin-image-gallery">@foreach (var image in Model) { <img src="@image" alt="تصویر محصول" loading="lazy" /> }</div>

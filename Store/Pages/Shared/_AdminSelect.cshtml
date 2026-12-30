@@ -1,0 +1,7 @@
+@model Store.AdminSelectModel
+<div class="admin-field">
+	<label for="@Model.Name">@Model.Label@(Model.Required ? " *" : "")</label>
+	<select id="@Model.Name" name="@Model.Name" required="@(Model.Required ? "required" : null)">
+		@foreach (var option in Model.Options) { <option value="@option.Value" selected="@(option.Selected || option.Value == Model.Value)" disabled="@(option.Disabled ? "disabled" : null)">@option.Label</option> }
+	</select>
+</div>

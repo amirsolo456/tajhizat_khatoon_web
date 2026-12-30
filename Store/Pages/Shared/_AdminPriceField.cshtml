@@ -1,0 +1,6 @@
+@model Store.AdminField
+<div class="admin-field">
+	<label for="@Model.Name">@Model.Label (تومان)@(Model.Required ? " *" : "")</label>
+	<input id="@Model.Name" name="@Model.Name" type="number" min="0" step="1" inputmode="numeric" value="@Model.Value" required="@(Model.Required ? "required" : null)" />
+	<small>مقدار نهایی در سرور به ریال تبدیل و اعتبارسنجی می‌شود.</small>
+</div>
