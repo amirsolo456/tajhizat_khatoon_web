@@ -61,7 +61,7 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             var label=string.Join(" · ",new[]{variant.Model,variant.Color,variant.Capacity,variant.Power,variant.Size}.Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(attributes));
             var image=product.Images.FirstOrDefault(x=>MediaStorage.IsReference(x.FileReference));
             return new CartLine(variant.Id,product.Slug,product.PersianName,variant.Sku,label,eligible&&image is not null?MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference):null,
-                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,available?.AvailableQuantity??0,eligible);
+                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible);
         }).ToList();
         return new(lines,owner.CustomerId.HasValue,pending);
     }

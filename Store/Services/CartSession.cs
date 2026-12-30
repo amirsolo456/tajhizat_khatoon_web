@@ -31,7 +31,8 @@ public sealed class CartSession(IDataProtectionProvider protection,IWebHostEnvir
             return expiry>DateTime.UtcNow?new(parts[0],Hash(parts[0]),expiry):null;
         }
         catch(CryptographicException){return null;}
-        catch(ArgumentOutOfRangeException){return null;}
+        catch(FormatException){return null;}
+        catch(ArgumentException){return null;}
     }
     internal static GuestCartIdentity NewGuest()
     {

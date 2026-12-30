@@ -5,7 +5,7 @@ if(process.env.KHATOON_INTEGRATION_TEST!=='disposable-ci')throw new Error('Dispo
 const base='http://127.0.0.1:5187';
 function session(){const cookies=new Map();return {cookies,request:async(path,fields)=>{
     const headers={};if(cookies.size)headers.cookie=[...cookies].map(([k,v])=>k+'='+v).join('; ');
-    const r=await fetch(base+path,{headers,redirect:'manual',...(fields?{method:'POST',body:new URLSearchParams(fields)}:{})});
+    const r=await fetch(base+path,{headers,redirect:'manual',...(fields?{method:'POST',body:fields instanceof FormData?fields:new URLSearchParams(fields)}:{})});
     for(const c of r.headers.getSetCookie()){const pair=c.split(';')[0],i=pair.indexOf('=');if(pair.slice(i+1))cookies.set(pair.slice(0,i),pair.slice(i+1));else cookies.delete(pair.slice(0,i));}
     return r;
 }}}
@@ -16,7 +16,7 @@ async function product(slug){const r=await fetch(base+'/api/catalog/'+slug);asse
 function state(h){const rows=[...h.matchAll(/<article\b[^>]*data-cart-variant="(\d+)"[^>]*data-cart-quantity="(\d+)"[^>]*data-cart-eligible="(true|false)"[^>]*>/g)].map(m=>({id:Number(m[1]),quantity:Number(m[2]),eligible:m[3]==='true',tag:m[0]}));const count=Number(h.match(/data-cart-count="(\d+)"/)?.[1]);assert.equal(count,rows.reduce((n,r)=>n+r.quantity,0),'header contains total units');return rows;}
 async function cart(s){const r=await s.request('/cart');assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);return state(await r.text());}
 async function add(s,p,v,qty,extra={}){const h=await page(s,'/product/'+p.slug);return s.request('/cart?handler=Add',{variantId:v.id,quantity:qty,productSlug:p.slug,__RequestVerificationToken:token(h),...extra});}
-async function change(s,handler,id,qty){const h=await page(s,'/cart');return s.request('/cart?handler='+handler,{variantId:id,...(qty!==undefined?{quantity:qty}:{}),__RequestVerificationToken:token(h)});}
+async function change(s,handler,id,qty){let h=await page(s,'/cart');if(!h.includes('__RequestVerificationToken'))h=await page(s,'/product/injector-5');return s.request('/cart?handler='+handler,{variantId:id,...(qty!==undefined?{quantity:qty}:{}),__RequestVerificationToken:token(h)});}
 async function signIn(s,phone){let h=await page(s,'/customer/login');let r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});
     // Existing 007 tests share the same loopback IP; wait for its rate-limit window rather than bypass it.
     if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/login');r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});}
@@ -26,6 +26,12 @@ async function signIn(s,phone){let h=await page(s,'/customer/login');let r=await
 }
 async function logout(s){const h=await page(s,'/customer');const r=await s.request('/customer/logout',{__RequestVerificationToken:token(h)});assert.equal(r.status,302);}
 sql('prepare');const before=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];
+// Exercise the real media uploader and verify the cart consumes that same dedicated thumbnail.
+const admin=session();let adminHtml=await page(admin,'/account/login');assert.equal((await admin.request('/account/login',{'Input.Email':process.env.AdminBootstrap__Email,'Input.Password':process.env.AdminBootstrap__Password,__RequestVerificationToken:token(adminHtml)})).status,302);
+adminHtml=await page(admin,'/admin/products?q=KH-101');const productId=adminHtml.match(/<tr data-product-id="(\d+)"/)[1];const mediaPath='/admin/media/product/'+productId;
+adminHtml=await page(admin,mediaPath);const revision=adminHtml.match(/<input[^>]*name="Input.Revision"[^>]*value="([^"]+)"/)[1];
+const file=new FormData();file.set('Input.Revision',revision);file.set('Input.Alt','Synthetic cart photo');file.set('Input.Order','0');file.set('Input.Featured','true');file.set('Input.File',new Blob([Buffer.from('UklGRkwAAABXRUJQVlA4IEAAAADQAwCdASpAAEAAPm02mEkkIqKhIggAgA2JaQB2AAAgbqagCvELcgAA/ueL///Abr4tpl//87B/Zv70eAAAAAAA','base64')]),'cart.webp');file.set('__RequestVerificationToken',token(adminHtml));
+assert.equal((await admin.request(mediaPath+'?handler=Save',file)).status,302);
 const a=await product('injector-5'),b=await product('shears-500'),multi=await product('ci-c-test'),blade=await product('blade-13'),heater=await product('heater-fan');
 const va=a.variants[0],vb=b.variants[0],vnew=multi.variants.find(v=>v.sku==='CI-C-NEW'),vroot=multi.variants.find(v=>v.sku==='CI-C-ROOT');assert.ok(vnew&&vroot);assert.ok(va.availableQuantity>=10);
 const guest=session(),other=session();assert.deepEqual(await cart(guest),[]);assert.ok(!guest.cookies.has('Khatoon.Cart'),'empty GET not issued cookie');
@@ -35,9 +41,9 @@ const quoteResponse=await guest.request('/cart?handler=Quote',{variantId:va.id,q
 assert.deepEqual(await cart(guest),[],'view/quote does not create line');
 for(const q of [0,-1,va.availableQuantity+1]){assert.equal((await add(guest,a,va,q)).status,302);assert.deepEqual(await cart(guest),[],'invalid add does not change cart');}
 assert.equal((await add(guest,a,va,1,{productSlug:b.slug})).status,302);assert.deepEqual(await cart(guest),[],'variant must match submitted product');
-assert.equal((await add(guest,a,va,2,{priceIrr:1,customerId:999,cartId:999})).status,302);let rows=await cart(guest);assert.equal(rows.length,1);assert.equal(rows[0].quantity,2);assert.match(rows[0].tag,new RegExp('data-cart-unit-irr="'+va.retailIrr+'"'),'server price only');
+assert.equal((await add(guest,a,va,2,{priceIrr:1,customerId:999,cartId:999})).status,302);let rows=await cart(guest);assert.equal(rows.length,1);assert.equal(rows[0].quantity,2);assert.match(rows[0].tag,new RegExp('data-cart-unit-irr="'+va.retailIrr+'"'),'server price only');assert.ok(a.cardImage?.thumbnailUrl&&(await page(guest,'/cart')).includes(a.cardImage.thumbnailUrl),'real product thumbnail displayed');assert.equal((await fetch(base+a.cardImage.thumbnailUrl)).headers.get('content-type'),'image/webp');const reopened=session();reopened.cookies.set('Khatoon.Cart',guest.cookies.get('Khatoon.Cart'));assert.equal((await cart(reopened))[0].quantity,2,'cart persisted across browser session with cookie');
 assert.deepEqual(await cart(other),[]);await change(other,'Remove',va.id);assert.equal((await cart(guest))[0].quantity,2,'other browser cannot modify owner cart');
-const forged=session();forged.cookies.set('Khatoon.Cart',guestToken.slice(0,-2)+'xx');assert.deepEqual(await cart(forged),[],'tampered guest token cannot access cart');
+const forged=session();forged.cookies.set('Khatoon.Cart',guestToken.slice(0,-2)+'xx');assert.deepEqual(await cart(forged),[],'tampered guest token cannot access cart');forged.cookies.set('Khatoon.Cart','not-a-protected%token');assert.deepEqual(await cart(forged),[],'malformed token fails closed');
 await add(guest,a,va,1);assert.equal((await cart(guest))[0].quantity,3,'same SKU combines');
 const postToken=token(await page(guest,'/cart'));await Promise.all([1,2].map(()=>guest.request('/cart?handler=Increase',{variantId:va.id,__RequestVerificationToken:postToken})));assert.equal((await cart(guest))[0].quantity,5,'serialized concurrent increments');
 await change(guest,'Decrease',va.id);assert.equal((await cart(guest))[0].quantity,4);await change(guest,'Set',va.id,5);assert.equal((await cart(guest))[0].quantity,5);
