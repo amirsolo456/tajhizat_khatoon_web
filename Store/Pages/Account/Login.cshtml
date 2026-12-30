@@ -1,0 +1,12 @@
+@page
+@model Store.Pages.Account.LoginModel
+@{ Layout = "_Layout"; ViewData["Title"] = "ورود مدیر"; }
+<section class="auth-card" dir="rtl">
+<h1>ورود مدیریت</h1>
+<form method="post">
+<div asp-validation-summary="ModelOnly" class="validation"></div>
+<label asp-for="Input.Email">ایمیل</label><input asp-for="Input.Email" autocomplete="username" />
+<label asp-for="Input.Password">رمز عبور</label><input asp-for="Input.Password" autocomplete="current-password" />
+<label><input asp-for="Input.RememberMe" /> مرا به خاطر بسپار</label>
+<button class="button primary" type="submit">ورود</button>
+</form></section>

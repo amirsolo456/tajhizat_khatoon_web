@@ -1,0 +1,12 @@
+@page "/category/{slug}"
+@{
+    var slug = RouteData.Values["slug"]?.ToString();
+    var c = (await Catalog.GetCategoriesAsync()).FirstOrDefault(x=>x.Slug==slug);
+    var categoryItems = c is null ? [] : await Catalog.SearchAsync(null, c.Slug);
+    if(c==null){ Response.StatusCode=404; }
+    ViewData["Title"]=c?.Name ?? "دسته پیدا نشد";
+}
+<h1>@ViewData["Title"]</h1>
+@if(c!=null){
+<partial name="_ProductGrid" model="categoryItems"/>
+}

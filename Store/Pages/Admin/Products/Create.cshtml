@@ -1,0 +1,4 @@
+@page
+@model Store.Pages.Admin.Products.CreateModel
+@{ ViewData["Title"] = "افزودن محصول"; }
+<h1>افزودن محصول</h1><form method="post" class="admin-form"><div asp-validation-summary="ModelOnly" class="validation"></div><label asp-for="Input.PersianName">نام فارسی</label><input asp-for="Input.PersianName" /><label asp-for="Input.Slug">نامک یکتا</label><input asp-for="Input.Slug" dir="ltr" /><label asp-for="Input.Sku">SKU</label><input asp-for="Input.Sku" dir="ltr" /><label asp-for="Input.RetailPriceToman">قیمت خرده‌فروشی (تومان)</label><input asp-for="Input.RetailPriceToman" type="number" min="0" /><label asp-for="Input.Description">توضیحات</label><textarea asp-for="Input.Description"></textarea><label><input asp-for="Input.Publish" /> انتشار</label><button class="admin-button primary" type="submit">ذخیره</button></form>

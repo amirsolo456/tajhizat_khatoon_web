@@ -1,0 +1,18 @@
+@page "/components"
+@inject IWebHostEnvironment Env
+@{
+    if(!Env.IsDevelopment()){Response.StatusCode=404; Layout=null; return;}
+    ViewData["Title"]="نمونه اجزا";
+    var products = await Catalog.GetItemsAsync();
+}
+<h1>@ViewData["Title"]</h1>
+<p>سربرگ شامل جستجو و دکمه است. <a href="/">نمایش بنر و دسته‌ها</a></p>
+<div class="row">
+<partial name="_BrandCard" model='new string("خاتون")'/>
+<partial name="_Dropdown"/>
+<partial name="_Checkbox"/>
+<partial name="_RadioButton"/>
+<partial name="_QuantitySelector"/>
+<partial name="_Modal"/>
+</div>
+<partial name="_ProductGrid" model="products.Take(2)"/>

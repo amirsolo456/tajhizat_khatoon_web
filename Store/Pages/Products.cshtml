@@ -1,0 +1,9 @@
+@page "/products"
+@{
+    var term = Request.Query["q"].ToString().Trim();
+    var items = await Catalog.SearchAsync(term);
+    ViewData["Title"]=term.Length==0?"همه محصولات":$"نتایج جستجو برای «{term}»";
+}
+<h1>@ViewData["Title"]</h1>
+@if(items.Count==0){<p>کالایی پیدا نشد. <a href="/products">همه محصولات را ببینید</a></p>}
+<partial name="_ProductGrid" model="items"/>

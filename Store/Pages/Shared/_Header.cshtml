@@ -1,0 +1,11 @@
+@{ var categories = await Catalog.GetCategoriesAsync(); }
+<header><div class="wrap row">
+<partial name="_Logo"/>
+<form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
+<a href="/products">همه محصولات ←</a></div>
+<nav class="wrap" aria-label="دسته‌های محصولات">
+<a href="/#categories">☰　دسته‌بندی‌ها</a>
+@foreach(var c in categories){
+<a href="/category/@c.Slug">@c.Name</a>
+}
+</nav></header>

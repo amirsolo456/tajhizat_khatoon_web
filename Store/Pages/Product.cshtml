@@ -1,0 +1,17 @@
+@page "/product/{slug}"
+@{
+    var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!);
+    if(p==null){ Response.StatusCode=404; }
+    ViewData["Title"]=p?.Name ?? "محصول پیدا نشد";
+    ViewData["Description"]=p?.Description;
+}
+@if(p!=null){
+<article class="detail">
+<partial name="_Media" model="p"/>
+<div><a href="/category/@p.Category.Slug">@p.Category.Name</a>
+<h1>@p.Name</h1><small>کد کالا <bdi>@p.Sku</bdi></small>
+<p>@p.Description</p>
+<partial name="_PriceDisplay" model="p.Irr"/>
+<p>قیمت نمونه · امکان خرید فعال نیست</p></div>
+</article>
+}else{<h1>@ViewData["Title"]</h1>}

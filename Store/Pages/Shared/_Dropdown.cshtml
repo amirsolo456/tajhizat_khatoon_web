@@ -1,0 +1,2 @@
+@{ var categories = await Catalog.GetCategoriesAsync(); }
+<label>دسته <select>@foreach(var c in categories){<option>@c.Name</option>}</select></label>

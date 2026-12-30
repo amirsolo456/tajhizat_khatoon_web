@@ -1,0 +1,5 @@
+@page
+@model Store.Pages.Admin.IndexModel
+@{ ViewData["Title"] = "داشبورد"; }
+<h1>داشبورد مدیریت</h1><p class="admin-muted">آمار زنده از پایگاه داده SQL Server</p>
+<div class="admin-stats"><div><span>کل محصولات</span><strong>@Model.TotalProducts</strong></div><div><span>منتشرشده</span><strong>@Model.PublishedProducts</strong></div><div><span>پیش‌نویس</span><strong>@Model.DraftProducts</strong></div><div><span>دسته‌بندی</span><strong>@Model.Categories</strong></div><div><span>برند</span><strong>@Model.Brands</strong></div><div><span>تنوع محصول</span><strong>@Model.Variants</strong></div><div><span>موجودی کم</span><strong>@Model.LowStock</strong></div><div><span>ناموجود</span><strong>@Model.OutOfStock</strong></div></div>

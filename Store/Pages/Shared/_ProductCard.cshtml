@@ -1,0 +1,7 @@
+@model Product
+<article><a href="/product/@Model.Slug">
+<partial name="_Media" model="Model"/>
+<small>@Model.Category.Name</small>
+<h3>@Model.Name</h3>
+<partial name="_PriceDisplay" model="Model.Irr"/>
+</a></article>

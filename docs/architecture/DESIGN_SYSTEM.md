@@ -1,0 +1,15 @@
+# تجهیزات خاتون · Design system
+
+Use Persian, RTL, Vazirmatn and semantic HTML. The visual identity uses primary green for actions, dark green for headings, light green for illustrations, white surfaces and a soft grey background. Keep the layout lightweight and responsive. Premier1Supplies is a shopping and navigation reference only. Use original artwork and clearly label temporary product media.
+
+## Generation
+
+Edit design/tokens.json for colors, font, type sizes, spacing, radius, shadow parameters, mobile breakpoint and motion duration. Lengths use CSS pixels and Flutter logical pixels. Motion uses milliseconds. Edit design/store.css for component rules. Run `node design/generate.mjs` at root. Keep generated Store/wwwroot/theme.css and lib/design/theme.dart together. Never edit generated output directly. The generator substitutes BREAKPOINT for media queries. The storefront self-hosts Vazirmatn with OFL.txt. Register Vazirmatn as a Flutter font asset when wiring portal entry points.
+
+## Components
+
+Store/Pages/Shared owns one partial each for Header, Footer, Logo, Banner, CategoryCard, BrandCard, ProductGrid, ProductCard, PriceDisplay, Media, Icon, Button, TextField, NumberField, Dropdown, Checkbox, RadioButton, QuantitySelector and Modal. Use the shared layout and pass data through models. ProductGrid iterates products and delegates each to ProductCard. Only PriceDisplay converts IRR for Razor. The development showcase includes sample controls. Promote sample labels and options to model inputs when used by real forms.
+
+Flutter portal code imports lib/design/widgets.dart for KhatoonSurface and KhatoonButton. Add each further reusable widget once here or in a shared design library as portal features arrive. Never copy page-specific product layouts. Bind each card to a product DTO and keep pricing decisions on the server.
+
+Check wide and narrow RTL layouts, focus visibility, labels, keyboard navigation, reduced motion and readable Persian digits. Use meaningful alt text for real product photography. Decorative icons should remain hidden from assistive technology.

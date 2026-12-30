@@ -1,0 +1,6 @@
+@page
+@model Store.Pages.Admin.ProductsModel
+@{ ViewData["Title"] = "محصولات"; }
+<div class="admin-title-row"><div><h1>محصولات</h1><p class="admin-muted">مدیریت کاتالوگ و موجودی</p></div><a class="admin-button primary" href="/admin/products/create">افزودن محصول</a></div>
+<form method="get" class="admin-filter"><input name="q" value="@Model.Query" placeholder="جستجوی نام یا SKU" /><select name="published"><option value="">همه وضعیت‌ها</option><option value="true">منتشرشده</option><option value="false">پیش‌نویس</option></select><button class="admin-button" type="submit">جستجو</button></form>
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>محصول</th><th>SKU</th><th>قیمت تومان</th><th>موجودی</th><th>وضعیت</th><th></th></tr></thead><tbody>@foreach (var item in Model.Items) { <tr><td>@item.Name</td><td dir="ltr">@item.Sku</td><td>@((item.PriceIrr / 10).ToString("N0"))</td><td>@item.Stock</td><td><span class="status @(!item.Published ? "draft" : "published")">@(item.Published ? "منتشرشده" : "پیش‌نویس")</span></td><td><a href="/admin/products/edit/@item.Id">ویرایش</a></td></tr> } @if (!Model.Items.Any()) { <tr><td colspan="6">محصولی یافت نشد.</td></tr> }</tbody></table></div>
