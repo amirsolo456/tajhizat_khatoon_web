@@ -1,0 +1,37 @@
+name: Store verification
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [stabilization/core-005]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore
+        run: dotnet restore checks/Store.Checks/Store.Checks.csproj
+      - name: Build storefront and verification checks
+        run: dotnet build checks/Store.Checks/Store.Checks.csproj --configuration Release --no-restore
+      - name: Execute regression checks
+        run: dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build
+      - name: Check generated design assets
+        run: |
+          node --check design/smoke.mjs
+          node design/generate.mjs
+          git diff --exit-code -- Store/wwwroot/theme.css lib/design/theme.dart
+      - name: Check ignored IDE artifacts
+        run: |
+          git check-ignore -v .vs/test.tmp
+          git check-ignore -v Microsoft/Windows/PowerShell/cache
+          git check-ignore -v Store/bin/test.dll
