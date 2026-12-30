@@ -114,7 +114,7 @@ jobs:
             sleep 2
           done
           if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
-          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/customer-auth-007.mjs || ! node checks/catalog-browser-006f.mjs; then
+          if ! node checks/catalog-browser-006f.mjs --home-preview || ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/customer-auth-007.mjs || ! node checks/catalog-browser-006f.mjs; then
             cat "$RUNNER_TEMP/khatoon-server.log"
             exit 1
           fi

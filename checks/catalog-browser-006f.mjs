@@ -96,6 +96,18 @@ try{
     await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
+    if(process.argv.includes('--home-preview')){
+        // Capture the untouched development seed, before regression cases insert unusual fixtures.
+        await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+        for(const width of [1920,1440,1024,768,390]){
+            await viewport(width,width<600?844:1000);await navigate('/');
+            const metrics=await command('Page.getLayoutMetrics');
+            const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+            await writeFile(join(screenshots,'home-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
+        }
+        console.log('PASS: clean disposable development catalog homepage screenshots');
+    } else {
+
     await viewport(1366,900);
     await navigate('/account/login');
     // Credentials are ephemeral, masked and kept inside the isolated browser. Never capture the login form with values.
@@ -361,6 +373,7 @@ try{
         console.log('PASS: 007 actual customer OTP browser sign-in, RTL mobile/desktop account pages');
     }
 
+    }
 } finally {
     if(socket)socket.close();chrome.kill();
     await delay(200);await rm(profile,{recursive:true,force:true}).catch(()=>{});

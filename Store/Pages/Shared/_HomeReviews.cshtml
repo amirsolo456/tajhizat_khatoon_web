@@ -1,5 +1,11 @@
 @* Presentation-only scaffold. Render approved real reviews when a review source exists.
    No reviews, identities, stars or ratings may be invented. Hidden until that integration. *@
+<template id="home-review-section-template">
+    <section class="home-section home-reviews" aria-labelledby="home-reviews-title">
+        <h2 class="home-section-title" id="home-reviews-title">نظرات مشتریان</h2>
+        <div class="home-review-grid" data-home-reviews></div>
+    </section>
+</template>
 <template id="home-review-card-template">
     <article class="home-review-card">
         <div class="home-review-person">
