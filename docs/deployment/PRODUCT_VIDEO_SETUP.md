@@ -4,6 +4,14 @@ This extension preserves the user's existing ProductImages table and references.
 
 ## Host configuration
 
+On Windows x64, the verified WinGet identifier Gyan.FFmpeg installs both executables (restart Visual Studio/PowerShell after installation to refresh PATH):
+
+```powershell
+winget install --id Gyan.FFmpeg --exact
+ffmpeg -version
+ffprobe -version
+```
+
 Install up-to-date trusted FFmpeg and FFprobe builds with H.264 libx264 and AAC support from the OS package manager or the official FFmpeg download references (https://ffmpeg.org/download.html). The app calls the standalone executables; it does not redistribute FFmpeg. Review the license of the chosen distribution; builds with libx264 are GPL. Run the application as a restricted service account and keep FFmpeg patched. The tool must have read/write access only to the intended media/staging directory, never privileged access. FFmpeg/FFprobe are approved external runtime requirements.
 
 Set an absolute persistent Media:StoragePath outside the repository, webroot, publish and bin folders. Video files live in its videos subdirectory. Configure full executable paths if not on the host's PATH.
@@ -27,7 +35,9 @@ The supplied source schema report had the two original migration rows, 202603010
 1. Back up the current SQL Server DB, and restore to a separate test name (and use a distinct persistent media directory).
 2. In the solution root, using the .NET 10 SDK and the compatible dotnet-ef 10.0.16 tool, generate the idempotent script for inspection:
    ```powershell
+   $env:ASPNETCORE_ENVIRONMENT = "Production"
    dotnet ef migrations script --idempotent --project Store --startup-project Store --output KhatoonReviewedMigrations.sql
+   Remove-Item Env:ASPNETCORE_ENVIRONMENT
    ```
 3. Inspect the migration history, the reconcile step if pending, and the ProductVideos create-table/FK/index step. Apply only to the confirmed restored test DB (e.g. select that DB explicitly in SSMS and execute the reviewed script). Verify migration history, existing row counts, product URLs and administrator access. Never run against the original without the owner's explicit approval and backup.
 4. Configure the application to use that restored database through development user secrets and the separate media folder, then run Store. Do not set Database:ApplyPendingMigrations on an unidentified DB.
