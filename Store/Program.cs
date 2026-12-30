@@ -81,6 +81,8 @@ builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<WarehouseAdminService>();
 builder.Services.AddScoped<InventoryQueryService>();
+builder.Services.AddSingleton<MediaStorage>();
+builder.Services.AddScoped<CatalogMediaService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 
@@ -157,6 +159,17 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+static async Task<IResult> DeliverMedia(string reference, bool admin, CatalogMediaService catalogMedia, MediaStorage media, HttpContext context, CancellationToken ct)
+{
+    if (!await catalogMedia.IsVisibleAsync(reference,admin,ct)) return Results.NotFound();
+    var stream=media.Open(reference);if(stream is null)return Results.NotFound();
+    context.Response.Headers["X-Content-Type-Options"]="nosniff";
+    // Revalidate visibility after a product is unpublished; private previews are never cached.
+    context.Response.Headers["Cache-Control"]=admin?"private, no-store":"public, max-age=60, must-revalidate";
+    return Results.File(stream,"image/webp",enableRangeProcessing:false);
+}
+app.MapGet("/media/{reference}", (string reference,CatalogMediaService c,MediaStorage m,HttpContext h,CancellationToken ct)=>DeliverMedia(reference,false,c,m,h,ct));
+app.MapGet("/admin/media/file/{reference}", (string reference,CatalogMediaService c,MediaStorage m,HttpContext h,CancellationToken ct)=>DeliverMedia(reference,true,c,m,h,ct)).RequireAuthorization("AdminOnly");
 app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
     Results.Text(publishing.IndexingEnabled
         ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /api/\nDisallow: /components\n"

@@ -32,7 +32,7 @@
             @if(brand){<partial name="_AdminTextField" model='new AdminField("Input.Country","کشور",input.Country)'/>}
             @if(specification){<partial name="_AdminTextField" model='new AdminField("Input.Value","مقدار",input.Value,Required:true)'/><partial name="_AdminTextField" model='new AdminField("Input.Unit","واحد",input.Unit)'/>}
         </div>
-        @if(category||brand){<partial name="_AdminTextArea" model='new AdminField("Input.Description","توضیحات",input.Description)'/><p class="admin-muted">@(category?"تصویر دسته":"لوگوی برند"): @(string.IsNullOrWhiteSpace(Model.Selected?.MediaReference)?"هنوز ثبت نشده":"مرجع موجود محفوظ است"). بارگذاری امن در مرحله 006-E اضافه می‌شود.</p>}
+        @if(category||brand){<partial name="_AdminTextArea" model='new AdminField("Input.Description","توضیحات",input.Description)'/><p class="admin-muted">@(category?"تصویر دسته":"لوگوی برند"): @(string.IsNullOrWhiteSpace(Model.Selected?.MediaReference)?"هنوز ثبت نشده":"مرجع موجود محفوظ است").</p>}
         <div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>
         @if(Model.EditId.HasValue){<partial name="_AdminButton" model='new ActionButton("انصراف",Model.Link(),CssClass:"admin-button")'/>}</div>
     </form>
@@ -51,6 +51,7 @@ else { <p class="admin-muted">رکورد بایگانی‌شده قابل ویر
     <tr data-metadata-id="@row.Id" data-status="@row.Status"><td>@row.Name</td>@if(hasSlug){<td dir="ltr">@row.Slug</td>}@if(category){<td>@(row.ParentName??"—")</td><td>@row.SortOrder</td>}@if(brand){<td>@row.Country</td>}@if(specification){<td>@row.Value</td><td>@row.Unit</td>}
         <td><partial name="_AdminStatusBadge" model='new AdminStatus(row.Archived?"بایگانی‌شده":row.Active?"فعال":"غیرفعال",row.Status)'/></td>
         <td><div class="admin-row-actions">
+            @if((category||brand)&&!row.Archived){<partial name="_AdminButton" model='new ActionButton(category?"تصویر دسته":"لوگوی برند",$"/admin/media/{(category?"category":"brand")}/{row.Id}",CssClass:"admin-button")'/>}
             @if(definition){<partial name="_AdminButton" model='new ActionButton("مقادیر",$"/admin/attributes/values?scopeId={row.Id}",CssClass:"admin-button")'/>}
             @if(Model.CanEdit)
             {

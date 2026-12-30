@@ -37,3 +37,7 @@ Admin number and price components share the same underlying field renderer, supp
 ## 006-D inventory views
 
 Warehouse and inventory workflows reuse the shared RTL form, status, button and pagination system. `_InventoryFilter` centralizes warehouse/SKU filtering across balances and movement history. The adjustment page displays the selected physical/reserved/available figures, requires a reason and explicit submission confirmation, and never edits a historical ledger row. No generated theme changes.
+
+## 006-E media components
+
+`_AdminImageUploader` and `_AdminImageGallery` are reused for product gallery, category and brand references. Shared controls edit alt, display order and featured selection; the shared confirmation button removes media from display without physical deletion. `_Media` remains the single public product presentation: cards load only the featured thumbnail lazily, details use the optimized image and additional lazy thumbnail links. Category cards and brand cards retain labeled fallbacks. All public CSS is generated from design/store.css.

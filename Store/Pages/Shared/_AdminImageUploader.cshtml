@@ -1,2 +1,9 @@
-@model Store.AdminField
-<div class="admin-field"><label for="@Model.Name">@Model.Label</label><input id="@Model.Name" name="@Model.Name" type="file" accept="image/jpeg,image/png,image/webp" /><small>فقط JPEG، PNG و WebP معتبر پذیرفته می‌شود.</small></div>
+@model AdminField
+@{
+    var id=Model.Id??Model.Name.Replace('.','_');
+}
+<div class="admin-field">
+    <label for="@id">@Model.Label</label>
+    <input id="@id" name="@Model.Name" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required="@Model.Required"/>
+    <small>فقط JPEG، PNG و WebP معتبر پذیرفته می‌شود.</small>
+</div>

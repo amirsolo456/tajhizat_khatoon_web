@@ -1,6 +1,6 @@
 @model Product
 <article><a href="/product/@Uri.EscapeDataString(Model.Slug)">
-    <partial name="_Media" model="Model"/>
+    <partial name="_Media" model="new ProductMedia(Model)"/>
     <small>@Model.Category.Name</small>
     <h3>@Model.Name</h3>
     @if (Model.VariantCount > 1) { <small>از</small> }

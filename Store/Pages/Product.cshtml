@@ -22,11 +22,12 @@
 @if (p is not null)
 {
     <article class="detail">
-        <partial name="_Media" model="p"/>
+        <partial name="_Media" model="new ProductMedia(p,true)"/>
         <div>
             <a href="/category/@Uri.EscapeDataString(p.Category.Slug)">@p.Category.Name</a>
             <h1>@p.Name</h1><small>کد کالا <bdi>@(selected?.Sku??p.Sku)</bdi></small>
             <p>@p.Description</p>
+            @if(p.Brand is not null){<partial name="_BrandCard" model="p.Brand"/>}
             @if(p.Specifications is { Count: > 0 })
             {
                 <h2>مشخصات فنی</h2>

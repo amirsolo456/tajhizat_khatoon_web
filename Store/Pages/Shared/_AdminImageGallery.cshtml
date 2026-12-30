@@ -1,2 +1,7 @@
-@model IReadOnlyList<string>
-<div class="admin-image-gallery">@foreach (var image in Model) { <img src="@image" alt="تصویر محصول" loading="lazy" /> }</div>
+@model Store.Services.MediaRow
+@using Store.Services
+@{
+    var preview=MediaStorage.AdminUrl(Model.Thumbnail)??MediaStorage.AdminUrl(Model.Reference);
+}
+@if(preview is not null){<img src="@preview" alt="@Model.Alt" width="160" height="160" loading="lazy"/>}
+else {<p>مرجع قدیمی؛ برای نمایش امن جایگزین کنید.</p>}

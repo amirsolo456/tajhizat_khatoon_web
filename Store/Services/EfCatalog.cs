@@ -19,6 +19,7 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0))
                 .ThenInclude(v => v.InventoryBalances.Where(i => i.IsActive && !i.IsArchived
                     && i.Warehouse.IsActive && !i.Warehouse.IsArchived))
+            .Include(p=>p.Brand)
             .AsSplitQuery();
 
     private static Product? Map(Data.Product p, string? categorySlug = null, bool includeSpecifications = false)
@@ -31,18 +32,24 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var variant = variants.FirstOrDefault();
         if (category is null || variant is null) return null;
         var stock = variant.InventoryBalances.Sum(i => i.OnHandQuantity - i.ReservedQuantity);
-        return new Product(new Category(category.Category.Slug, category.Category.DisplayName),
+        return new Product(new Category(category.Category.Slug, category.Category.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(category.Category.ImageReference))),
             p.Slug, p.PersianName, variant.Sku, variant.RetailPriceIrr,
             p.FullDescription ?? p.ShortDescription ?? "", stock, variants.Count,
             includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null,
             includeSpecifications ? variants.Select(v => new CatalogVariantInfo(v.Id,v.Sku,v.Model,v.Color,v.Capacity,v.Power,v.Size,v.RetailPriceIrr,
                 v.InventoryBalances.Sum(i=>i.OnHandQuantity-i.ReservedQuantity),v.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived).OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value).ToList(),
-                PricingService.EffectiveTiers(v,DateTime.UtcNow))).ToList() : null);
+                PricingService.EffectiveTiers(v,DateTime.UtcNow))).ToList() : null,
+            p.Images.OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id)
+                .Where(i=>MediaStorage.IsReference(i.FileReference)).Select(i=>new CatalogImage(
+                    MediaStorage.PublicUrl(i.FileReference)!,MediaStorage.PublicUrl(i.DerivativeReference)??MediaStorage.PublicUrl(i.FileReference)!,
+                    string.IsNullOrWhiteSpace(i.AlternativeText)?p.PersianName:i.AlternativeText)).ToList(),
+            p.Brand is {IsActive:true,IsArchived:false} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
     {
         var item = await WithDisplayData(Published().Where(p => p.Slug == slug))
+            .Include(p=>p.Images.Where(i=>i.IsActive&&!i.IsArchived).OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Take(20))
             .Include(p => p.Specifications.Where(s => s.IsActive && !s.IsArchived))
             .Include(p => p.Variants.Where(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0))
                 .ThenInclude(v => v.PriceTiers.Where(t=>t.IsActive&&!t.IsArchived))
@@ -54,10 +61,19 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
 
     public async Task<IReadOnlyList<Category>> GetCategoriesAsync(CancellationToken cancellationToken = default)
     {
-        return categories ??= await db.Categories.AsNoTracking()
+        if(categories is not null)return categories;
+        var rows=await db.Categories.AsNoTracking()
             .Where(x => x.IsActive && !x.IsArchived)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => new Category(x.Slug, x.DisplayName)).ToListAsync(cancellationToken);
+            .Select(x => new {x.Slug,x.DisplayName,x.ImageReference}).ToListAsync(cancellationToken);
+        return categories=rows.Select(x=>new Category(x.Slug,x.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(x.ImageReference)))).ToList();
+    }
+
+    public async Task<IReadOnlyList<CatalogBrand>> GetBrandsAsync(CancellationToken cancellationToken=default)
+    {
+        var brands=await db.Brands.AsNoTracking().Where(b=>b.IsActive&&!b.IsArchived)
+            .OrderBy(b=>b.Name).ThenBy(b=>b.Id).Take(24).Select(b=>new {b.Name,b.LogoReference}).ToListAsync(cancellationToken);
+        return brands.Select(b=>new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference)))).ToList();
     }
 
     public async Task<CatalogPage> SearchPageAsync(string? query = null, string? categorySlug = null,
@@ -88,7 +104,8 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var totalPages = Math.Max(1, (int)Math.Ceiling((double)count / pageSize));
         page = Math.Clamp(CatalogRules.Page(page), 1, totalPages);
         var items = await WithDisplayData(q.OrderBy(p => p.PersianName).ThenBy(p => p.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize)).ToListAsync(cancellationToken);
+            .Skip((page - 1) * pageSize).Take(pageSize))
+            .Include(p=>p.Images.Where(i=>i.IsActive&&!i.IsArchived).OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Take(1)).ToListAsync(cancellationToken);
         return new CatalogPage(items.Select(p => Map(p, categorySlug)).OfType<Product>().ToList(), page, pageSize, count);
     }
 }

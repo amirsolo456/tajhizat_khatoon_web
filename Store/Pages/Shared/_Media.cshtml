@@ -1,2 +1,24 @@
-@model Product
-<div class="media"><partial name="_Icon" model="Model.Category"/><small>طرح نمونه</small></div>
+@model ProductMedia
+@{
+    var p=Model.Product;
+    var primary=p.Images?.FirstOrDefault();
+}
+<div class="product-gallery">
+    @if(primary is not null)
+    {
+        <div class="media real-media">
+            @if(Model.Detail){<img src="@primary.Url" alt="@primary.AlternativeText" decoding="async" width="640" height="640"/>}
+            else {<img src="@primary.ThumbnailUrl" alt="@primary.AlternativeText" loading="lazy" decoding="async" width="400" height="400"/>}
+        </div>
+        @if(Model.Detail&&p.Images is {Count:>1})
+        {
+            <div class="gallery-thumbnails">
+                @foreach(var photo in p.Images.Skip(1))
+                {
+                    <a href="@photo.Url"><img src="@photo.ThumbnailUrl" alt="@photo.AlternativeText" loading="lazy" decoding="async" width="100" height="100"/></a>
+                }
+            </div>
+        }
+    }
+    else {<div class="media"><partial name="_Icon" model="p.Category"/><small>طرح نمونه</small></div>}
+</div>

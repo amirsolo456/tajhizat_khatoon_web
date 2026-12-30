@@ -1,0 +1,55 @@
+@page "{kind}/{id:long}"
+@model Store.Pages.Admin.Media.IndexModel
+@using Store.Services
+@{
+    ViewData["Title"]="مدیریت تصاویر";
+    var product=Model.Kind=="product";
+}
+<div class="admin-title-row"><h1>مدیریت تصاویر · @Model.Editor.Name</h1><partial name="_AdminButton" model='new ActionButton("بازگشت",Model.Back,CssClass:"admin-button")'/></div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
+<p class="admin-muted">JPEG، PNG یا WebP؛ حداکثر ۱۰ مگابایت و ۲۴ مگاپیکسل. فایل اصلی ذخیره نمی‌شود.</p>
+@if(!Model.Editor.Archived)
+{
+    @if(product||Model.Editor.Rows.Count==0)
+    {
+        <h2>افزودن تصویر</h2>
+        <form method="post" enctype="multipart/form-data" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+            <input type="hidden" name="Input.Revision" value="@Model.Editor.Revision"/>
+            <partial name="_AdminImageUploader" model='new AdminField("Input.File","انتخاب فایل تصویر",Required:true,Id:"new-file")'/>
+            @if(product){
+                <partial name="_AdminTextField" model='new AdminField("Input.Alt","متن جایگزین تصویر",null,Required:true)'/>
+                <partial name="_AdminNumberField" model='new AdminField("Input.Order","ترتیب نمایش",Model.Editor.Rows.Count.ToString(),Min:"0")'/>
+                <partial name="_AdminCheckbox" model='new AdminField("Input.Featured","تصویر شاخص",Id:"featured-new")'/>
+            }
+            <partial name="_AdminButton" model='new ActionButton("بارگذاری",CssClass:"admin-button primary")'/>
+        </form>
+    }
+}
+@foreach(var row in Model.Editor.Rows)
+{
+    <section class="admin-media-row" data-image-id="@row.Id">
+        <partial name="_AdminImageGallery" model="row"/>
+        @if(row.Featured&&product){<p>تصویر شاخص</p>}
+        @if(!Model.Editor.Archived)
+        {
+            <form method="post" enctype="multipart/form-data" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+                <input type="hidden" name="Input.Revision" value="@Model.Editor.Revision"/>
+                @if(product){<input type="hidden" name="Input.ImageId" value="@row.Id"/>}
+                <partial name="_AdminImageUploader" model='new AdminField("Input.File","انتخاب فایل جایگزین",Required:!product,Id:$"file-{row.Id}")'/>
+                @if(product){
+                    <partial name="_AdminTextField" model='new AdminField("Input.Alt","متن جایگزین",row.Alt,Required:true,Id:$"alt-{row.Id}")'/>
+                    <partial name="_AdminNumberField" model='new AdminField("Input.Order","ترتیب نمایش",row.Order.ToString(),Required:true,Min:"0",Max:"10000",Id:$"order-{row.Id}")'/>
+                    <partial name="_AdminCheckbox" model='new AdminField("Input.Featured","تصویر شاخص",Checked:row.Featured,Id:$"featured-{row.Id}")'/>
+                }
+                <partial name="_AdminButton" model='new ActionButton("ذخیره / جایگزینی",CssClass:"admin-button primary")'/>
+            </form>
+            <form method="post" asp-page-handler="Remove" asp-antiforgery="true">
+                <input type="hidden" name="Input.Revision" value="@Model.Editor.Revision"/>
+                @if(product){<input type="hidden" name="Input.ImageId" value="@row.Id"/>}
+                <partial name="_AdminButton" model='new ActionButton("حذف از نمایش",CssClass:"admin-button",Confirmation:"تصویر از نمایش خارج شود؟ فایل موجود حذف فیزیکی نمی‌شود.")'/>
+            </form>
+        }
+    </section>
+}
+@if(Model.Editor.Archived){<p>رکورد بایگانی شده و قابل ویرایش نیست.</p>}

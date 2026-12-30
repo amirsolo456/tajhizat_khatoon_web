@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "فروشگاه تجهیزات دامداری";
     var categories = await Catalog.GetCategoriesAsync(HttpContext.RequestAborted);
+    var brands = await Catalog.GetBrandsAsync(HttpContext.RequestAborted);
     var products = await Catalog.SearchPageAsync(pageSize: 4, cancellationToken: HttpContext.RequestAborted);
 }
 <partial name="_Banner"/>
@@ -14,3 +15,11 @@
 </div>
 <div class="row"><h2>منتخب خاتون</h2><a href="/products">مشاهده همه ←</a></div>
 <partial name="_ProductGrid" model="products.Items"/>
+
+@if(brands.Count>0)
+{
+    <h2>برندها</h2>
+    <div class="brand-grid">
+        @foreach(var brand in brands){<partial name="_BrandCard" model="brand"/>}
+    </div>
+}

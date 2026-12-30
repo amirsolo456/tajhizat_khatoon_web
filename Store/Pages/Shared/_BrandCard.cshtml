@@ -1,2 +1,5 @@
-@model string
-<article>@Model</article>
+@model CatalogBrand
+<article class="brand-card">
+    @if(Model.LogoUrl is not null){<img src="@Model.LogoUrl" alt="" width="100" height="64" loading="lazy" decoding="async"/>}
+    <span>@Model.Name</span>
+</article>
