@@ -67,3 +67,7 @@ Admin forms use explicit full-width grid tracks rather than inheriting storefron
 ## 007 layout acceptance: symmetry and useful width
 
 Use the full useful width of panels, equal logical-side padding and consistent spacing. The admin filter bar is a shared responsive grid: two equal tracks on desktop, one on narrow mobile, lone/odd final filter spans the full row and actions align consistently. Auth pages use a centered brand and card, full-width controls and actions, no empty validation summary space. The common admin product workspace from PR #4 retains all five tabs and server-backed forms; no storefront business logic changes. These are standing design rules for later form/filter work.
+
+## Product card geometry (standing layout rule)
+
+All homepage, catalog and category cards use the canonical ProductCard and Media partials. The card image slot is a responsive square (including the placeholder), with its size determined by the card width, never by the image's intrinsic dimensions. Center and contain the entire photo; small uploaded images scale to fit and wide/tall photos retain their proportions without cropping or stretching. Category and title reserve two lines with the full text available in the link/title and on the detail page. The price remains aligned on the same row for single- and multi-variant products. Detail gallery sizing remains independent. Preserve this geometry during later restyling and cart work; visual redesign is separate.

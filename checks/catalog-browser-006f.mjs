@@ -174,6 +174,34 @@ try{
     await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
     await navigate('/');await layout('store-mobile',390);
     await navigate('/products');await layout('store-catalog-mobile',390);
+    async function checkCards(width) {
+        // Force lazy thumbnails to load for verification, including the card from the upload test.
+        const state=await evaluate(`(async()=>{
+            const cards=[...document.querySelectorAll('.product-card')];
+            const real=cards.find(c=>c.querySelector('img[src^="/media/"]'));
+            const placeholders=cards.filter(c=>c.querySelector('.product-gallery .media svg'));
+            if(!real||!placeholders.length)return {error:'expected real uploaded thumbnail and placeholder',count:cards.length};
+            const img=real.querySelector('.product-gallery img'),source=img.getAttribute('src');img.loading='eager';await img.decode();
+            const rect=e=>e.getBoundingClientRect();
+            const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,category:rect(c.querySelector('.product-card-category')).top-rect(c).top,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top}));
+            const initial=placements();const natural=[img.naturalWidth,img.naturalHeight];const fit=getComputedStyle(img).objectFit;
+            const variations=[];
+            for(const [w,h] of [[16,12],[720,80],[80,720]]){
+                img.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="green"/></svg>');await img.decode();
+                variations.push({size:[img.naturalWidth,img.naturalHeight],placement:placements()[cards.indexOf(real)]});
+            }
+            img.src=source;await img.decode();
+            return {initial,natural,fit,variations,index:cards.indexOf(real)};
+        })()`);
+        assert.ok(!state.error,state.error);assert.ok(state.natural.every(n=>n>0),'uploaded photo decoded');assert.equal(state.fit,'contain');
+        for(const p of state.initial)assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));
+        for(const p of state.initial)for(const other of state.initial.filter(o=>Math.abs(o.row-p.row)<4))for(const property of ['frameW','frameH','category','title','price'])assert.ok(Math.abs(p[property]-other[property])<2,'equal row '+property+' '+JSON.stringify(state.initial));
+        const original=state.initial[state.index];
+        for(const variation of state.variations)for(const property of ['frameW','frameH','category','title','price'])assert.ok(Math.abs(variation.placement[property]-original[property])<2,'intrinsic image dimensions must not reflow '+property+' '+JSON.stringify(variation));
+        console.log('PASS: real uploaded thumbnail, placeholder, tiny/wide/tall images maintain card alignment at '+width+'px');
+        await screenshot('product-card-alignment-'+width);
+    }
+    await checkCards(390);
     await navigate('/product/ci-video-product');await layout('product-detail-mobile',390);
     assert.ok(await evaluate("document.querySelector('[data-gallery-stage] img')?.complete"));
     // Razor may retain empty data-* attributes; target only the actual video button, not photo buttons.
@@ -187,8 +215,9 @@ try{
     await click(photo);
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'touch switches back to image');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
-    await viewport(320,720);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
+    await viewport(320,720);await navigate('/products');await checkCards(320);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
+    await navigate('/products');await checkCards(1366);
     await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
     await click(film);
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] video')"),'desktop selects film');

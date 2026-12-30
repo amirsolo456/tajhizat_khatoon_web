@@ -72,6 +72,10 @@ try{
     assert.ok(!productHtml.includes('<video src='),'photo first; video player is created only on selection');
     const cards=await (await fetch(base+'/products?q=CI-VIDEO-SKU')).text();assert.ok(!cards.includes(detail.videos[0].url));assert.ok(!cards.includes(detail.videos[0].posterUrl));
     assert.equal((await(await fetch(base+'/api/catalog?q=CI-VIDEO-SKU')).json())[0].videos,null);
+    // Keep an actual uploaded card thumbnail for the later mixed-media browser layout check.
+    h=await page(path);const cardForm=new FormData();cardForm.set('Input.Revision',field(h,'Input.Revision'));cardForm.set('Input.Alt','Synthetic card photo');cardForm.set('Input.Order','0');cardForm.set('Input.Featured','true');cardForm.set('Input.File',new Blob([picture]),'card.png');cardForm.set('__RequestVerificationToken',token(h));
+    assert.equal((await request(url(path,{handler:'Save'}),cardForm)).status,302);
+    const withCard=await (await fetch(base+'/api/catalog/ci-video-product')).json();assert.ok(withCard.cardImage?.thumbnailUrl);assert.equal((await fetch(base+withCard.cardImage.thumbnailUrl)).status,200);
     r=await fetch(base+detail.videos[0].url,{headers:{Range:'bytes=0-31'}});
     assert.equal(r.status,206,'seek/range supported');assert.equal((await r.arrayBuffer()).byteLength,32);assert.match(r.headers.get('content-range'),/^bytes 0-31\//);
     assert.equal((await fetch(base+detail.videos[0].posterUrl)).status,200);
