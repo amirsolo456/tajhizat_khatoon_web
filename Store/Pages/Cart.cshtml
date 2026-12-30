@@ -47,9 +47,11 @@
                             <input id="qty-@line.VariantId" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@line.Quantity" required/>
                             <button type="submit" asp-page-handler="Increase" formnovalidate="formnovalidate" aria-label="افزایش تعداد @line.Name" disabled="@(!line.Eligible||line.Quantity>=line.AvailableQuantity||line.Quantity==int.MaxValue)">+</button>
                         </div>
-                        <button type="submit" class="cart-secondary">به‌روزرسانی تعداد</button>
+                        <div class="cart-actions-row">
+                            <button type="submit" class="cart-secondary">به‌روزرسانی</button>
+                            <button type="submit" asp-page-handler="Remove" formnovalidate="formnovalidate" class="cart-remove">حذف کالا</button>
+                        </div>
                     </form>
-                    <form method="post" asp-page-handler="Remove" class="cart-remove-form"><input type="hidden" name="variantId" value="@line.VariantId"/><button type="submit" class="cart-remove">حذف کالا</button></form>
                 </div>
             </article>
         }

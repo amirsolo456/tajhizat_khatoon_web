@@ -265,6 +265,7 @@ try{
     await evaluate("document.querySelector('#quantity').value='2';true");await click('#add-to-cart');
     await eventually(()=>evaluate("location.pathname.toLowerCase()==='/cart'&&document.readyState==='complete'"),'add selected variant to cart');
     await layout('cart-guest-mobile',390);
+    assert.ok(await evaluate("(()=>{const b=[...document.querySelectorAll('.cart-actions-row button')].map(e=>e.getBoundingClientRect());return b.length===2&&Math.abs(b[0].width-b[1].width)<1&&Math.abs(b[0].top-b[1].top)<1;})()"),'cart actions aligned on one row');
     assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'2');
     const increase='.cart-quantity-row button[formaction*="Increase"]';await click(increase);
     await eventually(()=>evaluate("document.querySelector('[data-cart-quantity]')?.dataset.cartQuantity==='3'"),'cart increase');
