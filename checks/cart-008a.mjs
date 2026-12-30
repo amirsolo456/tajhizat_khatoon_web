@@ -22,7 +22,7 @@ async function signIn(s,phone){let h=await page(s,'/customer/login');let r=await
     if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/login');r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});}
     assert.equal(r.status,302,'OTP request');const full='+98'+phone.slice(1);
     const value=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith(full+' ')).at(-1)?.split(' ')[1];assert.match(value??'',/^\d{6}$/);
-    h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});assert.equal(r.status,302);assert.equal(r.headers.get('location'),'/');
+    h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});}assert.equal(r.status,302);assert.equal(r.headers.get('location'),'/');
 }
 async function logout(s){const h=await page(s,'/customer');const r=await s.request('/customer/logout',{__RequestVerificationToken:token(h)});assert.equal(r.status,302);}
 sql('prepare');const before=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];

@@ -114,10 +114,25 @@ jobs:
             sleep 2
           done
           if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
-          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/customer-auth-007.mjs || ! node checks/catalog-browser-006f.mjs || ! node checks/cart-008a.mjs; then
+          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/customer-auth-007.mjs || ! node checks/catalog-browser-006f.mjs; then
             cat "$RUNNER_TEMP/khatoon-server.log"
             exit 1
           fi
+
+          # A fresh app process isolates 008 auth tests from the earlier 007 rate-limit window.
+          # Same disposable SQL database, no changes to application rate limits or auth logic.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/khatoon-cart-server.log" 2>&1 &
+          server_pid=$!
+          cart_ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then cart_ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$cart_ready" != 1 ] || ! node checks/cart-008a.mjs; then cat "$RUNNER_TEMP/khatoon-cart-server.log"; exit 1; fi
 
           # Rehearse an upgrade with data produced by the exact prior branch revision.
           kill "$server_pid"
