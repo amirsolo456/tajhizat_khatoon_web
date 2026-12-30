@@ -4,7 +4,7 @@ if(process.env.KHATOON_INTEGRATION_TEST!=='disposable-ci')throw new Error('Dispo
 const base='http://127.0.0.1:5187',cookies=new Map(),url=(p,q={})=>p+'?'+new URLSearchParams(q);
 async function request(path,fields){const headers={};if(cookies.size)headers.cookie=[...cookies].map(([k,v])=>`${k}=${v}`).join('; ');const r=await fetch(base+path,{headers,redirect:'manual',...(fields?{method:'POST',body:new URLSearchParams(fields)}:{})});for(const cookie of r.headers.getSetCookie()){const pair=cookie.split(';')[0],i=pair.indexOf('=');if(pair.slice(i+1))cookies.set(pair.slice(0,i),pair.slice(i+1));else cookies.delete(pair.slice(0,i));}return r;}
 function token(h){const m=h.match(/<input[^>]*name="__RequestVerificationToken"[^>]*value="([^"]+)"/);assert.ok(m,'CSRF');return m[1];}
-function field(h,name){const m=[...h.matchAll(/<input\b[^>]*>/g)].find(v=>v[0].includes(`name="${name}"`));assert.ok(m,name);return m[0].match(/\bvalue="([^"]*)"/)?.[1]??'';}
+function field(h,name){const m=[...h.matchAll(/<input\b[^>]*>/g)].find(v=>v[0].includes(`name="${name}"`));assert.ok(m,name);return (m[0].match(/\bvalue="([^"]*)"/)?.[1]??'').replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&amp;/g,'&');}
 async function page(path,params={}){const r=await request(url(path,params));assert.equal(r.status,200,path);return r.text();}
 const warehouses='/admin/inventory/warehouses',adjust='/admin/inventory/adjust',inventory='/admin/inventory',movements='/admin/inventory/movements';
 for(const path of [warehouses,adjust,inventory,movements])assert.equal((await request(path)).status,302,'anonymous '+path);
