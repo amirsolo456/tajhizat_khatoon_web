@@ -81,13 +81,14 @@ public sealed partial class MediaStorage
             var format = Signature(bytes, Path.GetExtension(file.FileName).ToLowerInvariant());
             using var data = SKData.CreateCopy(bytes);
             using var codec = SKCodec.Create(data);
-            if (codec is null || codec.EncodedFormat != format || codec.FrameCount > 1)
-                throw new MediaValidationException("محتوای تصویر معتبر نیست یا تصویر متحرک است.");
+            if (codec is null || codec.EncodedFormat != format)
+                throw new MediaValidationException("محتوای تصویر معتبر نیست.");
             var info = codec.Info;
             if (info.Width < 1 || info.Height < 1 || info.Width > MaximumSide || info.Height > MaximumSide ||
                 (long)info.Width * info.Height > MaximumPixels)
                 throw new MediaValidationException("ابعاد تصویر حداکثر ۸۱۹۲ پیکسل در هر ضلع و ۲۴ مگاپیکسل است.");
 
+            if (codec.FrameCount > 1) throw new MediaValidationException("تصویر متحرک پذیرفته نمی‌شود.");
             using var colorSpace = SKColorSpace.CreateSrgb();
             var decodedInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul, colorSpace);
             using var bitmap = new SKBitmap(decodedInfo);
