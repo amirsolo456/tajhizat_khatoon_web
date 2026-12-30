@@ -1,7 +1,2 @@
-@model Store.AdminField
-<div class="admin-field">
-	<label for="@Model.Name">@Model.Label@(Model.Required ? " *" : "")</label>
-	<input id="@Model.Name" name="@Model.Name" type="@Model.Type" value="@Model.Value" placeholder="@Model.Placeholder" required="@(Model.Required ? "required" : null)" aria-describedby="@(Model.HelpText is null ? null : Model.Name + "-help")" />
-	@if (Model.HelpText is not null) { <small id="@Model.Name-help">@Model.HelpText</small> }
-	<span class="field-validation-error" data-valmsg-for="@Model.Name"></span>
-</div>
+@model AdminField
+<partial name="_TextField" model="Model" />

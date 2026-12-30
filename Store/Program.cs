@@ -9,7 +9,19 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"));
+builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"))
+    .AddMvcOptions(options =>
+    {
+        var messages = options.ModelBindingMessageProvider;
+        messages.SetAttemptedValueIsInvalidAccessor((_, _) => "مقدار واردشده معتبر نیست.");
+        messages.SetValueMustBeANumberAccessor(_ => "مقدار باید عدد باشد.");
+        messages.SetValueMustNotBeNullAccessor(_ => "وارد کردن مقدار ضروری است.");
+        messages.SetMissingBindRequiredValueAccessor(_ => "وارد کردن مقدار ضروری است.");
+        messages.SetUnknownValueIsInvalidAccessor(_ => "مقدار واردشده معتبر نیست.");
+        messages.SetNonPropertyAttemptedValueIsInvalidAccessor(_ => "مقدار واردشده معتبر نیست.");
+        messages.SetNonPropertyUnknownValueIsInvalidAccessor(() => "مقدار واردشده معتبر نیست.");
+        messages.SetNonPropertyValueMustBeANumberAccessor(() => "مقدار باید عدد باشد.");
+    });
 builder.Services.AddDbContext<KhatoonDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("KhatoonEquipmentDb")));
 builder.Services.AddIdentityCore<AdminUser>(options =>
@@ -60,6 +72,7 @@ builder.Services.AddRateLimiter(options =>
             : RateLimitPartition.GetNoLimiter("read"));
 });
 builder.Services.AddScoped<ICatalog, EfCatalog>();
+builder.Services.AddScoped<CatalogAdminService>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<StorefrontPublishing>();

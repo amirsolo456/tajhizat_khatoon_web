@@ -29,3 +29,7 @@ Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipm
 - Categories are read once per catalog service scope. Search supports category names and common Arabic/Persian letter variants. Full-text search and shared invalidation/caching are deferred until measurement.
 - Admin creation is draft-only and requires a category, unique SKU/slug and a valid integer price. No unimplemented publish/edit link is offered. Existing published sample records are retained.
 - First reconcile the handwritten migrations against a backed-up database copy; do not generate or apply a blind baseline against the current database.
+
+## 006-A product administration
+
+`CatalogAdminService` owns product creation, metadata editing, duplicate drafts and publication transitions. It uses dedicated input models, serializable transactions and the existing modified timestamp (stale-edit detection), verifies eligible categories and variants before publish, and never resets or migrates databases. The unique database indexes remain authoritative. Restoring/activating does not publish; existing product slugs remain immutable to preserve URL safety even for an unpublished former publication. Admin routes use existing Identity and antiforgery. Variant editing and media are separate following slices; public catalog filtering remains unchanged.

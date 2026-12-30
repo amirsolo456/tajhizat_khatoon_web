@@ -38,3 +38,13 @@ The available Visual Studio workspace tools support code inspection and debugger
 - Price-tier and warehouse/inventory Razor Pages and integration with the new navigation.
 - Safe image storage, decoding, re-encoding and thumbnails.
 - Integration tests against a disposable SQL Server database.
+
+## 006-A — Product administration (implementation; verification pending)
+
+- The existing product creation route and DTO compatibility for a single category are preserved; the shared product editor also supports selecting multiple categories and an optional eligible brand, Persian/English names, descriptions and SEO metadata.
+- `/admin/products/edit/{id}` edits metadata and category links with a timestamp stale-edit check. Every saved slug remains immutable because the existing schema has no historical publication flag. Existing variant data is preserved; variant editing follows in 006-C.
+- `/admin/products` searches name, SKU and brand, paginates at 20, and filters status, category and available stock. Explicit authenticated, antiforgery-protected POST actions publish, unpublish, deactivate, activate, archive, restore and duplicate. Restore/activate always return an unpublished draft. No physical product deletion. Duplicate generates new slug/SKUs, copies descriptive data and variants, and deliberately does not copy stock, histories, tiers or shared image files.
+- `CatalogAdminService` owns validation and mutation, using serializable SQL transactions, unique indexes, dedicated input fields, controlled error messages and existing timestamps. No migration or database configuration was changed.
+- Canonical shared controls now render admin models with ModelState-aware HTML helpers; legacy public example/header/quantity branches are retained. The searchable selector uses admin-only JavaScript. Shared editor reused by Create/Edit.
+- `checks/catalog-admin-006a.mjs` exercises the disposable SQL Server application through HTTP, covering creation, edit/stale edit, duplicate, status transitions, CSRF, filters and public route/API visibility. Existing CI is configured to run it on the feature branch.
+- Build, integration execution, and mobile/desktop browser verification must pass before 006-A can be marked complete. Remaining parts 006-B–F (brand/category/attribute CRUD, variants/pricing, inventory, validated images and final verification) are not claimed complete.

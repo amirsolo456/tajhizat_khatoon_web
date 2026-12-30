@@ -1,0 +1,9 @@
+@page "{id:long}"
+@model Store.Pages.Admin.Products.EditModel
+@{ ViewData["Title"] = "ویرایش محصول"; }
+<div class="admin-title-row"><h1>ویرایش محصول</h1><partial name="_AdminStatusBadge" model='new AdminStatus(Store.Services.CatalogAdminService.StatusLabel(Model.Status), Model.Status)' /></div>
+<form method="post" class="admin-form" asp-antiforgery="true">
+    <input type="hidden" asp-for="Input.Revision" />
+    <partial name="_ProductEditor" model="Model.Form" />
+    <partial name="_AdminButton" model='new ActionButton("ذخیره تغییرات", CssClass: "admin-button primary")' />
+</form>

@@ -21,3 +21,7 @@ Admin and login pages use the shared Button and PriceDisplay partials where appl
 ## Admin component extension
 
 The administration surface uses shared Razor partials in `Store/Pages/Shared` for fields, selectors, status badges, validation, notifications, image placeholders, modal actions and pagination. Configuration is passed through `Store/AdminComponentModels.cs`; page-specific business rules remain in PageModels/services. Admin colors continue to come from the generated theme token source; `admin.css` contains layout and component rules only.
+
+## 006-A shared editor
+
+Admin wrappers for button, text, textarea, numeric/price, select/searchable select, checkbox/toggle, radio, modal and pagination reuse the existing canonical controls. The controls accept data models and use ModelState-aware HTML helpers; the original public search, quantity and showcase markup is preserved where no admin model is passed. `_ProductEditor` is shared by create/edit. `admin.js` is loaded exclusively by `_AdminLayout` for searchable options and confirmed archive actions. No editor code is loaded by the public layout. Generated theme assets and design tokens are unchanged.

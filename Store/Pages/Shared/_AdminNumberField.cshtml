@@ -1,3 +1,2 @@
-@model Store.AdminField
-@{ var numberField = Model with { Type = "number" }; }
-<partial name="_AdminTextField" model="numberField" />
+@model AdminField
+<partial name="_NumberField" model="Model" />

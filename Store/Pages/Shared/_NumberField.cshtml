@@ -1,1 +1,10 @@
-<input type="number" aria-label="تعداد" min="1" value="1">
+@model object
+@if (Model is AdminField field)
+{
+    var number = field with { Type = "number" };
+    <partial name="_TextField" model="number" />
+}
+else
+{
+    <input type="number" aria-label="تعداد" min="1" value="1">
+}

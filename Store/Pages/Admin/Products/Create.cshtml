@@ -2,29 +2,8 @@
 @model Store.Pages.Admin.Products.CreateModel
 @{ ViewData["Title"] = "افزودن محصول"; }
 <h1>افزودن محصول</h1>
-<form method="post" class="admin-form">
-    <div asp-validation-summary="All" class="validation"></div>
-    <label asp-for="Input.PersianName">نام فارسی</label>
-    <input asp-for="Input.PersianName">
-    <span asp-validation-for="Input.PersianName" class="validation"></span>
-    <label asp-for="Input.Slug">نامک یکتا</label>
-    <input asp-for="Input.Slug" dir="ltr">
-    <span asp-validation-for="Input.Slug" class="validation"></span>
-    <label asp-for="Input.Sku">کد کالا (SKU)</label>
-    <input asp-for="Input.Sku" dir="ltr">
-    <span asp-validation-for="Input.Sku" class="validation"></span>
-    <label asp-for="Input.CategoryId">دسته‌بندی</label>
-    <select asp-for="Input.CategoryId">
-        <option value="">انتخاب دسته‌بندی</option>
-        @foreach (var category in Model.Categories) { <option value="@category.Id">@category.Name</option> }
-    </select>
-    <span asp-validation-for="Input.CategoryId" class="validation"></span>
-    <label asp-for="Input.RetailPriceToman">قیمت خرده‌فروشی (تومان)</label>
-    <input asp-for="Input.RetailPriceToman" type="number" min="1" max="@(Store.Services.CatalogRules.MaxToman)" step="1">
-    <span asp-validation-for="Input.RetailPriceToman" class="validation"></span>
-    <label asp-for="Input.Description">توضیحات</label>
-    <textarea asp-for="Input.Description"></textarea>
-    <span asp-validation-for="Input.Description" class="validation"></span>
-    <p class="admin-muted">محصول به‌صورت پیش‌نویس ذخیره می‌شود. انتشار بعد از تکمیل تصاویر، مشخصات و موجودی امکان‌پذیر خواهد بود.</p>
-    <partial name="_Button" model='new ActionButton("ذخیره پیش‌نویس", CssClass: "admin-button primary")'/>
+<form method="post" class="admin-form" asp-antiforgery="true">
+    <partial name="_ProductEditor" model="Model.Form" />
+    <p class="admin-muted">محصول به‌صورت پیش‌نویس ذخیره می‌شود؛ انتشار یک عملیات جداگانه است.</p>
+    <partial name="_AdminButton" model='new ActionButton("ذخیره پیش‌نویس", CssClass: "admin-button primary")'/>
 </form>

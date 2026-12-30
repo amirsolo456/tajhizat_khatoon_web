@@ -1,2 +1,26 @@
-@{ var categories = await Catalog.GetCategoriesAsync(); }
-<label>دسته <select>@foreach(var c in categories){<option>@c.Name</option>}</select></label>
+@model object
+@using Microsoft.AspNetCore.Mvc.Rendering
+@if (Model is AdminSelectModel field)
+{
+    var id = field.Name.Replace('.', '_');
+    var attrs = new Dictionary<string, object> { ["id"] = id };
+    if (field.Required) attrs["required"] = "required";
+    var items = field.Options.Select(o => new SelectListItem(o.Label, o.Value, o.Selected || o.Value == field.Value, o.Disabled)).ToList();
+    <div class="admin-field">
+        <label for="@id">@field.Label@(field.Required ? " *" : "")</label>
+        @if (field.Searchable) { <input type="search" class="admin-select-search" aria-label="جستجو در @field.Label" placeholder="جستجو در گزینه‌ها…" data-target="@id" /> }
+        @if (field.Multiple)
+        {
+            attrs["size"] = "6";
+            @Html.ListBox(field.Name, items, attrs)
+            <small>برای انتخاب چند دسته، کلید Ctrl را نگه دارید.</small>
+        }
+        else { @Html.DropDownList(field.Name, items, attrs) }
+        @Html.ValidationMessage(field.Name, null, new { @class = "validation" })
+    </div>
+}
+else
+{
+    var categories = await Catalog.GetCategoriesAsync();
+    <label>دسته <select>@foreach(var c in categories){<option>@c.Name</option>}</select></label>
+}

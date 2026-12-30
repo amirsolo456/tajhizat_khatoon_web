@@ -1,5 +1,3 @@
-@model Store.AdminField
-<div class="admin-field">
-	<label for="@Model.Name">@Model.Label@(Model.Required ? " *" : "")</label>
-	<textarea id="@Model.Name" name="@Model.Name" placeholder="@Model.Placeholder" required="@(Model.Required ? "required" : null)">@Model.Value</textarea>
-</div>
+@model AdminField
+@{ var field = Model with { Type = "textarea" }; }
+<partial name="_TextField" model="field" />

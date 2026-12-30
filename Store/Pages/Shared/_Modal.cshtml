@@ -1,2 +1,10 @@
+@model object
+@if (Model is string id)
+{
+<dialog class="admin-modal" id="@id"><div class="admin-modal-content"><button type="button" class="admin-modal-close" onclick="this.closest('dialog').close()" aria-label="بستن">×</button></div></dialog>
+}
+else
+{
 <div><partial name="_Button" model='new ActionButton("نمایش پیام",Type:"button",Click:"this.nextElementSibling.showModal()")'/>
 <dialog aria-label="پیام نمونه"><p>پیام نمونه</p><form method="dialog"><partial name="_Button" model='new ActionButton("بستن")'/></form></dialog></div>
+}

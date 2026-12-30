@@ -1,0 +1,42 @@
+@model Store.ProductEditorForm
+@{
+    var input = Model.Input;
+    var categories = Model.Categories.Where(x => x.Eligible || input.CategoryIds.Contains(x.Id))
+        .Select(x => new AdminOption(x.Id.ToString(), x.Name + (x.Eligible ? "" : " (غیرفعال)"), input.CategoryIds.Contains(x.Id))).ToList();
+    var brands = new List<AdminOption> { new("", "بدون برند", input.BrandId is null) };
+    brands.AddRange(Model.Brands.Where(x => x.Eligible || x.Id == input.BrandId)
+        .Select(x => new AdminOption(x.Id.ToString(), x.Name + (x.Eligible ? "" : " (غیرفعال)"), x.Id == input.BrandId)));
+}
+<div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div>
+<fieldset class="admin-editor-section">
+    <legend>اطلاعات عمومی</legend>
+    <div class="admin-editor-grid">
+        <partial name="_AdminTextField" model='new AdminField("Input.PersianName", "نام فارسی", input.PersianName, Required: true)' />
+        <partial name="_AdminTextField" model='new AdminField("Input.EnglishName", "نام انگلیسی", input.EnglishName, Direction: "ltr")' />
+        <partial name="_AdminTextField" model='new AdminField("Input.Slug", "نامک", input.Slug, Required: true, ReadOnly: Model.IsEdit, Direction: "ltr", HelpText: Model.IsEdit ? "برای حفظ نشانی محصول قابل تغییر نیست." : null)' />
+        <partial name="_AdminSearchableSelect" model='new AdminSelectModel("Input.CategoryIds", "دسته‌بندی‌ها", categories, Required: true, Multiple: true)' />
+        <partial name="_AdminSearchableSelect" model='new AdminSelectModel("Input.BrandId", "برند", brands)' />
+    </div>
+    <partial name="_AdminTextArea" model='new AdminField("Input.ShortDescription", "توضیح کوتاه", input.ShortDescription)' />
+    <partial name="_AdminTextArea" model='new AdminField("Input.Description", "توضیحات کامل", input.Description)' />
+</fieldset>
+<fieldset class="admin-editor-section">
+    <legend>کد و قیمت کالا</legend>
+    @if (!Model.IsEdit)
+    {
+        <div class="admin-editor-grid">
+            <partial name="_AdminTextField" model='new AdminField("Input.Sku", "کد کالا (SKU)", input.Sku, Required: true, Direction: "ltr")' />
+            <partial name="_AdminPriceField" model='new AdminField("Input.RetailPriceToman", "قیمت خرده‌فروشی", input.RetailPriceToman.ToString(System.Globalization.CultureInfo.InvariantCulture), Required: true)' />
+        </div>
+    }
+    else
+    {
+        <p dir="ltr">@string.Join("، ", Model.Skus)</p>
+        <p class="admin-muted">ویرایش تنوع و قیمت در مرحله 006-C تکمیل می‌شود؛ اطلاعات موجود بدون تغییر حفظ می‌شود.</p>
+    }
+</fieldset>
+<fieldset class="admin-editor-section">
+    <legend>سئو</legend>
+    <partial name="_AdminTextField" model='new AdminField("Input.SeoTitle", "عنوان سئو", input.SeoTitle)' />
+    <partial name="_AdminTextArea" model='new AdminField("Input.SeoDescription", "توضیح متا", input.SeoDescription)' />
+</fieldset>

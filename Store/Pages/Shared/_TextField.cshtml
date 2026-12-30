@@ -1,1 +1,26 @@
-<input type="search" name="q" value="@Context.Request.Query["q"]" aria-label="جستجوی محصول" placeholder="جستجوی محصول، دسته یا کد کالا…">
+@model object
+@if (Model is AdminField field)
+{
+    var id = field.Id ?? field.Name.Replace('.', '_');
+    var attrs = new Dictionary<string, object> { ["id"] = id, ["type"] = field.Type };
+    if (field.Type == "textarea") attrs.Remove("type");
+    if (field.Required) attrs["required"] = "required";
+    if (field.ReadOnly) attrs["readonly"] = "readonly";
+    if (field.Placeholder is not null) attrs["placeholder"] = field.Placeholder;
+    if (field.HelpText is not null) attrs["aria-describedby"] = id + "-help";
+    if (field.Direction is not null) attrs["dir"] = field.Direction;
+    if (field.Min is not null) attrs["min"] = field.Min;
+    if (field.Max is not null) attrs["max"] = field.Max;
+    if (field.Type == "number") { attrs["step"] = "1"; attrs["inputmode"] = "numeric"; }
+    <div class="admin-field">
+        <label for="@id">@field.Label@(field.Required ? " *" : "")</label>
+        @if (field.Type == "textarea") { @Html.TextArea(field.Name, field.Value, 4, 30, attrs) }
+        else { @Html.TextBox(field.Name, field.Value, attrs) }
+        @if (field.HelpText is not null) { <small id="@(id + "-help")">@field.HelpText</small> }
+        @Html.ValidationMessage(field.Name, null, new { @class = "validation" })
+    </div>
+}
+else
+{
+    <input type="search" name="q" value="@Context.Request.Query["q"]" aria-label="جستجوی محصول" placeholder="جستجوی محصول، دسته یا کد کالا…">
+}

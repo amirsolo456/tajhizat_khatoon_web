@@ -1,2 +1,2 @@
-@model Store.AdminField
-<div class="admin-check"><input id="@Model.Name" name="@Model.Name" type="checkbox" value="true" checked="@(Model.Value == "true" ? "checked" : null)" /><label for="@Model.Name">@Model.Label</label></div>
+@model AdminField
+<partial name="_Checkbox" model="Model" />

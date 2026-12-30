@@ -1,34 +1,63 @@
 @page
 @model Store.Pages.Admin.ProductsModel
-@{ ViewData["Title"] = "محصولات"; }
+@{ ViewData["Title"] = "محصولات";
+    var statusOptions = new List<AdminOption> { new("", "همه وضعیت‌ها"), new("draft", "پیش‌نویس"), new("published", "منتشرشده"), new("inactive", "غیرفعال"), new("archived", "بایگانی‌شده") };
+    var categoryOptions = new List<AdminOption> { new("", "همه دسته‌ها") };
+    categoryOptions.AddRange(Model.Categories.Select(x => new AdminOption(x.Id.ToString(), x.Name)));
+    var availabilityOptions = new List<AdminOption> { new("", "همه موجودی‌ها"), new("in-stock", "موجود"), new("low-stock", "موجودی کم"), new("out-of-stock", "ناموجود") };
+    var filters = new Dictionary<string, string?> { ["status"] = Model.Status, ["categoryId"] = Model.CategoryId?.ToString(), ["availability"] = Model.Availability };
+}
 <div class="admin-title-row">
     <div><h1>محصولات</h1><p class="admin-muted">مدیریت کاتالوگ و موجودی</p></div>
-    <partial name="_Button" model='new ActionButton("افزودن محصول", "/admin/products/create", CssClass: "admin-button primary")'/>
+    <partial name="_AdminButton" model='new ActionButton("افزودن محصول", "/admin/products/create", CssClass: "admin-button primary")'/>
 </div>
+@if (Model.Notice is not null) { <partial name="_AdminNotification" model='new AdminNotice(Model.Notice)' /> }
+@if (Model.Error is not null) { <partial name="_AdminNotification" model='new AdminNotice(Model.Error, "warning")' /> }
 <form method="get" class="admin-filter">
-    <input name="q" value="@Model.Query" aria-label="جستجوی نام یا کد کالا" placeholder="جستجوی نام یا SKU">
-    <select name="published" aria-label="وضعیت انتشار">
-        <option value="" selected="@(Model.Published is null)">همه وضعیت‌ها</option>
-        <option value="true" selected="@(Model.Published == true)">منتشرشده</option>
-        <option value="false" selected="@(Model.Published == false)">پیش‌نویس</option>
-    </select>
-    <partial name="_Button" model='new ActionButton("جستجو", CssClass: "admin-button")'/>
+    <partial name="_AdminTextField" model='new AdminField("q", "جستجو", Model.Query, Placeholder: "نام، کد کالا یا برند")' />
+    <partial name="_AdminSelect" model='new AdminSelectModel("status", "وضعیت", statusOptions, Model.Status)' />
+    <partial name="_AdminSearchableSelect" model='new AdminSelectModel("categoryId", "دسته‌بندی", categoryOptions, Model.CategoryId?.ToString())' />
+    <partial name="_AdminSelect" model='new AdminSelectModel("availability", "موجودی", availabilityOptions, Model.Availability)' />
+    <partial name="_AdminButton" model='new ActionButton("جستجو", CssClass: "admin-button primary")'/>
 </form>
 <div class="admin-table-wrap">
     <table class="admin-table">
-        <thead><tr><th>محصول</th><th>SKU</th><th>قیمت</th><th>موجودی</th><th>وضعیت</th></tr></thead>
+        <thead><tr><th>محصول</th><th>برند</th><th>SKU</th><th>قیمت</th><th>موجودی قابل فروش</th><th>وضعیت</th><th>عملیات</th></tr></thead>
         <tbody>
         @foreach (var item in Model.Items)
         {
-            <tr>
-                <td>@item.Name</td><td dir="ltr">@item.Sku</td>
+            var actions = item.Status switch {
+                "archived" => new[] { ("restore", "بازیابی به پیش‌نویس") },
+                "inactive" => new[] { ("activate", "فعال‌سازی به پیش‌نویس"), ("archive", "بایگانی") },
+                "published" => new[] { ("unpublish", "لغو انتشار"), ("deactivate", "غیرفعال‌سازی"), ("archive", "بایگانی") },
+                _ => new[] { ("publish", "انتشار"), ("deactivate", "غیرفعال‌سازی"), ("archive", "بایگانی") }
+            };
+            <tr data-product-id="@item.Id" data-status="@item.Status">
+                <td>@item.Name</td><td>@item.Brand</td><td dir="ltr">@item.Sku</td>
                 <td>@if (item.PriceIrr.HasValue) { <partial name="_PriceDisplay" model="item.PriceIrr.Value"/> } else { <span>—</span> }</td>
                 <td>@item.Stock</td>
-                <td><span class="status @(!item.Published ? "draft" : "published")">@(item.Published ? "منتشرشده" : "پیش‌نویس")</span></td>
+                <td><partial name="_AdminStatusBadge" model='new AdminStatus(Store.Services.CatalogAdminService.StatusLabel(item.Status), item.Status)' /></td>
+                <td>
+                    <div class="admin-row-actions">
+                        @if (item.Status != "archived")
+                        {
+                            <partial name="_AdminButton" model='new ActionButton("ویرایش", $"/admin/products/edit/{item.Id}", CssClass: "admin-button")' />
+                            <form method="post" asp-page-handler="Duplicate" asp-antiforgery="true"><input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="revision" value="@item.Revision"/><partial name="_AdminButton" model='new ActionButton("تکثیر", CssClass: "admin-button")' /></form>
+                        }
+                        @foreach (var (action, label) in actions)
+                        {
+                            <form method="post" asp-page-handler="Transition" asp-antiforgery="true">
+                                <input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="revision" value="@item.Revision"/><input type="hidden" name="action" value="@action"/>
+                                <input type="hidden" name="q" value="@Model.Query"/><input type="hidden" name="status" value="@Model.Status"/><input type="hidden" name="categoryId" value="@Model.CategoryId"/><input type="hidden" name="availability" value="@Model.Availability"/><input type="hidden" name="p" value="@Model.PageNumber"/>
+                                <partial name="_AdminButton" model='new ActionButton(label, CssClass: "admin-button", Confirmation: action == "archive" ? "محصول بایگانی و از فروشگاه پنهان شود؟" : null)' />
+                            </form>
+                        }
+                    </div>
+                </td>
             </tr>
         }
-        @if (!Model.Items.Any()) { <tr><td colspan="5">محصولی یافت نشد.</td></tr> }
+        @if (!Model.Items.Any()) { <tr><td colspan="7">محصولی یافت نشد.</td></tr> }
         </tbody>
     </table>
 </div>
-<partial name="_Pagination" model='new Pagination(Model.PageNumber, Model.TotalPages, "/admin/products", Model.Query, Model.Published)'/>
+<partial name="_AdminPagination" model='new Pagination(Model.PageNumber, Model.TotalPages, "/admin/products", Model.Query, Model.Published, filters)'/>

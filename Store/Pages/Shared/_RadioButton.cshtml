@@ -1,1 +1,7 @@
-<label><input type="radio" name="unit"> عدد</label>
+@model object
+@if (Model is AdminField field)
+{
+    var id = field.Id ?? (field.Name + "-" + field.Value).Replace('.', '_');
+    <div class="admin-check">@Html.RadioButton(field.Name, field.Value ?? "", field.Checked, new { id })<label for="@id">@field.Label</label>@Html.ValidationMessage(field.Name)</div>
+}
+else { <label><input type="radio" name="unit"> عدد</label> }

@@ -1,1 +1,8 @@
-<label><input type="checkbox"> انتخاب</label>
+@model object
+@if (Model is AdminField field)
+{
+    var id = field.Id ?? field.Name.Replace('.', '_');
+    var isChecked = field.Checked || string.Equals(field.Value, "true", StringComparison.OrdinalIgnoreCase);
+    <div class="admin-check">@Html.CheckBox(field.Name, isChecked, new { id })<label for="@id">@field.Label</label>@Html.ValidationMessage(field.Name)</div>
+}
+else { <label><input type="checkbox"> انتخاب</label> }
