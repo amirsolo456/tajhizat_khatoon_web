@@ -1,5 +1,6 @@
-using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 
 namespace Store.Data;
 
@@ -14,27 +15,178 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
-        b.Entity<AdminUser>().ToTable("AdminUsers"); b.Entity<AdminRole>().ToTable("AdminRoles");
-        b.Entity<Microsoft.AspNetCore.Identity.IdentityUserClaim<long>>().ToTable("AdminUserClaims");
-        b.Entity<Microsoft.AspNetCore.Identity.IdentityUserLogin<long>>().ToTable("AdminUserLogins");
-        b.Entity<Microsoft.AspNetCore.Identity.IdentityUserToken<long>>().ToTable("AdminUserTokens");
-        b.Entity<Microsoft.AspNetCore.Identity.IdentityRoleClaim<long>>().ToTable("AdminRoleClaims");
-        b.Entity<Microsoft.AspNetCore.Identity.IdentityUserRole<long>>().ToTable("AdminUserRoles");
-        b.Entity<Category>().ToTable("Categories").HasKey(x => x.Id); b.Entity<Category>().HasIndex(x => x.Slug).IsUnique(); b.Entity<Category>().Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
-        b.Entity<Category>().HasOne(x => x.Parent).WithMany(x => x.Children).HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.NoAction);
-        b.Entity<Brand>().ToTable("Brands"); b.Entity<Brand>().HasIndex(x => x.Slug).IsUnique(); b.Entity<Brand>().Property(x => x.Name).HasMaxLength(200).IsRequired();
-        b.Entity<Product>().ToTable("Products"); b.Entity<Product>().HasIndex(x => x.Slug).IsUnique(); b.Entity<Product>().Property(x => x.PersianName).HasMaxLength(300).IsRequired(); b.Entity<Product>().HasOne(x => x.Brand).WithMany(x => x.Products).HasForeignKey(x => x.BrandId).OnDelete(DeleteBehavior.NoAction);
-        b.Entity<Product>().HasIndex(x => new { x.IsPublished, x.IsActive, x.IsArchived });
-        b.Entity<ProductCategory>().ToTable("ProductCategories").HasKey(x => new { x.ProductId, x.CategoryId }); b.Entity<ProductCategory>().HasOne(x => x.Product).WithMany(x => x.ProductCategories).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.NoAction); b.Entity<ProductCategory>().HasOne(x => x.Category).WithMany(x => x.ProductCategories).HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.NoAction);
-        b.Entity<ProductVariant>().ToTable("ProductVariants"); b.Entity<ProductVariant>().HasIndex(x => x.Sku).IsUnique(); b.Entity<ProductVariant>().Property(x => x.RetailPriceIrr).HasColumnType("bigint"); b.Entity<ProductVariant>().HasOne(x => x.Product).WithMany(x => x.Variants).HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.NoAction);
-        b.Entity<ProductImage>().ToTable("ProductImages"); b.Entity<ProductImage>().HasIndex(x => new { x.ProductId, x.DisplayOrder });
-        b.Entity<AttributeDefinition>().ToTable("AttributeDefinitions"); b.Entity<AttributeDefinition>().HasIndex(x => x.Slug).IsUnique(); b.Entity<AttributeValue>().ToTable("AttributeValues"); b.Entity<AttributeValue>().Property(x => x.Value).HasMaxLength(200).IsRequired(); b.Entity<AttributeValue>().HasIndex(x => new { x.AttributeDefinitionId, x.Value }).IsUnique();
-        b.Entity<ProductSpecification>().ToTable("ProductSpecifications"); b.Entity<VariantAttributeValue>().ToTable("VariantAttributeValues").HasKey(x => new { x.ProductVariantId, x.AttributeValueId });
-        b.Entity<PriceTier>().ToTable("PriceTiers"); b.Entity<PriceTier>().HasIndex(x => new { x.ProductVariantId, x.MinimumQuantity }).IsUnique(); b.Entity<PriceTier>().HasCheckConstraint("CK_PriceTier_Quantity", "MinimumQuantity > 0 AND (MaximumQuantity IS NULL OR MaximumQuantity >= MinimumQuantity)");
-        b.Entity<Warehouse>().ToTable("Warehouses"); b.Entity<Warehouse>().HasIndex(x => x.Code).IsUnique(); b.Entity<InventoryBalance>().ToTable("InventoryBalances"); b.Entity<InventoryBalance>().HasKey(x => new { x.ProductVariantId, x.WarehouseId }); b.Entity<InventoryBalance>().Property(x => x.RowVersion).IsRowVersion(); b.Entity<InventoryBalance>().HasCheckConstraint("CK_InventoryBalance_Quantities", "OnHandQuantity >= 0 AND ReservedQuantity >= 0 AND ReservedQuantity <= OnHandQuantity");
-        b.Entity<InventoryTransaction>().ToTable("InventoryTransactions");
-        foreach (var e in b.Model.GetEntityTypes().Where(x => typeof(AuditedEntity).IsAssignableFrom(x.ClrType))) { e.FindProperty(nameof(AuditedEntity.Id))!.SetColumnType("bigint"); e.FindProperty(nameof(AuditedEntity.CreatedUtc))!.SetColumnType("datetime2"); e.FindProperty(nameof(AuditedEntity.ModifiedUtc))!.SetColumnType("datetime2"); }
+        b.HasDefaultSchema("dbo");
+
+        // Match the existing handwritten migrations and the inspected LocalDB schema.
+        // Do not rename or rebuild existing keys just to match EF naming conventions.
+        b.Entity<AdminUser>(e => e.ToTable("AdminUsers"));
+        b.Entity<AdminRole>(e => e.ToTable("AdminRoles"));
+        b.Entity<IdentityUserClaim<long>>(e =>
+        {
+            e.ToTable("AdminUserClaims");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminUserClaims_Users");
+        });
+        b.Entity<IdentityRoleClaim<long>>(e =>
+        {
+            e.ToTable("AdminRoleClaims");
+            e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminRoleClaims_Roles");
+        });
+        b.Entity<IdentityUserLogin<long>>(e =>
+        {
+            e.ToTable("AdminUserLogins");
+            e.Property(x => x.LoginProvider).HasMaxLength(128);
+            e.Property(x => x.ProviderKey).HasMaxLength(128);
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminUserLogins_Users");
+        });
+        b.Entity<IdentityUserToken<long>>(e =>
+        {
+            e.ToTable("AdminUserTokens");
+            e.Property(x => x.LoginProvider).HasMaxLength(128);
+            e.Property(x => x.Name).HasMaxLength(128);
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminUserTokens_Users");
+        });
+        b.Entity<IdentityUserRole<long>>(e =>
+        {
+            e.ToTable("AdminUserRoles");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminUserRoles_Users");
+            e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_AdminUserRoles_Roles");
+        });
+
+        b.Entity<Category>(e =>
+        {
+            e.ToTable("Categories");
+            e.Property(x => x.Slug).HasMaxLength(200);
+            e.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.HasOne(x => x.Parent).WithMany(x => x.Children).HasForeignKey(x => x.ParentId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Categories_Parent");
+        });
+        b.Entity<Brand>(e =>
+        {
+            e.ToTable("Brands");
+            e.Property(x => x.Slug).HasMaxLength(200);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => x.Slug).IsUnique();
+        });
+        b.Entity<Product>(e =>
+        {
+            e.ToTable("Products");
+            e.Property(x => x.Slug).HasMaxLength(200);
+            e.Property(x => x.PersianName).HasMaxLength(300).IsRequired();
+            e.HasIndex(x => x.Slug).IsUnique();
+            e.HasIndex(x => new { x.IsPublished, x.IsActive, x.IsArchived });
+            e.HasOne(x => x.Brand).WithMany(x => x.Products).HasForeignKey(x => x.BrandId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Products_Brands");
+        });
+        b.Entity<ProductCategory>(e =>
+        {
+            e.ToTable("ProductCategories");
+            e.HasKey(x => new { x.ProductId, x.CategoryId });
+            e.HasOne(x => x.Product).WithMany(x => x.ProductCategories).HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductCategories_Products");
+            e.HasOne(x => x.Category).WithMany(x => x.ProductCategories).HasForeignKey(x => x.CategoryId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductCategories_Categories");
+        });
+        b.Entity<ProductVariant>(e =>
+        {
+            e.ToTable("ProductVariants");
+            e.Property(x => x.Sku).HasMaxLength(200);
+            e.Property(x => x.RetailPriceIrr).HasColumnType("bigint");
+            e.HasIndex(x => x.Sku).IsUnique();
+            e.HasOne(x => x.Product).WithMany(x => x.Variants).HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductVariants_Products");
+        });
+        b.Entity<ProductImage>(e =>
+        {
+            e.ToTable("ProductImages");
+            e.HasIndex(x => new { x.ProductId, x.DisplayOrder });
+            e.HasOne(x => x.Product).WithMany(x => x.Images).HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductImages_Products");
+        });
+        b.Entity<AttributeDefinition>(e =>
+        {
+            e.ToTable("AttributeDefinitions");
+            e.Property(x => x.Slug).HasMaxLength(200);
+            e.HasIndex(x => x.Slug).IsUnique();
+        });
+        b.Entity<AttributeValue>(e =>
+        {
+            e.ToTable("AttributeValues");
+            e.Property(x => x.Value).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => new { x.AttributeDefinitionId, x.Value }).IsUnique()
+                .HasDatabaseName("IX_AttributeValues_Definition_Value");
+            e.HasOne(x => x.Definition).WithMany(x => x.Values).HasForeignKey(x => x.AttributeDefinitionId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_AttributeValues_Definitions");
+        });
+        b.Entity<ProductSpecification>(e =>
+        {
+            e.ToTable("ProductSpecifications");
+            e.HasOne(x => x.Product).WithMany(x => x.Specifications).HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductSpecifications_Products");
+        });
+        b.Entity<VariantAttributeValue>(e =>
+        {
+            e.ToTable("VariantAttributeValues");
+            e.HasKey(x => new { x.ProductVariantId, x.AttributeValueId });
+            e.HasOne(x => x.Variant).WithMany(x => x.AttributeValues).HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_VariantAttributeValues_Variants");
+            e.HasOne(x => x.AttributeValue).WithMany(x => x.Variants).HasForeignKey(x => x.AttributeValueId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_VariantAttributeValues_Values");
+        });
+        b.Entity<PriceTier>(e =>
+        {
+            e.ToTable("PriceTiers", t => t.HasCheckConstraint("CK_PriceTier_Quantity",
+                "MinimumQuantity > 0 AND (MaximumQuantity IS NULL OR MaximumQuantity >= MinimumQuantity)"));
+            e.HasIndex(x => new { x.ProductVariantId, x.MinimumQuantity }).IsUnique()
+                .HasDatabaseName("IX_PriceTiers_Variant_Minimum");
+            e.HasOne(x => x.Variant).WithMany(x => x.PriceTiers).HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PriceTiers_Variants");
+        });
+        b.Entity<Warehouse>(e =>
+        {
+            e.ToTable("Warehouses");
+            e.Property(x => x.Code).HasMaxLength(200);
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+        b.Entity<InventoryBalance>(e =>
+        {
+            e.ToTable("InventoryBalances", t => t.HasCheckConstraint("CK_InventoryBalance_Quantities",
+                "OnHandQuantity >= 0 AND ReservedQuantity >= 0 AND ReservedQuantity <= OnHandQuantity"));
+            e.HasKey(x => new { x.ProductVariantId, x.WarehouseId });
+            e.Property(x => x.RowVersion).IsRowVersion();
+            e.Property(x => x.Id).HasDefaultValue(0L);
+            e.Property(x => x.CreatedUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(x => x.ModifiedUtc).HasDefaultValueSql("SYSUTCDATETIME()");
+            e.Property(x => x.IsActive).HasDefaultValue(true);
+            e.Property(x => x.IsArchived).HasDefaultValue(false);
+            e.HasOne(x => x.Variant).WithMany(x => x.InventoryBalances).HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_InventoryBalances_Variants");
+            e.HasOne(x => x.Warehouse).WithMany(x => x.Balances).HasForeignKey(x => x.WarehouseId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_InventoryBalances_Warehouses");
+        });
+        b.Entity<InventoryTransaction>(e =>
+        {
+            e.ToTable("InventoryTransactions");
+            e.HasOne(x => x.Variant).WithMany().HasForeignKey(x => x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_InventoryTransactions_Variants");
+            e.HasOne(x => x.Warehouse).WithMany(x => x.Transactions).HasForeignKey(x => x.WarehouseId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_InventoryTransactions_Warehouses");
+        });
+
+        foreach (var e in b.Model.GetEntityTypes().Where(x => typeof(AuditedEntity).IsAssignableFrom(x.ClrType)))
+        {
+            e.FindProperty(nameof(AuditedEntity.Id))!.SetColumnType("bigint");
+            e.FindProperty(nameof(AuditedEntity.CreatedUtc))!.SetColumnType("datetime2");
+            e.FindProperty(nameof(AuditedEntity.ModifiedUtc))!.SetColumnType("datetime2");
+        }
     }
+
     public override int SaveChanges() { Stamp(); return base.SaveChanges(); }
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) { Stamp(); return base.SaveChangesAsync(cancellationToken); }
     private void Stamp() { foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow; }

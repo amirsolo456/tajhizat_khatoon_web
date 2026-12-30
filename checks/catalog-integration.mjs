@@ -42,6 +42,15 @@ response = await request('/account/login', {
 assert.equal(response.status, 302, 'valid administrator login');
 response = await request('/admin');
 assert.equal(response.status, 200, 'dashboard authorized');
+if (process.env.KHATOON_VERIFY_EXISTING_DRAFT === 'true') {
+  response = await request('/admin/products?q=CI-TEST');
+  assert.equal(response.status, 200);
+  assert.ok((await response.text()).includes('CI-TEST'), 'legacy draft preserved');
+  response = await request('/product/ci-draft');
+  assert.equal(response.status, 404, 'legacy draft remains private');
+  console.log('PASS: existing administrator can log in and existing draft survived migration');
+  process.exit(0);
+}
 response = await request('/admin/products/create');
 assert.equal(response.status, 200, 'create form authorized');
 let html = await response.text();

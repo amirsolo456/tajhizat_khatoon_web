@@ -1,37 +1,54 @@
-# Existing database: migration reconciliation gate
+# Existing database: migration reconciliation
 
-The two committed migrations are handwritten SQL. They were already used on a
-Windows LocalDB database and are intentionally retained byte-for-byte; never
-rewrite their identifiers, delete the history, use EnsureCreated, or drop the database.
+The two handwritten migrations, 202603010001_InitialCatalog and
+202603240001_AddAdminIdentity, are intentionally retained. Never change their
+identifiers, erase migration history, use EnsureCreated, or drop the database.
 
-The repository lacks an EF model snapshot. The SQL schema also differs from the
-current model (for example catalog string lengths, FK/index names and some
-indices/check constraints). A snapshot alone would conceal those differences.
+The submitted schema inspection reported 22 tables (including migration history),
+166 columns, and 21 foreign keys. The EF model has been aligned with the existing
+column types, sizes, nullability, identity generation, defaults and FK names and
+delete actions. The new generated-model snapshot represents the reconciled
+schema; the new migration creates only 15 missing non-unique indexes and the
+PriceTiers quantity check. Invalid existing quantity ranges cause the migration
+to fail without silently modifying rows.
 
-**Do not scaffold and apply the next migration to the live database yet.**
+## Local verification and application
 
-1. Back up the existing KhatoonEquipmentDb. Restore to a separate disposable
-   LocalDB database and confirm the connection string targets that copy.
-2. Run `scripts/check-catalog-schema.sql` against the copy and compare the results
-   with the committed migration SQL and current DbContext. Record actual columns,
-   indices, check constraints, foreign keys, and migration history. Also validate
-   rows that could violate proposed future constraints.
-3. With the installed EF Core 10 tooling, generate a model snapshot and candidate
-   migration in a temporary Git branch/worktree. The first scaffold without a
-   snapshot can contain CreateTable operations for existing objects: **do not run
-   that scaffold**. Review the generated model against the actual database, align
-   table/column/constraint mappings, then retain only a manually reviewed,
-   forward-only reconciliation migration with its generated snapshot.
-4. Generate the idempotent SQL script, inspect for unintended drops, data updates,
-   duplicate creates or changes to Identity columns, and test on the restored copy.
-5. Verify the upgraded copy preserves old products, categories, variants, stock,
-   Identity users, role membership, and migration history. Verify a fresh empty
-   database from the same migrations as well. Only then review application to the
-   intended development database.
+1. Stop Visual Studio debugging and other running Store instances.
+2. In SSMS, back up KhatoonEquipmentDb. Restore to a new, distinctly named
+   database (for example KhatoonEquipmentDb_Rehearsal). Do not overwrite the original.
+3. In Developer PowerShell, from the repository root, confirm .NET 10 SDK and
+   EF tooling 10.0.16 are available. If absent, install the matching dotnet-ef
+   tool only with approval. Run these commands against the restored copy:
 
-This stabilization branch intentionally does not generate an unverified snapshot
-or add a schema-changing migration. The existing startup behavior continues to
-apply the known committed migrations in Development only. Turn off demo seeding
-via `Catalog:SeedDemoData=false` before using real catalog data.
+   ```powershell
+   $env:ASPNETCORE_ENVIRONMENT = 'Production'
+   $env:ConnectionStrings__KhatoonEquipmentDb = 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb_Rehearsal;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+   dotnet ef migrations list --project .\Store
+   dotnet ef migrations has-pending-model-changes --project .\Store
+   dotnet ef database update --project .\Store
+   ```
 
-Production migrations remain a separately reviewed deployment operation.
+   Review the migration source before update. Confirm the connection targets
+   the rehearsal database, not the live one. The commands use Production
+   design-time hosting to avoid the Development startup seeder/migrator;
+   no production server is contacted. If using the Visual Studio Package
+   Manager Console, with Store selected as default and startup project,
+   use Get-Migration and Update-Database instead.
+4. Run scripts/check-catalog-schema.sql against the rehearsal database.
+   Expect the two previous migration entries and
+   20261230124917_ReconcileCatalogSchema. Verify old product, category,
+   variant, stock, price tier, admin and role data remains intact. Test the
+   storefront and administrator login on the rehearsal database with demo
+   seed disabled. A fresh empty database and an upgrade from the two legacy
+   migrations are independently exercised in the disposable CI database.
+5. Only after approval, backup and successful rehearsal, explicitly target
+   KhatoonEquipmentDb and run database update. Remove temporary environment
+   variables after use. Never apply this to an unrelated database.
+
+Development startup will migrate a new database, but refuses pending migrations
+on an existing database unless Database:ApplyPendingMigrations is explicitly
+enabled. Prefer the explicit tooling command above, not a persistent opt-in.
+Set Catalog:SeedDemoData=false before adding real products.
+Production remains a reviewed migration/deployment operation; startup does not
+automatically migrate or seed production.

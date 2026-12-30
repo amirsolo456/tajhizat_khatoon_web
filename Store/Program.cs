@@ -73,6 +73,9 @@ if (app.Environment.IsDevelopment())
         var pending = await db.Database.GetPendingMigrationsAsync();
         if (!migrations.Any() && pending.Any())
             throw new InvalidOperationException("KhatoonEquipmentDb exists without this project's migration history. Refusing to modify it.");
+        if (migrations.Any() && pending.Any() &&
+            !builder.Configuration.GetValue<bool>("Database:ApplyPendingMigrations"))
+            throw new InvalidOperationException("Pending migrations on an existing database. Back up and test on a restored copy, then apply explicitly. See docs/deployment/MIGRATION_SAFETY.md.");
     }
     await db.Database.MigrateAsync();
     if (builder.Configuration.GetValue<bool>("Catalog:SeedDemoData"))

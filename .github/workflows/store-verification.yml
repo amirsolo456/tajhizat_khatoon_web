@@ -23,6 +23,15 @@ jobs:
         run: dotnet restore checks/Store.Checks/Store.Checks.csproj
       - name: Build storefront and verification checks
         run: dotnet build checks/Store.Checks/Store.Checks.csproj --configuration Release --no-restore
+      - name: Verify EF snapshot and generate reviewed deployment SQL
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__KhatoonEquipmentDb: 'Server=localhost;Database=DesignOnly;Integrated Security=True;TrustServerCertificate=True'
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/ef" dotnet-ef --version 10.0.16
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations has-pending-model-changes --project Store --startup-project Store --configuration Release --no-build
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations script --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/khatoon-migrations.sql"
       - name: Execute regression checks
         run: dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build
       - name: Check generated design assets
@@ -83,3 +92,53 @@ jobs:
             cat "$RUNNER_TEMP/khatoon-server.log"
             exit 1
           fi
+
+          # Rehearse an upgrade with data produced by the exact prior branch revision.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          git fetch --no-tags --depth=1 origin 6135b268f2fee6320a8e9c22c2b00353838240b1
+          git worktree add --detach "$RUNNER_TEMP/khatoon-legacy" FETCH_HEAD
+          dotnet build "$RUNNER_TEMP/khatoon-legacy/Store" --configuration Release
+          export ConnectionStrings__KhatoonEquipmentDb="Server=127.0.0.1,1433;Database=KhatoonDisposableUpgradeCi;User ID=sa;Password=$db_password;Encrypt=True;TrustServerCertificate=True"
+          start_store() {
+            local dir="$1" log="$2"
+            (cd "$dir"; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$log" 2>&1 &
+            server_pid=$!
+            for i in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:5187/ >/dev/null; then return 0; fi
+              if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            cat "$log"
+            return 1
+          }
+          sql_upgrade() {
+            docker exec -e "SQLCMDPASSWORD=$db_password" khatoon-ci-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d KhatoonDisposableUpgradeCi -b -h -1 -W -Q "$1"
+          }
+          start_store "$RUNNER_TEMP/khatoon-legacy/Store" "$RUNNER_TEMP/legacy.log"
+          node checks/catalog-integration.mjs
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 2 THROW 51000, 'Expected legacy history', 1; INSERT dbo.PriceTiers (ProductVariantId, PriceIrr, MinimumQuantity, MaximumQuantity, CreatedUtc, ModifiedUtc, IsActive, IsArchived) SELECT TOP (1) Id, 1000000, 10, 20, SYSUTCDATETIME(), SYSUTCDATETIME(), 1, 0 FROM dbo.ProductVariants ORDER BY Id;"
+          # Fingerprint actual isolated test rows (including IDs, prices, stock, roles).
+          fingerprint() {
+            sql_upgrade "SET NOCOUNT ON; SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.Products ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.ProductVariants ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.Categories ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.ProductCategories ORDER BY ProductId, CategoryId FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.InventoryBalances ORDER BY ProductVariantId, WarehouseId FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.PriceTiers ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminUsers ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminRoles ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminUserRoles ORDER BY UserId, RoleId FOR JSON PATH, INCLUDE_NULL_VALUES)),2);"
+          }
+          fingerprint > "$RUNNER_TEMP/upgrade-before.txt"
+          # The existing database cannot be silently migrated by a normal startup.
+          export Catalog__SeedDemoData=false
+          if (cd Store; timeout 30s dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/guard.log" 2>&1; then
+            echo "Expected migration guard to refuse startup"; exit 1
+          fi
+          grep -q 'Pending migrations on an existing database' "$RUNNER_TEMP/guard.log"
+          # Allow the explicit migration only in this isolated rehearsal.
+          export Database__ApplyPendingMigrations=true
+          start_store "$PWD/Store" "$RUNNER_TEMP/upgrade.log"
+          fingerprint > "$RUNNER_TEMP/upgrade-after.txt"
+          cmp "$RUNNER_TEMP/upgrade-before.txt" "$RUNNER_TEMP/upgrade-after.txt"
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 3 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1;"
+          node design/smoke.mjs http://127.0.0.1:5187
+          KHATOON_VERIFY_EXISTING_DRAFT=true node checks/catalog-integration.mjs
+          echo "PASS: legacy database upgrade preserved existing rows and admin access"
