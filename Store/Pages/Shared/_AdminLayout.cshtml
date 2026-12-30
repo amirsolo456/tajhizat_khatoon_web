@@ -1,1 +1,69 @@
-<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta name="robots" content="noindex,nofollow"><title>@ViewData["Title"] · مدیریت خاتون</title><link rel="stylesheet" href="~/theme.css" asp-append-version="true" /><link rel="stylesheet" href="~/admin.css" asp-append-version="true" /></head><body class="admin-shell"><aside class="admin-sidebar"><a class="admin-logo" href="/admin">تجهیزات خاتون</a><nav aria-label="ناوبری مدیریت"><a href="/admin">داشبورد</a><a href="/admin/products">محصولات</a><a href="/admin/categories">دسته‌بندی‌ها</a><a href="/admin/brands">برندها</a><a href="/admin/attributes">مشخصات و ویژگی‌ها</a><a href="/admin/pricing">قیمت‌گذاری</a><a href="/admin/inventory">انبار و موجودی</a><a href="/admin/inventory/warehouses">مدیریت انبارها</a><a href="/admin/inventory/movements">گردش موجودی</a><a href="/">مشاهده فروشگاه</a></nav><form method="post" asp-page="/Account/Logout" asp-antiforgery="true"><partial name="_AdminButton" model='new ActionButton("خروج", CssClass: "admin-link")'/></form></aside><main class="admin-main"><header class="admin-header"><span>پنل مدیریت</span><a href="/">مشاهده فروشگاه</a></header><nav class="admin-breadcrumb">مدیریت / @ViewData["Title"]</nav><div class="admin-content">@RenderBody()</div></main><partial name="_AdminConfirmationDialog" model='new string("admin-confirmation")'/><script src="~/admin.js" asp-append-version="true" defer></script></body></html>
+@{
+    var workspace = ViewData["ProductWorkspace"] as ProductWorkspace;
+}
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow">
+    <title>@ViewData["Title"] · مدیریت خاتون</title>
+    <link rel="stylesheet" href="~/theme.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/admin.css" asp-append-version="true" />
+</head>
+<body class="admin-shell">
+    <aside class="admin-sidebar">
+        <a class="admin-logo" href="/admin">تجهیزات خاتون</a>
+        <nav aria-label="ناوبری مدیریت">
+            <a href="/admin">داشبورد</a>
+            <a href="/admin/products">محصولات</a>
+            <a href="/admin/categories">دسته‌بندی‌ها</a>
+            <a href="/admin/brands">برندها</a>
+            <a href="/admin/attributes">مشخصات و ویژگی‌ها</a>
+            <a href="/admin/pricing">قیمت‌گذاری</a>
+            <a href="/admin/inventory">انبار و موجودی</a>
+            <a href="/admin/inventory/warehouses">مدیریت انبارها</a>
+            <a href="/admin/inventory/movements">گردش موجودی</a>
+            <a href="/">مشاهده فروشگاه</a>
+        </nav>
+        <form method="post" asp-page="/Account/Logout" asp-antiforgery="true">
+            <partial name="_AdminButton" model='new ActionButton("خروج", CssClass: "admin-link")'/>
+        </form>
+    </aside>
+    <main class="admin-main">
+        <header class="admin-header"><span>پنل مدیریت</span><a href="/">مشاهده فروشگاه</a></header>
+        <nav class="admin-breadcrumb" aria-label="مسیر صفحه">مدیریت / @(workspace is null ? ViewData["Title"] : "محصولات / ویرایش محصول")</nav>
+        <div class="admin-content">
+            @if (workspace is not null)
+            {
+                <section class="product-workspace" data-product-workspace data-product-id="@workspace.ProductId"
+                         data-active-tab="@workspace.ActiveTab">
+                    <div class="admin-title-row product-workspace-heading">
+                        <div>
+                            <h1>ویرایش محصول</h1>
+                            <p class="admin-muted" data-product-name>@workspace.ProductName</p>
+                        </div>
+                        <a class="admin-button" asp-page="/Admin/Products">بازگشت به محصولات</a>
+                    </div>
+                    <partial name="_ProductWorkspaceTabs" model="workspace"/>
+                    <div data-product-feedback class="product-feedback" role="status" aria-live="polite" hidden></div>
+                    <div id="product-editor-panel" class="product-editor-panel" role="tabpanel"
+                         aria-labelledby="product-tab-@workspace.ActiveTab" tabindex="0" data-product-panel>
+                        @RenderBody()
+                    </div>
+                </section>
+            }
+            else
+            {
+                @RenderBody()
+            }
+        </div>
+    </main>
+    <partial name="_AdminConfirmationDialog" model='new string("admin-confirmation")'/>
+    <script src="~/admin.js" asp-append-version="true" defer></script>
+    @if (workspace is not null)
+    {
+        <script src="~/admin-product-tabs.js" asp-append-version="true" defer></script>
+    }
+</body>
+</html>

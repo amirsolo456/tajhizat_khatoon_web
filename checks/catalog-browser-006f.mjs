@@ -110,10 +110,52 @@ try{
     // Previous integration test deliberately unpublished this fixture; republish solely inside this disposable browser test.
     await evaluate(`(()=>{const row=document.querySelector('tr[data-product-id]');const form=[...row.querySelectorAll('form')].find(f=>f.querySelector('[name=action][value=publish]'));form.requestSubmit();return true;})()`);
     await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='published'"),'browser publish');
+    await navigate('/admin/products/edit/'+id);await layout('admin-editor-desktop',1366,true);
+    assert.ok(await evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form');
+        const grid=form.querySelector('.admin-editor-grid');
+        const cells=[...grid.querySelectorAll(':scope > .admin-field')];
+        const first=cells[0].getBoundingClientRect(),second=cells[1].getBoundingClientRect();
+        const summary=form.querySelector('.admin-validation-summary');
+        window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');
+        return Math.abs(first.top-second.top)<2&&Math.abs(first.width-second.width)<2&&
+            first.width>200&&Math.abs(form.getBoundingClientRect().width-form.parentElement.clientWidth+parseFloat(getComputedStyle(form.parentElement).paddingLeft)+parseFloat(getComputedStyle(form.parentElement).paddingRight))<4&&
+            (!summary||getComputedStyle(summary).display==='none');
+    })()`),'desktop fields share a row with no empty validation summary');
+    async function productTab(tab, marker) {
+        await click('[data-product-tab="'+tab+'"]');
+        await eventually(()=>evaluate(`(()=>{
+            const root=document.querySelector('[data-product-workspace]');
+            const chosen=[...root.querySelectorAll('[data-product-tab][aria-selected="true"]')];
+            return root===window.__khatoonEditorShell&&chosen.length===1&&chosen[0].dataset.productTab===${JSON.stringify(tab)}&&
+                getComputedStyle(chosen[0]).backgroundColor==='rgb(23, 107, 58)'&&!!root.querySelector(${JSON.stringify(marker)})&&
+                root.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false';
+        })()`),'product tab '+tab+' updates only the panel');
+    }
+    await productTab('media','#detail-gallery');await layout('admin-media-tab-desktop',1366,true);
+    await productTab('variants','[data-variant-id]');
+    // GET filter stays inside the same shell and keeps the selected tab.
+    await evaluate("document.querySelector('[data-product-panel] form[method=get]').requestSubmit()");
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&new URLSearchParams(location.search).has('q')&&document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'"),'variant filter in place');
+    await productTab('specifications','[data-product-panel] .admin-form');
+    await evaluate('history.back()');
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-workspace]').dataset.activeTab==='variants'"),'browser back restores variant tab');
+    await productTab('attributes','[data-product-panel] form');
+    await productTab('info','[name="Input.PersianName"]');
+    // Saving unchanged general information keeps the editor open with server confirmation.
+    await evaluate("document.querySelector('[data-product-panel] form').requestSubmit()");
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')"),'editor POST stays in workspace');
     await navigate('/admin/media/product/'+id);await layout('admin-media-desktop',1366,true);
     await viewport(390,844);
     await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);
     await navigate('/admin/products/edit/'+id);await layout('admin-editor-mobile',390,true);
+    assert.ok(await evaluate(`(()=>{
+        const cells=[...document.querySelectorAll('[data-product-panel] .admin-editor-grid > .admin-field')];
+        const first=cells[0].getBoundingClientRect(),second=cells[1].getBoundingClientRect();
+        window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');
+        return second.top>first.bottom&&Math.abs(first.width-second.width)<2;
+    })()`),'mobile fields stack without overflow');
+    await productTab('media','#detail-gallery');await layout('admin-media-tab-mobile',390,true);
     await navigate('/admin/media/product/'+id);await layout('admin-media-mobile',390,true);
     await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
     await navigate('/');await layout('store-mobile',390);

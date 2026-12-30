@@ -53,3 +53,10 @@ The management page groups three sections: card image, independent detail galler
 ## 006-F canonical administration components
 
 The AdminTable, AdminFilterBar and AdminTableRowActions tag helpers own repeated wrapper structure and accessibility, while typed Razor markup supplies each page’s labels, filter fields, rows and bound forms. Every admin table has a labeled keyboard-scrollable region and column headers; filter bars retain GET semantics. The shared validation summary and dynamic dialog live in shared partials. The confirmation component uses the browser-native accessible dialog, prevents unintended POST on cancel, and restores focus. On narrow screens the navigation becomes a horizontal scroll region with a full-width editor, not a fixed narrow side rail. Existing public design tokens and source generator remain authoritative.
+
+
+## Product editor workspace and compact forms
+
+Every product-specific Razor page uses the shared ProductWorkspace shell and the same five tabs: information, media, variants/prices, specifications and variant features. Exactly one tab is selected, with the primary green background and white text. The tab strip remains in place while the admin-only script loads the server-rendered panel, and direct links work as ordinary Razor pages. Keyboard focus, RTL arrow navigation, loading/error feedback, and a warning before discarding unsaved edits are part of the component. On narrow screens the tab strip scrolls independently.
+
+Admin forms use explicit full-width grid tracks rather than inheriting storefront form alignment. Short fields are arranged in two columns on wider screens; large text areas, file uploads, sections, and isolated fields span the row. At small widths fields stack in one column. Empty validation summaries and empty field validation messages do not occupy space. Forms keep the original labels, names, constraints and server handlers. Product media card/gallery/video forms remain separate and share the same workspace.

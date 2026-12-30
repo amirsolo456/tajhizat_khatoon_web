@@ -17,3 +17,6 @@ public sealed record AdminMediaEditorForm(string Kind,long Revision,bool Archive
 public sealed record AdminVideoEditorForm(long ProductId,long Revision,bool Archived,Store.Services.VideoRow? Row=null,int SuggestedOrder=0);
 
 public sealed record AdminModalModel(string Id,string Title,string Message,bool Confirmation=false);
+
+// Shared shell for all product-specific editor pages; each page still owns its handlers.
+public sealed record ProductWorkspace(long ProductId, string ProductName, string ActiveTab);

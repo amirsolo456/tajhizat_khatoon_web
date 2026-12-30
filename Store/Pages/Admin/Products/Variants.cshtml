@@ -1,8 +1,8 @@
 @page
 @model Store.Pages.Admin.Products.VariantsModel
 @using System.Globalization
-@{ViewData["Title"]="تنوع محصول";var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var filters=new Dictionary<string,string?>{{"scopeId",Model.ScopeId.ToString()}};}
-<div class="admin-title-row"><h1>تنوع · @Model.Listing.ProductName</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به محصول",$"/admin/products/edit/{Model.ScopeId}",CssClass:"admin-button")'/></div>
+@{ViewData["Title"]="تنوع محصول";ViewData["ProductWorkspace"]=new ProductWorkspace(Model.ScopeId,Model.Listing.ProductName,"variants");var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var filters=new Dictionary<string,string?>{{"scopeId",Model.ScopeId.ToString()}};}
+<h2 class="product-panel-title">تنوع و قیمت</h2>
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 @if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
 @if(Model.Listing.Selected?.Archived!=true)

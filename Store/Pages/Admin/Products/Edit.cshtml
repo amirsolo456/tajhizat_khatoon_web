@@ -1,8 +1,17 @@
 @page "{id:long}"
 @model Store.Pages.Admin.Products.EditModel
-@{ ViewData["Title"] = "ویرایش محصول"; }
-<div class="admin-title-row"><h1>ویرایش محصول</h1><partial name="_AdminStatusBadge" model='new AdminStatus(Store.Services.CatalogAdminService.StatusLabel(Model.Status), Model.Status)' /></div>
-<p><partial name="_AdminButton" model='new ActionButton("مدیریت تصاویر", $"/admin/media/product/{Model.Id}", CssClass: "admin-button primary")'/> <partial name="_AdminButton" model='new ActionButton("مدیریت تنوع و قیمت", $"/admin/products/variants?scopeId={Model.Id}", CssClass: "admin-button primary")'/> <partial name="_AdminButton" model='new ActionButton("مدیریت مشخصات فنی", $"/admin/products/specifications?scopeId={Model.Id}", CssClass: "admin-button")'/> <partial name="_AdminButton" model='new ActionButton("ویژگی‌های تنوع", $"/admin/products/attributes?scopeId={Model.Id}", CssClass: "admin-button")'/></p>
+@{
+    ViewData["Title"] = "ویرایش محصول";
+    ViewData["ProductWorkspace"] = new ProductWorkspace(Model.Id, Model.ProductName, "info");
+}
+<div class="admin-title-row">
+    <h2>اطلاعات محصول</h2>
+    <partial name="_AdminStatusBadge" model='new AdminStatus(Store.Services.CatalogAdminService.StatusLabel(Model.Status), Model.Status)' />
+</div>
+@if (Model.Notice is not null)
+{
+    <partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>
+}
 <form method="post" class="admin-form" asp-antiforgery="true">
     <input type="hidden" asp-for="Input.Revision" />
     <partial name="_ProductEditor" model="Model.Form" />

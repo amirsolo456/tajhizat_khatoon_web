@@ -5,8 +5,16 @@
     ViewData["Title"]="مدیریت تصاویر";
     var product=Model.Kind=="product";
     var editor=Model.Editor;
+    if(product)ViewData["ProductWorkspace"]=new ProductWorkspace(Model.Id,editor.Name,"media");
 }
-<div class="admin-title-row"><h1>مدیریت تصاویر · @editor.Name</h1><partial name="_AdminButton" model='new ActionButton("بازگشت",Model.Back,CssClass:"admin-button")'/></div>
+@if (product)
+{
+    <h2 class="product-panel-title">تصاویر و فیلم‌های محصول</h2>
+}
+else
+{
+    <div class="admin-title-row"><h1>مدیریت تصاویر · @editor.Name</h1><partial name="_AdminButton" model='new ActionButton("بازگشت",Model.Back,CssClass:"admin-button")'/></div>
+}
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 @if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
 <p class="admin-muted">JPEG، PNG یا WebP؛ حداکثر ۱۰ مگابایت و ۲۴ مگاپیکسل. فایل اصلی ذخیره نمی‌شود.</p>

@@ -13,10 +13,16 @@
     parents.AddRange(Model.Parents.Select(x=>new AdminOption(x.Id.ToString(),x.Name,x.Id==input.ParentId)));
     var filters=new Dictionary<string,string?>{{"scopeId",Model.ScopeId?.ToString()},{"status",Model.Status}};
 }
-<div class="admin-title-row"><h1>@Model.Title</h1>
-    @if (value) { <partial name="_AdminButton" model='new ActionButton("بازگشت به ویژگی‌ها", "/admin/attributes", CssClass:"admin-button")'/> }
-    @if (specification) { <partial name="_AdminButton" model='new ActionButton("بازگشت به محصول", $"/admin/products/edit/{Model.ScopeId}", CssClass:"admin-button")'/> }
-</div>
+@if (specification)
+{
+    <h2 class="product-panel-title">مشخصات فنی محصول</h2>
+}
+else
+{
+    <div class="admin-title-row"><h1>@Model.Title</h1>
+        @if (value) { <partial name="_AdminButton" model='new ActionButton("بازگشت به ویژگی‌ها", "/admin/attributes", CssClass:"admin-button")'/> }
+    </div>
+}
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 @if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
 @if(Model.CanEdit && Model.Selected?.Archived!=true)
