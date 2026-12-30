@@ -1,0 +1,138 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,mkdir,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+if(process.env.KHATOON_INTEGRATION_TEST!=='disposable-ci')throw new Error('Disposable SQL only');
+const base='http://127.0.0.1:5187';
+const profile=await mkdtemp(join(tmpdir(),'khatoon-chrome-'));
+const screenshots=process.env.KHATOON_BROWSER_SCREENSHOTS||join(profile,'screenshots');
+await mkdir(screenshots,{recursive:true});
+const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+let spawnError;chrome.on('error',e=>spawnError=e);
+let socket,sequence=0;
+const waiting=new Map();
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+async function eventually(fn,label,timeout=15000){
+    const until=Date.now()+timeout;
+    while(Date.now()<until){if(spawnError)throw spawnError;try{const result=await fn();if(result)return result;}catch{}await delay(100);}
+    throw new Error('Timed out: '+label);
+}
+function command(method,params={}){
+    const id=++sequence;
+    return new Promise((resolve,reject)=>{
+        const timeout=setTimeout(()=>{waiting.delete(id);reject(new Error('CDP timeout: '+method));},15000);
+        waiting.set(id,{resolve,reject,timeout});socket.send(JSON.stringify({id,method,params}));
+    });
+}
+async function evaluate(expression){
+    const r=await command('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});
+    if(r.exceptionDetails)throw new Error('Browser evaluation failed: '+r.exceptionDetails.text);
+    return r.result.value;
+}
+async function navigate(path){
+    await command('Page.navigate',{url:base+path});
+    await eventually(()=>evaluate(`document.readyState==='complete'&&location.pathname.toLowerCase()===${JSON.stringify(path.split('?')[0].toLowerCase())}`),'navigation '+path);
+    await evaluate('document.fonts.ready.then(()=>true)');
+}
+async function viewport(width,height){
+    await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600,screenWidth:width,screenHeight:height});
+    await delay(150);
+}
+async function screenshot(name){
+    const r=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
+    await writeFile(join(screenshots,name+'.png'),Buffer.from(r.data,'base64'));
+}
+async function click(selector){
+    const rect=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+    assert.ok(rect,'click target '+selector);
+    await command('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});
+    await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});
+}
+async function key(selector,key,code,number){
+    assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.scrollIntoView({block:'center'});e.focus();return document.activeElement===e;})()`),true);
+    await command('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number});
+    await command('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number});
+}
+async function layout(name,width,admin=false){
+    const state=await evaluate(`(()=>{
+        const doc=document.documentElement;
+        const main=document.querySelector('main');
+        const tables=[...document.querySelectorAll('.admin-table-wrap')];
+        const fields=[...document.querySelectorAll('label[for]')];
+        const ids=[...document.querySelectorAll('[id]')].map(e=>e.id).filter(Boolean);
+        return {rtl:getComputedStyle(document.body).direction==='rtl',lang:doc.lang,viewport:doc.clientWidth,scroll:doc.scrollWidth,
+            mainWidth:main?.getBoundingClientRect().width,missingLabels:fields.filter(l=>!document.getElementById(l.htmlFor)).map(l=>l.htmlFor),
+            duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),
+            tables:tables.map(t=>({width:t.clientWidth,scroll:t.scrollWidth,tabindex:t.tabIndex,overflow:getComputedStyle(t).overflowX,role:t.getAttribute('role')})),
+            font:[...document.fonts].some(f=>f.family.includes('Vazirmatn')&&f.status==='loaded'),
+            adminScript:!!document.querySelector('script[src*="admin.js"]')};
+    })()`);
+    assert.ok(state.rtl&&state.lang==='fa',name+' Persian RTL');
+    assert.ok(state.viewport>=width-2&&state.viewport<=width+2,name+' actual viewport '+JSON.stringify(state));
+    assert.ok(state.scroll<=state.viewport+3,name+' no page overflow '+JSON.stringify(state));
+    assert.deepEqual(state.missingLabels,[],name+' labels');
+    assert.deepEqual(state.duplicateIds,[],name+' unique IDs');
+    assert.ok(state.font,name+' actual Vazirmatn loaded');
+    assert.equal(state.adminScript,admin,name+' admin script isolated');
+    if(admin&&width<600)assert.ok(state.mainWidth>=width-4,name+' mobile main uses full width');
+    for(const table of state.tables){assert.equal(table.role,'region');assert.equal(table.tabindex,0);assert.ok(['auto','scroll'].includes(table.overflow));}
+    await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
+}
+try{
+    const port=await eventually(async()=>{const text=await readFile(join(profile,'DevToolsActivePort'),'utf8');return Number(text.split('\n')[0]);},'Chrome debugging port');
+    const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();
+    const target=pages.find(p=>p.type==='page');assert.ok(target?.webSocketDebuggerUrl);
+    socket=new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
+    socket.addEventListener('message',event=>{const message=JSON.parse(event.data);const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
+    await command('Page.enable');await command('Runtime.enable');
+    await viewport(1366,900);
+    await navigate('/account/login');
+    // Credentials are ephemeral, masked and kept inside the isolated browser. Never capture the login form with values.
+    await evaluate(`(()=>{document.querySelector('[name="Input.Email"]').value=${JSON.stringify(process.env.AdminBootstrap__Email)};
+        document.querySelector('[name="Input.Password"]').value=${JSON.stringify(process.env.AdminBootstrap__Password)};
+        document.querySelector('form').requestSubmit();return true;})()`);
+    await eventually(()=>evaluate("location.pathname.toLowerCase()==='/admin'&&document.readyState==='complete'"),'administrator login');
+    await evaluate('document.fonts.ready.then(()=>true)');
+    await layout('admin-dashboard-desktop',1366,true);
+    await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-desktop',1366,true);
+    const id=await evaluate("document.querySelector('tr[data-product-id]')?.dataset.productId");assert.ok(id);
+    // Previous integration test deliberately unpublished this fixture; republish solely inside this disposable browser test.
+    await evaluate(`(()=>{const row=document.querySelector('tr[data-product-id]');const form=[...row.querySelectorAll('form')].find(f=>f.querySelector('[name=action][value=publish]'));form.requestSubmit();return true;})()`);
+    await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='published'"),'browser publish');
+    await navigate('/admin/media/product/'+id);await layout('admin-media-desktop',1366,true);
+    await viewport(390,844);
+    await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);
+    await navigate('/admin/products/edit/'+id);await layout('admin-editor-mobile',390,true);
+    await navigate('/admin/media/product/'+id);await layout('admin-media-mobile',390,true);
+    await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
+    await navigate('/');await layout('store-mobile',390);
+    await navigate('/products');await layout('store-catalog-mobile',390);
+    await navigate('/product/ci-video-product');await layout('product-detail-mobile',390);
+    assert.ok(await evaluate("document.querySelector('[data-gallery-stage] img')?.complete"));
+    await click('[data-gallery-video]');
+    await eventually(()=>evaluate("(()=>{const v=document.querySelector('[data-gallery-stage] video');return v&&v.videoWidth>0&&v.currentTime>0;})()"),'real video starts playing on selection');
+    assert.equal(await evaluate("document.querySelector('[data-gallery-video]').getAttribute('aria-pressed')"),'true');
+    await screenshot('video-playing-mobile');
+    await key('[data-gallery-image]','Enter','Enter',13);
+    await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'keyboard switches back to image');
+    assert.equal(await evaluate("document.querySelector('[data-gallery-image]').getAttribute('aria-pressed')"),'true');
+    await viewport(320,720);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
+    await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
+    await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
+    // Verify central confirmation both cancels and can be accepted with the real browser.
+    await navigate('/admin/products?q=CI-VIDEO-SKU');
+    const archive=await evaluate(`(()=>{const form=[...document.querySelectorAll('tr[data-product-id] form')].find(f=>f.querySelector('[name=action][value=archive]'));if(!form)return false;form.querySelector('button').id='archive-test-button';return true;})()`);assert.equal(archive,true);
+    await click('#archive-test-button');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'confirmation opens');
+    await screenshot('archive-confirmation-desktop');await click('#admin-confirmation button[value="cancel"]');
+    await eventually(()=>evaluate("!document.getElementById('admin-confirmation').open"),'confirmation cancel');
+    assert.equal(await evaluate("document.querySelector('tr[data-product-id]').dataset.status"),'published');
+    await click('#archive-test-button');await click('#admin-confirmation button[value="confirm"]');
+    await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='archived'"),'confirmed archive');
+    assert.equal((await fetch(base+'/product/ci-video-product')).status,404);
+    console.log('PASS: 006-F real Chrome desktop/mobile RTL, responsive forms/tables, actual video playback, keyboard selection, confirmation cancel/accept');
+} finally {
+    if(socket)socket.close();chrome.kill();
+    await delay(200);await rm(profile,{recursive:true,force:true}).catch(()=>{});
+}

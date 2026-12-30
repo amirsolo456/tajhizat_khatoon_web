@@ -9,7 +9,7 @@
 {
 <h2>@(Model.EditId.HasValue?"ویرایش تنوع":"افزودن تنوع")</h2>
 <form method="post" asp-page-handler="Save" asp-antiforgery="true" class="admin-form"><input type="hidden" asp-for="ScopeId"/><input type="hidden" asp-for="EditId"/><input type="hidden" asp-for="Input.Revision"/>
-<div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div><div class="admin-editor-grid">
+<partial name="_AdminValidationSummary"/><div class="admin-editor-grid">
 <partial name="_AdminTextField" model='new AdminField("Input.Sku","کد کالا (SKU)",input.Sku,Required:true,Direction:"ltr")'/>
 <partial name="_AdminTextField" model='new AdminField("Input.Model","مدل",input.Model)'/>
 <partial name="_AdminTextField" model='new AdminField("Input.Color","رنگ",input.Color)'/>
@@ -17,20 +17,20 @@
 <partial name="_AdminTextField" model='new AdminField("Input.Power","توان",input.Power)'/>
 <partial name="_AdminTextField" model='new AdminField("Input.Size","اندازه",input.Size)'/>
 <partial name="_AdminPriceField" model='new AdminField("Input.RetailToman","قیمت خرده",input.RetailToman.ToString(CultureInfo.InvariantCulture),Required:true,Min:"0.1",Max:max,Step:"0.1")'/></div>
-<div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>
+<div admin-row-actions><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>
 @if(Model.EditId.HasValue){<partial name="_AdminButton" model='new ActionButton("انصراف",$"/admin/products/variants?scopeId={Model.ScopeId}",CssClass:"admin-button")'/>}</div></form>
 }
-<form method="get" class="admin-filter"><input type="hidden" name="scopeId" value="@Model.ScopeId"/><partial name="_AdminTextField" model='new AdminField("q","جستجوی کد کالا یا مدل",Model.Query)'/><partial name="_AdminButton" model='new ActionButton("جستجو",CssClass:"admin-button")'/></form>
-<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>SKU</th><th>مدل / ویژگی</th><th>قیمت خرده</th><th>قابل فروش</th><th>رزرو</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+<form method="get" admin-filter-bar><input type="hidden" name="scopeId" value="@Model.ScopeId"/><partial name="_AdminTextField" model='new AdminField("q","جستجوی کد کالا یا مدل",Model.Query)'/><partial name="_AdminButton" model='new ActionButton("جستجو",CssClass:"admin-button")'/></form>
+<table admin-table="تنوع محصولات"><thead><tr><th scope="col">SKU</th><th scope="col">مدل / ویژگی</th><th scope="col">قیمت خرده</th><th scope="col">قابل فروش</th><th scope="col">رزرو</th><th scope="col">وضعیت</th><th scope="col">عملیات</th></tr></thead><tbody>
 @foreach(var row in Model.Listing.Rows)
 {
 var actions=row.Archived?new[]{("restore","بازیابی به غیرفعال")}:row.Active?new[]{("deactivate","غیرفعال‌سازی"),("archive","بایگانی")}:new[]{("activate","فعال‌سازی"),("archive","بایگانی")};
 <tr data-variant-id="@row.Id" data-status="@row.Status"><td dir="ltr">@row.Sku</td><td>@string.Join("، ",new[]{row.Model,row.Color,row.Capacity,row.Power,row.Size}.Where(s=>!string.IsNullOrWhiteSpace(s)))</td><td><partial name="_PriceDisplay" model="row.RetailIrr"/></td><td>@row.Stock
 @if(Model.Listing.Warehouses.Any(w=>w.VariantId==row.Id)){<details><summary>انبارها</summary>@foreach(var w in Model.Listing.Warehouses.Where(w=>w.VariantId==row.Id)){<p>@w.Warehouse: فیزیکی @w.OnHand، رزرو @w.Reserved، قابل فروش @(w.Eligible?w.OnHand-w.Reserved:0) @(w.Eligible?"":"(غیرفعال)")</p>}</details>}</td><td>@row.Reserved</td><td><partial name="_AdminStatusBadge" model='new AdminStatus(row.Archived?"بایگانی‌شده":row.Active?"فعال":"غیرفعال",row.Status)'/></td>
-<td><div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("موجودی",$"/admin/inventory/adjust?variantId={row.Id}",CssClass:"admin-button")'/>@if(!row.Archived){<partial name="_AdminButton" model='new ActionButton("ویرایش",$"/admin/products/variants?scopeId={Model.ScopeId}&editId={row.Id}",CssClass:"admin-button")'/><partial name="_AdminButton" model='new ActionButton("ویژگی‌ها",$"/admin/products/attributes?scopeId={Model.ScopeId}&variantId={row.Id}",CssClass:"admin-button")'/><partial name="_AdminButton" model='new ActionButton("قیمت عمده",$"/admin/pricing/tiers?variantId={row.Id}",CssClass:"admin-button")'/>}
+<td><div admin-row-actions><partial name="_AdminButton" model='new ActionButton("موجودی",$"/admin/inventory/adjust?variantId={row.Id}",CssClass:"admin-button")'/>@if(!row.Archived){<partial name="_AdminButton" model='new ActionButton("ویرایش",$"/admin/products/variants?scopeId={Model.ScopeId}&editId={row.Id}",CssClass:"admin-button")'/><partial name="_AdminButton" model='new ActionButton("ویژگی‌ها",$"/admin/products/attributes?scopeId={Model.ScopeId}&variantId={row.Id}",CssClass:"admin-button")'/><partial name="_AdminButton" model='new ActionButton("قیمت عمده",$"/admin/pricing/tiers?variantId={row.Id}",CssClass:"admin-button")'/>}
 @foreach(var (action,label) in actions){<form method="post" asp-page-handler="Transition" asp-antiforgery="true"><input type="hidden" name="scopeId" value="@Model.ScopeId"/><input type="hidden" name="id" value="@row.Id"/><input type="hidden" name="revision" value="@row.ModifiedUtc.Ticks"/><input type="hidden" name="action" value="@action"/><partial name="_AdminButton" model='new ActionButton(label,CssClass:"admin-button",Confirmation:action=="archive"?"تنوع بایگانی شود؟ موجودی و سوابق حذف نمی‌شوند.":null)'/></form>}
 </div></td></tr>
 }
-</tbody></table></div>
-@if(Model.Listing.Rows.Count==0){<p class="admin-empty-state">تنوعی ثبت نشده است.</p>}
+</tbody></table>
+@if(Model.Listing.Rows.Count==0){<partial name="_AdminEmptyState" model='new string("تنوعی ثبت نشده است.")'/>}
 <partial name="_AdminPagination" model='new Pagination(Model.PageNumber,Model.Listing.Pages,"/admin/products/variants",Model.Query,Filters:filters)'/>

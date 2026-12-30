@@ -143,18 +143,46 @@ if (app.Environment.IsDevelopment())
     }
 }
 
+// Controlled client errors even in Development; exception details remain in protected server logs.
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    context.Response.ContentType = "text/plain; charset=utf-8";
+    await context.Response.WriteAsync("خطای موقت در پردازش درخواست. لطفاً بعداً دوباره تلاش کنید.");
+}));
+app.Use(async (context,next)=>
+{
+    context.Response.OnStarting(()=>
+    {
+        var headers=context.Response.Headers;
+        headers["X-Content-Type-Options"]="nosniff";
+        headers["Referrer-Policy"]="strict-origin-when-cross-origin";
+        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account"))
+        {
+            headers["Cache-Control"]="private, no-store";
+            headers["X-Frame-Options"]="DENY";
+            headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        }
+        return Task.CompletedTask;
+    });
+    await next();
+});
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
-    {
-        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
-        context.Response.ContentType = "text/plain; charset=utf-8";
-        await context.Response.WriteAsync("خطای موقت در پردازش درخواست. لطفاً بعداً دوباره تلاش کنید.");
-    }));
     app.UseHsts();
     app.UseHttpsRedirection();
 }
-app.UseStatusCodePages();
+app.UseStatusCodePages(async status=>
+{
+    var response=status.HttpContext.Response;
+    response.ContentType="text/plain; charset=utf-8";
+    var message=response.StatusCode switch
+    {
+        400=>"درخواست نامعتبر است.",401=>"ابتدا وارد حساب شوید.",403=>"دسترسی محدود است.",404=>"صفحه یا فایل پیدا نشد.",
+        429=>"تعداد درخواست‌ها بیش از حد مجاز است؛ کمی صبر کنید.",_=>"درخواست انجام نشد."
+    };
+    await response.WriteAsync(message);
+});
 app.UseRouting();
 app.UseRateLimiter();
 app.UseStaticFiles();

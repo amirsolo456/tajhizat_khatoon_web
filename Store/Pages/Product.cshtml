@@ -3,8 +3,9 @@
 @{
     var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, HttpContext.RequestAborted);
     if (p is null) Response.StatusCode = 404;
-    ViewData["Title"] = p?.Name ?? "محصول پیدا نشد";
-    ViewData["Description"] = p?.Description;
+    ViewData["Title"] = string.IsNullOrWhiteSpace(p?.SeoTitle)?p?.Name??"محصول پیدا نشد":p.SeoTitle;
+    var description=string.IsNullOrWhiteSpace(p?.SeoDescription)?p?.Description:p.SeoDescription;
+    ViewData["Description"] = description is {Length:>300}?description[..300]:description;
     var available=p?.Variants??[];
     var selected=available.FirstOrDefault();
     string? error=null;

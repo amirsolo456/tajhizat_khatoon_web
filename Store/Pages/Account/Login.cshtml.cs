@@ -27,8 +27,8 @@ public sealed class LoginModel(SignInManager<AdminUser> signInManager) : PageMod
 
     public sealed class LoginInput
     {
-        [Required, EmailAddress, StringLength(256)] public string Email { get; set; } = "";
-        [Required, DataType(DataType.Password), StringLength(1024)] public string Password { get; set; } = "";
+        [Required(ErrorMessage="ایمیل ضروری است."), EmailAddress(ErrorMessage="ایمیل معتبر نیست."), StringLength(256,ErrorMessage="ایمیل بیش از حد طولانی است.")] public string Email { get; set; } = "";
+        [Required(ErrorMessage="رمز عبور ضروری است."), DataType(DataType.Password), StringLength(1024,ErrorMessage="رمز عبور بیش از حد طولانی است.")] public string Password { get; set; } = "";
         public bool RememberMe { get; set; }
     }
 }

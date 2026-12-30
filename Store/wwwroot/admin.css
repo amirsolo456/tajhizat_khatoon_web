@@ -8,3 +8,37 @@
 
 .admin-media-section{padding:var(--gap);margin-block:var(--gap);border:1px solid var(--light);border-radius:var(--radius);background:var(--white)}
 .admin-media-row video{max-width:100%;object-fit:contain;background:var(--background);border-radius:var(--radius)}
+
+/* Canonical admin components; keep viewport scrolling local to wide data tables. */
+.admin-sidebar{overflow-y:auto}
+.admin-main,.admin-content,.admin-form,.admin-filter,.admin-table-wrap,.admin-field{min-width:0}
+.admin-main{overflow-wrap:anywhere}
+.admin-form{align-items:stretch}
+.admin-filter{max-width:none}
+.admin-table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}
+.admin-table-wrap:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.admin-table th{white-space:nowrap}
+.admin-modal form{background:transparent;max-width:none}
+.admin-row-actions form{max-width:none;flex:0 1 auto;background:transparent;padding:0}
+.admin-sidebar form{background:transparent}
+.admin-form input[type=file]{min-width:0;max-width:100%}
+.admin-form input[type=checkbox],.admin-form input[type=radio]{width:auto}
+.auth-card input[type=checkbox]{min-width:0;width:auto}
+.auth-card{max-width:min(420px,100%);margin:5vh auto;padding:clamp(16px,5vw,32px)}
+.auth-card form{width:100%;min-width:0;align-items:stretch}
+.auth-card input{min-width:0;width:100%}
+@media(max-width:800px){
+    .admin-shell{display:block}
+    .admin-sidebar{width:100%;position:static;padding:8px 12px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border-left:none;border-bottom:1px solid var(--light)}
+    .admin-logo{font-size:1rem;margin:0}
+    .admin-sidebar nav{display:flex;flex:1 0 100%;order:3;gap:4px;overflow-x:auto;white-space:nowrap;justify-content:flex-start;padding:8px 0}
+    .admin-sidebar nav a{white-space:nowrap;font-size:.85rem;padding:8px;flex-shrink:0}
+    .admin-sidebar form{flex:0 0 auto;margin:0}.admin-sidebar .admin-link{padding:8px}
+    .admin-main{margin:0;width:100%}
+    .admin-header{height:auto;min-height:48px;gap:8px;flex-wrap:wrap}
+    .admin-breadcrumb{padding:12px 16px 0;white-space:normal}
+    .admin-content{padding:12px}
+    .admin-filter .admin-field{flex-basis:100%}
+    .admin-media-section,.admin-media-row{padding:10px;min-width:0}
+    .admin-form .admin-button{width:auto;max-width:100%;white-space:normal}
+}

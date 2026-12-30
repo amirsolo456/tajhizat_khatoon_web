@@ -7,7 +7,7 @@
     brands.AddRange(Model.Brands.Where(x => x.Eligible || x.Id == input.BrandId)
         .Select(x => new AdminOption(x.Id.ToString(), x.Name + (x.Eligible ? "" : " (غیرفعال)"), x.Id == input.BrandId)));
 }
-<div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div>
+<partial name="_AdminValidationSummary"/>
 <fieldset class="admin-editor-section">
     <legend>اطلاعات عمومی</legend>
     <div class="admin-editor-grid">

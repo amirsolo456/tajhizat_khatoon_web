@@ -1,2 +1,13 @@
-@model string
-<partial name="_Modal" model="Model" />
+@model AdminModalModel
+<dialog class="admin-modal" id="@Model.Id" aria-labelledby="@Model.Id-title" aria-describedby="@Model.Id-message">
+    <div class="admin-modal-content">
+        <h2 id="@Model.Id-title">@Model.Title</h2>
+        <p id="@Model.Id-message" data-modal-message>@Model.Message</p>
+        <form method="dialog"><div admin-row-actions>
+            @if(Model.Confirmation){
+                <button type="submit" class="admin-button" value="cancel" autofocus>انصراف</button>
+                <button type="submit" class="admin-button primary" value="confirm">تأیید</button>
+            }else{<button class="admin-button" type="submit" value="close" autofocus>بستن</button>}
+        </div></form>
+    </div>
+</dialog>

@@ -47,7 +47,7 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
             images.FirstOrDefault(i=>i.IsFeatured) is {} card?ToImage(card):null,
             includeSpecifications?images.Where(i=>!i.IsFeatured).Select(ToImage).ToList():null,
             includeSpecifications?p.Videos.Where(v=>VideoReferences.IsReference(v.FileReference)&&VideoReferences.IsReference(v.PosterReference))
-                .OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Select(v=>new CatalogVideo(VideoReferences.PublicUrl(v.FileReference)!,VideoReferences.PublicUrl(v.PosterReference)!,v.Title,v.DisplayOrder,v.DurationSeconds)).ToList():null);
+                .OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Select(v=>new CatalogVideo(VideoReferences.PublicUrl(v.FileReference)!,VideoReferences.PublicUrl(v.PosterReference)!,v.Title,v.DisplayOrder,v.DurationSeconds)).ToList():null,includeSpecifications?p.SeoTitle:null,includeSpecifications?p.SeoDescription:null);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
@@ -108,9 +108,33 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var count = await q.CountAsync(cancellationToken);
         var totalPages = Math.Max(1, (int)Math.Ceiling((double)count / pageSize));
         page = Math.Clamp(CatalogRules.Page(page), 1, totalPages);
-        var items = await WithDisplayData(q.OrderBy(p => p.PersianName).ThenBy(p => p.Id)
-            .Skip((page - 1) * pageSize).Take(pageSize))
-            .Include(p=>p.Images.Where(i=>i.IsActive&&!i.IsArchived&&i.IsFeatured).OrderBy(i=>i.Id).Take(1)).ToListAsync(cancellationToken);
-        return new CatalogPage(items.Select(p => Map(p, categorySlug)).OfType<Product>().ToList(), page, pageSize, count);
+        var items = await q.OrderBy(p=>p.PersianName).ThenBy(p=>p.Id).Skip((page-1)*pageSize).Take(pageSize)
+            .Select(p=>new
+            {
+                p.Slug,p.PersianName,Description=p.FullDescription??p.ShortDescription??"",
+                Category=p.ProductCategories.Where(c=>c.Category.IsActive&&!c.Category.IsArchived)
+                    .OrderByDescending(c=>c.Category.Slug==categorySlug).ThenBy(c=>c.Category.SortOrder).ThenBy(c=>c.CategoryId)
+                    .Select(c=>new {c.Category.Slug,c.Category.DisplayName,c.Category.ImageReference}).FirstOrDefault(),
+                Variant=p.Variants.Where(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0).OrderBy(v=>v.RetailPriceIrr).ThenBy(v=>v.Id)
+                    .Select(v=>new{v.Sku,v.RetailPriceIrr,Stock=v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
+                        .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0}).FirstOrDefault(),
+                VariantCount=p.Variants.Count(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0),
+                Card=p.Images.Where(i=>i.IsActive&&!i.IsArchived&&i.IsFeatured).OrderBy(i=>i.Id)
+                    .Select(i=>new{i.FileReference,i.DerivativeReference,i.AlternativeText,i.DisplayOrder}).FirstOrDefault(),
+                Brand=p.Brand!=null&&p.Brand.IsActive&&!p.Brand.IsArchived?new{p.Brand.Name,p.Brand.LogoReference}:null
+            }).ToListAsync(cancellationToken);
+        var products=new List<Product>(items.Count);
+        foreach(var p in items)
+        {
+            if(p.Category is null||p.Variant is null)continue;
+            CatalogImage? card=p.Card is {} image&&MediaStorage.IsReference(image.FileReference)
+                ?new(MediaStorage.PublicUrl(image.FileReference)!,MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference)!,
+                    string.IsNullOrWhiteSpace(image.AlternativeText)?p.PersianName:image.AlternativeText,image.DisplayOrder):null;
+            var brand=p.Brand is {} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null;
+            products.Add(new(new Category(p.Category.Slug,p.Category.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(p.Category.ImageReference))),
+                p.Slug,p.PersianName,p.Variant.Sku,p.Variant.RetailPriceIrr,p.Description,p.Variant.Stock,p.VariantCount,
+                Images:card is null?[]:[card],Brand:brand,CardImage:card));
+        }
+        return new CatalogPage(products,page,pageSize,count);
     }
 }

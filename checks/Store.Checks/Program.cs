@@ -38,3 +38,4 @@ var tier=new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=9,ValidFromU
 Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive date and quantity overlap");
 Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");
 if(args.Contains("--inventory-sql",StringComparer.Ordinal))await InventorySqlChecks.RunAsync();
+if(args.Contains("--security-sql",StringComparer.Ordinal))await SecuritySqlChecks.CreateNonAdministratorAsync();

@@ -15,3 +15,5 @@ public sealed record ProductEditorForm(Services.ProductEditorInput Input, IReadO
 public sealed record InventoryFilterModel(string? Query,long? WarehouseId,IReadOnlyList<Services.InventoryWarehouseOption> Warehouses,string? Value,bool Movements);
 public sealed record AdminMediaEditorForm(string Kind,long Revision,bool Archived,bool Featured,Store.Services.MediaRow? Row=null,int SuggestedOrder=0);
 public sealed record AdminVideoEditorForm(long ProductId,long Revision,bool Archived,Store.Services.VideoRow? Row=null,int SuggestedOrder=0);
+
+public sealed record AdminModalModel(string Id,string Title,string Message,bool Confirmation=false);

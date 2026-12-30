@@ -10,7 +10,28 @@ document.addEventListener('input', event => {
         option.hidden = Boolean(query && option.value && !option.selected && !normalize(option.textContent).includes(query));
     }
 });
-document.addEventListener('submit', event => {
-    const action = event.submitter?.dataset.confirm;
-    if (action && !window.confirm(action)) event.preventDefault();
+const confirmation=document.getElementById('admin-confirmation');
+const confirmed=new WeakSet();
+let pending=null;
+document.addEventListener('submit',event=>{
+    const button=event.submitter,action=button?.dataset.confirm;
+    if(!action)return;
+    if(confirmed.has(button)){confirmed.delete(button);return;}
+    event.preventDefault();
+    if(!(confirmation instanceof HTMLDialogElement)||typeof confirmation.showModal!=='function'){
+        if(window.confirm(action)){confirmed.add(button);event.target.requestSubmit(button);}
+        return;
+    }
+    if(confirmation.open)return;
+    pending={form:event.target,button};
+    confirmation.querySelector('[data-modal-message]').textContent=action;
+    confirmation.returnValue='cancel';
+    confirmation.showModal();
+});
+confirmation?.addEventListener('close',()=>{
+    const current=pending;pending=null;
+    if(!current)return;
+    if(confirmation.returnValue==='confirm'&&current.button.form===current.form){
+        confirmed.add(current.button);current.form.requestSubmit(current.button);
+    }else current.button.focus();
 });

@@ -32,7 +32,7 @@ public sealed class ProductEditorInput
     [StringLength(300, ErrorMessage = "عنوان سئو حداکثر ۳۰۰ نویسه است.")] public string? SeoTitle { get; set; }
     [StringLength(1000, ErrorMessage = "توضیح سئو حداکثر ۱۰۰۰ نویسه است.")] public string? SeoDescription { get; set; }
     [StringLength(200, ErrorMessage = "کد کالا حداکثر ۲۰۰ نویسه است.")] public string? Sku { get; set; }
-    public long RetailPriceToman { get; set; }
+    public decimal RetailPriceToman { get; set; }
     public long Revision { get; set; }
 }
 
@@ -109,17 +109,18 @@ public sealed class CatalogAdminService(KhatoonDbContext db)
                 Error(nameof(input.CategoryIds), "حداقل یک دسته فعال و معتبر انتخاب کنید.");
             if (input.BrandId.HasValue && input.BrandId != p?.BrandId && !await db.Brands.AnyAsync(x => x.Id == input.BrandId && x.IsActive && !x.IsArchived, ct))
                 Error(nameof(input.BrandId), "برند انتخابی معتبر نیست.");
+            long retailIrr=0;
             if (p is null)
             {
                 if (!CatalogRules.IsValidSku(sku)) Error(nameof(input.Sku), "کد کالا نامعتبر است.");
                 if (await db.ProductVariants.AnyAsync(x => x.Sku == sku, ct)) Error(nameof(input.Sku), "این کد کالا قبلاً ثبت شده است.");
-                if (input.RetailPriceToman is <= 0 or > CatalogRules.MaxToman) Error(nameof(input.RetailPriceToman), "قیمت باید مثبت و در محدوده مجاز باشد.");
+                try { retailIrr=PricingService.PositiveIrr(input.RetailPriceToman); } catch(ArgumentOutOfRangeException) { Error(nameof(input.RetailPriceToman),"قیمت باید مثبت، در محدوده مجاز و با دقت یک ریال باشد."); }
             }
             if (errors.Count != 0) return new(null, errors);
             if (p is null)
             {
                 p = new ProductEntity { Slug = slug, IsPublished = false };
-                p.Variants.Add(new ProductVariant { Sku = sku, RetailPriceIrr = CatalogRules.TomanToIrr(input.RetailPriceToman) });
+                p.Variants.Add(new ProductVariant { Sku = sku, RetailPriceIrr = retailIrr });
                 db.Products.Add(p);
             }
             p.PersianName = name; p.EnglishName = Clean(input.EnglishName); p.BrandId = input.BrandId;
