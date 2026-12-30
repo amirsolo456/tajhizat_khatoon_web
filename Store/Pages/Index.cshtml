@@ -1,11 +1,50 @@
 @page
-@{ ViewData["Title"]="فروشگاه تجهیزات دامداری"; var categories = await Catalog.GetCategoriesAsync(); var products = await Catalog.GetItemsAsync(); }
-<partial name="_Banner"/>
-<div class="section-heading"><h2 id="categories">دسته‌بندی محصولات</h2></div>
-<div class="categories">
-@foreach(var c in categories){
-<partial name="_CategoryCard" model="c"/>
+@inject Store.Services.HomepageCatalog HomepageCatalog
+@inject IWebHostEnvironment Env
+@{
+    ViewData["Title"] = "فروشگاه تجهیزات دامداری";
+    var categories = await Catalog.GetCategoriesAsync();
+    var products = await Catalog.GetItemsAsync();
+    var collections = await HomepageCatalog.GetCollectionsAsync(products, Context.RequestAborted);
 }
-</div>
-<div class="section-heading"><h2>منتخب خاتون</h2><a href="/products">مشاهده همه ←</a></div>
-<partial name="_ProductGrid" model="products.Take(4)"/>
+
+<partial name="_Banner" model="categories"/>
+
+<section aria-labelledby="categories">
+    <div class="section-heading"><h2 id="categories">دسته‌بندی محصولات</h2></div>
+    <div class="categories">
+        @foreach (var c in categories)
+        {
+            <partial name="_CategoryCard" model="c"/>
+        }
+    </div>
+</section>
+
+@foreach (var collection in collections)
+{
+    if (collection.Products.Count > 0)
+    {
+        <section class="home-product-section" aria-labelledby="@collection.Definition.Slug">
+            <div class="section-heading">
+                <h2 id="@collection.Definition.Slug">@collection.Definition.Title</h2>
+            </div>
+            <partial name="_ProductGrid" model="collection.Products"/>
+        </section>
+    }
+    else if (Env.IsDevelopment())
+    {
+        <section class="home-product-section" aria-labelledby="@collection.Definition.Slug">
+            <div class="section-heading">
+                <h2 id="@collection.Definition.Slug">@collection.Definition.Title</h2>
+            </div>
+            <p class="home-section-empty">هنوز محصولی برای این بخش در پنل مدیریت انتخاب نشده است.</p>
+        </section>
+    }
+}
+
+<section aria-labelledby="store-products">
+    <div class="section-heading">
+        <h2 id="store-products">محصولات فروشگاه</h2><a href="/products">مشاهده همه ←</a>
+    </div>
+    <partial name="_ProductGrid" model="products.Take(4)"/>
+</section>

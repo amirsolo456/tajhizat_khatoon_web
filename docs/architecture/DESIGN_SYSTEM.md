@@ -22,3 +22,7 @@ Check wide and narrow RTL layouts, focus visibility, labels, keyboard navigation
 - Product and category grids use equal track widths with stretch alignment. Product cards keep their image area consistent and align prices at the bottom, including when titles wrap. The storefront keeps two columns on typical phones and one below 350px; categories retain three equal tracks on small screens.
 - At narrow widths, keep the admin navigation labels visible, wrap filters and contain horizontal table scrolling inside the table wrapper rather than the page. Sign-in uses its own stacked form within the storefront.
 - Verify representative home, listing, product detail, component showcase, login and admin pages at 320px, 390px, 768px and 1440px. Confirm that only intentionally scrollable nav/table areas scroll horizontally, buttons remain usable and long names do not overlap neighboring content. These manual visual checks complement the existing catalog smoke test.
+
+## Homepage merchandising
+
+The original promotional images in Store/wwwroot/images/home are illustrative WebP assets, not exact product photography. Keep Persian text as live HTML so it remains accessible, searchable and responsive. The homepage contains a wide hero, two secondary promotional panels, category tiles and recurring product-grid sections. The shared ProductCard remains authoritative for all product lists. Admin-managed product selections use the same cards, with no fabricated old prices, discounts or sale badges.

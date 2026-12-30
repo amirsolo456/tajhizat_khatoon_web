@@ -1,6 +1,38 @@
-<section class="banner">
-<small>فروشگاه تخصصی تجهیزات خاتون</small>
-<h1>تجهیزات دامداری</h1>
-<p>از تغذیه و نگهداری تا بهداشت دام سبک و سنگین</p>
-<partial name="_Button" model='new ActionButton("مشاهده محصولات ←","/products")'/>
+@model IReadOnlyList<Category>
+@{
+    string CategoryUrl(string slug, string search) => Model.Any(c => c.Slug == slug)
+        ? "/category/" + slug
+        : "/products?q=" + Uri.EscapeDataString(search);
+}
+<section class="home-hero" aria-labelledby="home-hero-title">
+    <div class="hero-copy">
+        <p class="hero-kicker">فروشگاه تخصصی تجهیزات خاتون</p>
+        <h1 id="home-hero-title">تجهیزات دامداری، برای نگهداری بهتر دام</h1>
+        <p>از ابزار تزریق و پشم‌چینی تا آبخوری و تجهیزات گرمایشی دامداری.</p>
+        <partial name="_Button" model='new ActionButton("مشاهده محصولات ←", "/products")'/>
+    </div>
+    <div class="hero-media">
+        <img src="~/images/home/equipment.webp" asp-append-version="true" width="1400" height="933" fetchpriority="high" alt="تصویر مفهومی تجهیزات دامداری در محیط نگهداری گوسفند"/>
+    </div>
 </section>
+<div class="home-promo-grid">
+    <section class="home-promo">
+        <div class="promo-copy">
+            <h2>پشم‌چین و لوازم جانبی</h2>
+            <p>ابزار مناسب پشم‌چینی و نگهداری تیغه</p>
+            <a class="promo-link" href="@(CategoryUrl("shears", "پشم‌چین"))">مشاهده دسته ←</a>
+        </div>
+        <img src="~/images/home/shearing.webp" asp-append-version="true" width="1000" height="667" loading="lazy" decoding="async" alt="تصویر مفهومی پشم‌چین برقی و تیغه‌های آن"/>
+    </section>
+    <section class="home-promo home-promo-warm">
+        <div class="promo-copy">
+            <h2>آب‌رسانی و آسایش دام</h2>
+            <p>تجهیزات نگهداری، آبخوری و گرمایش</p>
+            <div class="promo-actions">
+                <a class="promo-link" href="@(CategoryUrl("waterers", "آبخوری"))">آبخوری‌ها ←</a>
+                <a class="promo-link" href="@(CategoryUrl("lamps", "لامپ حرارتی"))">لامپ حرارتی ←</a>
+            </div>
+        </div>
+        <img src="~/images/home/housing.webp" asp-append-version="true" width="1000" height="667" loading="lazy" decoding="async" alt="تصویر مفهومی گوسفندان افشاری در آغل مجهز به آبخوری و لامپ گرمایشی"/>
+    </section>
+</div>

@@ -30,6 +30,7 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("Administrator")));
 builder.Services.ConfigureApplicationCookie(options => { options.LoginPath = "/account/login"; options.AccessDeniedPath = "/account/access-denied"; options.Cookie.Name = "Khatoon.Admin"; options.SlidingExpiration = true; options.ExpireTimeSpan = TimeSpan.FromHours(8); });
 builder.Services.AddScoped<ICatalog, EfCatalog>();
+builder.Services.AddScoped<HomepageCatalog>();
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
