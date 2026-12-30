@@ -230,11 +230,11 @@ try{
     const hoverState=()=>evaluate(`(()=>{
         const c=window.__hoverCard,other=window.__hoverSibling,img=c.querySelector('.product-gallery img'),r=c.getBoundingClientRect(),s=other.getBoundingClientRect();
         const style=getComputedStyle(c),imageStyle=getComputedStyle(img),matrix=x=>x==='none'?new DOMMatrix():new DOMMatrix(x);
-        return {x:r.x+r.width/2,y:r.y+r.width/2,top:r.top,siblingTop:s.top,siblingLeft:s.left,shadow:style.boxShadow,lift:matrix(style.transform).m42,scale:matrix(imageStyle.transform).m11,duration:style.transitionDuration,imageDuration:imageStyle.transitionDuration};
+        return {x:r.x+r.width/2,y:r.y+r.width/2,top:r.top,siblingTop:s.top,siblingLeft:s.left,hover:c.matches(':hover'),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.width/2)?.closest('.product-card')===c,media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],shadow:style.boxShadow,lift:matrix(style.transform).m42,scale:matrix(imageStyle.transform).m11,duration:style.transitionDuration,imageDuration:imageStyle.transitionDuration};
     })()`);
     const normal=await hoverState();assert.equal(normal.shadow,'none');assert.equal(normal.lift,0);assert.equal(normal.scale,1);assert.ok(normal.duration.split(',').every(t=>t.trim()==='0.25s'));assert.equal(normal.imageDuration,'0.25s');
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:normal.x,y:normal.y});await delay(350);
-    const hovered=await hoverState();assert.ok(Math.abs(hovered.lift+5)<.2&&Math.abs(hovered.top-normal.top+5)<.3,'card lifts five pixels');assert.ok(hovered.scale>1&&hovered.scale<=1.031,'subtle photo zoom');assert.notEqual(hovered.shadow,'none');assert.ok(Math.abs(hovered.siblingTop-normal.siblingTop)<.2&&Math.abs(hovered.siblingLeft-normal.siblingLeft)<.2,'neighbor does not move');
+    const hovered=await hoverState();assert.ok(Math.abs(hovered.lift+5)<.2&&Math.abs(hovered.top-normal.top+5)<.3,'card lifts five pixels '+JSON.stringify({normal,hovered}));assert.ok(hovered.scale>1&&hovered.scale<=1.031,'subtle photo zoom');assert.notEqual(hovered.shadow,'none');assert.ok(Math.abs(hovered.siblingTop-normal.siblingTop)<.2&&Math.abs(hovered.siblingLeft-normal.siblingLeft)<.2,'neighbor does not move');
     await screenshot('product-card-hover-desktop');
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
     const reset=await hoverState();assert.equal(reset.shadow,'none');assert.equal(reset.lift,0);assert.equal(reset.scale,1);

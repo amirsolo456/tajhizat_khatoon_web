@@ -121,16 +121,17 @@ h3{font-size:.92rem;min-height:3.6em}
 .product-card-price-value>strong{color:var(--primary);text-align:start;font-size:1.12em;line-height:1.55;min-width:0;font-weight:800}
 .product-card-details{display:flex;align-items:center;justify-content:flex-end;gap:6px;white-space:nowrap;color:var(--dark);font-size:.84em;font-weight:600;line-height:1.75;justify-self:end}
 .product-card-details>span{font-size:1.35em;line-height:1;display:block}
-.product-card .product-card-stock{margin-block-start:6px;color:#54665b;font-weight:500;line-height:1.45;min-block-size:2.9em;display:block}
-@media(hover:hover) and (pointer:fine){
-    .grid .product-card:hover{transform:translateY(-5px);box-shadow:0 10px 26px rgb(16 72 43 / .13)}
-    .product-card:hover .product-gallery>.media>img{transform:scale(1.03)}
-}
+.product-card .product-card-stock{margin-block-start:6px;color:#54665b;font-weight:500;line-height:1.45;min-block-size:1.45em;display:block}
+/* Use :hover on desktop even when the browser reports an unknown pointer type.
+   Suppress sticky synthetic hover on touch-only screens. */
+.grid .product-card:hover{transform:translateY(-5px);box-shadow:0 10px 26px rgb(16 72 43 / .13)}
+.product-card:hover .product-gallery>.media>img{transform:scale(1.03)}
+@media(hover:none) and (pointer:coarse){.grid .product-card:hover{transform:none;box-shadow:none}.product-card:hover .product-gallery>.media>img{transform:none}}
 @media(max-width:760px){
     .product-card-link{padding:var(--small)}
     .product-card-title{font-size:1rem;margin-block-end:8px}
     .product-card-pricing{gap:4px;padding-block-start:7px}
-    .product-card .product-card-stock{font-size:.72rem}
+    .product-card .product-card-stock{font-size:.72rem;min-block-size:2.9em}
 }
 @media(max-width:500px){
     /* Narrow two-column cards keep right/left alignment on two compact rows rather than overlap. */
