@@ -1,0 +1,157 @@
+# Windows PowerShell; run from the checked-out repository after stopping Store/VS debugging.
+# Default is rehearsal only. -ApplyToMain additionally applies the five approved
+# migrations to the original LOCALDB after backup and fresh-copy verification.
+[CmdletBinding()]
+param([switch]$ApplyToMain)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+if ($env:OS -ne 'Windows_NT') { throw 'This script is for Windows LocalDB only.' }
+$repo = Split-Path -Parent $PSScriptRoot
+$project = Join-Path $repo 'Store'
+$main = 'KhatoonEquipmentDb'
+$stamp = (Get-Date -Format 'yyyyMMdd_HHmmss') + '_' + [Guid]::NewGuid().ToString('N').Substring(0,8)
+$copy = "${main}_Upgrade_$stamp"
+$backupRoot = Join-Path $env:LOCALAPPDATA "KhatoonEquipment\UpgradeBackups\$stamp"
+$backup = Join-Path $backupRoot 'Main.bak'
+$mediaRoot = Join-Path $env:LOCALAPPDATA 'KhatoonEquipment\CatalogMedia'
+$knownMediaRoots = @($mediaRoot, 'D:\KhatoonMedia', 'D:\KhatoonMedia_Rehearsal', $env:Media__StoragePath) | Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique
+$expected = @('202603010001_InitialCatalog','202603240001_AddAdminIdentity','20261230124917_ReconcileCatalogSchema','20261230181300_AddProductVideos','20261230190500_AddCustomerPhoneAuth')
+function ConnectionString([string]$Database) {
+    "Server=(localdb)\MSSQLLocalDB;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=10"
+}
+function Sql([string]$Database,[string]$Query) {
+    $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList (ConnectionString $Database)
+    try {
+        $connection.Open()
+        $command = $connection.CreateCommand()
+        $command.CommandTimeout = 600
+        $command.CommandText = $Query
+        $adapter = New-Object System.Data.SqlClient.SqlDataAdapter -ArgumentList $command
+        $table = New-Object System.Data.DataTable
+        [void]$adapter.Fill($table)
+        $table.Rows | ForEach-Object { $_ }
+    } finally { $connection.Dispose() }
+}
+function Literal([string]$Value) { "N'" + $Value.Replace("'", "''") + "'" }
+function Ident([string]$Value) { '[' + $Value.Replace(']',']]') + ']' }
+function Invoke-Dotnet([string[]]$Arguments) {
+    & dotnet.exe @Arguments
+    if ($LASTEXITCODE -ne 0) { throw "dotnet failed: $($Arguments[0]) (exit $LASTEXITCODE)" }
+}
+function Get-KhatoonMigrationHistory([string]$Database) {
+    @(Sql $Database 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;' | ForEach-Object { [string]$_.MigrationId })
+}
+function RowCounts([string]$Database) {
+    $counts = @{}
+    foreach ($row in @(Sql $Database "SELECT s.name AS SchemaName,t.name AS TableName FROM sys.tables t JOIN sys.schemas s ON s.schema_id=t.schema_id WHERE t.name <> '__EFMigrationsHistory';")) {
+        $table = (Ident $row.SchemaName) + '.' + (Ident $row.TableName)
+        $counts[$table] = [long](Sql $Database "SELECT COUNT_BIG(*) AS N FROM $table;").N
+    }
+    $counts
+}
+function AssertCounts($Before,$After) {
+    foreach ($key in $Before.Keys) { if (!$After.ContainsKey($key) -or $Before[$key] -ne $After[$key]) { throw "Row count changed in $key; stop and inspect." } }
+}
+function AssertHistory([string]$Database) {
+    $actual = @(Get-KhatoonMigrationHistory $Database)
+    if (($actual -join '|') -ne ($expected -join '|')) { throw "Unexpected migration history in $Database." }
+}
+function MediaReferences([string]$Database) {
+    $rows = @(Sql $Database @'
+SELECT FileReference AS Ref FROM dbo.ProductImages WHERE IsActive=1 AND IsArchived=0
+UNION SELECT DerivativeReference FROM dbo.ProductImages WHERE IsActive=1 AND IsArchived=0
+UNION SELECT ImageReference FROM dbo.Categories WHERE IsActive=1 AND IsArchived=0
+UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0;
+'@)
+    $refs = @($rows | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}(-thumb)?\.webp$' } | ForEach-Object { [string]$_.Ref })
+    # Category and brand thumbnail paths are derived, not stored separately.
+    $meta = @(Sql $Database 'SELECT ImageReference AS Ref FROM dbo.Categories WHERE IsActive=1 AND IsArchived=0 UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0;')
+    $refs += @($meta | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}\.webp$' } | ForEach-Object { $_.Ref -replace '\.webp$','-thumb.webp' })
+    $videos = @(Sql $Database 'SELECT FileReference AS Ref FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0 UNION SELECT PosterReference FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0;')
+    $refs += @($videos | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}(\.mp4|-poster\.png)$' } | ForEach-Object { Join-Path 'videos' $_.Ref })
+    $refs | Sort-Object -Unique
+}
+# Do not operate on a running Store. This does not terminate any processes.
+if (Get-Process -Name Store -ErrorAction SilentlyContinue) { throw 'Stop Store/Visual Studio debugging first.' }
+Push-Location $repo
+try {
+    $env:ASPNETCORE_ENVIRONMENT = 'Production'
+    $env:DOTNET_ENVIRONMENT = 'Production'
+    $env:Catalog__SeedDemoData = 'false'
+    $env:Database__ApplyPendingMigrations = 'false'
+    $env:CustomerAuth__Provider = 'Disabled'
+    $env:ConnectionStrings__KhatoonEquipmentDb = ConnectionString $main
+    if (!(Test-Path (Join-Path $project 'Migrations\20261230190500_AddCustomerPhoneAuth.cs'))) { throw 'Pull the approved phase 007 branch first.' }
+    $beforeHistory = @(Get-KhatoonMigrationHistory $main)
+    if ($beforeHistory.Count -lt 2 -or $beforeHistory.Count -gt $expected.Count -or ($beforeHistory -join '|') -ne ($expected[0..($beforeHistory.Count-1)] -join '|')) { throw 'Unexpected original database migration history; no changes made.' }
+    Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
+    $before = RowCounts $main
+    New-Item -ItemType Directory -Path $backupRoot | Out-Null
+    Write-Host "Creating original backup: $backup"
+    Sql 'master' ("BACKUP DATABASE " + (Ident $main) + " TO DISK=" + (Literal $backup) + " WITH COPY_ONLY,CHECKSUM;") | Out-Null
+    Sql 'master' ("RESTORE VERIFYONLY FROM DISK=" + (Literal $backup) + " WITH CHECKSUM;") | Out-Null
+    $files = @(Sql 'master' ("RESTORE FILELISTONLY FROM DISK=" + (Literal $backup) + ';'))
+    if ($files.Count -lt 2 -or @($files | Where-Object { $_.Type -notin @('D','L') }).Count -gt 0) { throw 'Unexpected database file layout; use SSMS manual restore.' }
+    $moves = @(); $index = 0
+    foreach ($file in $files) {
+        $index++
+        $extension = if ($file.Type -eq 'L') { '.ldf' } elseif ($index -eq 1) { '.mdf' } else { '.ndf' }
+        $destination = Join-Path $backupRoot ("Rehearsal_$index" + $extension)
+        $moves += 'MOVE ' + (Literal ([string]$file.LogicalName)) + ' TO ' + (Literal $destination)
+    }
+    # Unique name and files; deliberately no WITH REPLACE.
+    Sql 'master' ("RESTORE DATABASE " + (Ident $copy) + " FROM DISK=" + (Literal $backup) + " WITH CHECKSUM,RECOVERY," + ($moves -join ',') + ';') | Out-Null
+    AssertCounts $before (RowCounts $copy)
+    Write-Host "Migrating fresh restored copy: $copy"
+    $env:ConnectionStrings__KhatoonEquipmentDb = ConnectionString $copy
+    Invoke-Dotnet @('ef','database','update','20261230190500_AddCustomerPhoneAuth','--project',$project,'--startup-project',$project,'--connection',(ConnectionString $copy))
+    AssertHistory $copy
+    AssertCounts $before (RowCounts $copy)
+    Sql 'master' ("DBCC CHECKDB (" + (Literal $copy) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
+    Write-Host 'Fresh restored copy: migration history, row counts, and CHECKDB passed.'
+    # Audit only references actually present in the upgraded original copy, never
+    # import arbitrary rehearsal DB records or files that do not belong to main.
+    $plan = @(); $missing = @()
+    foreach ($ref in @(MediaReferences $copy)) {
+        $sources = @($knownMediaRoots | ForEach-Object { Join-Path $_ $ref } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
+        if (!$sources.Count) { $missing += $ref; continue }
+        $valid = @($sources | Where-Object { (Get-Item -LiteralPath $_).Length -gt 0 -and -not ((Get-Item -LiteralPath $_).Attributes -band [IO.FileAttributes]::ReparsePoint) })
+        if (!$valid.Count) { $missing += $ref; continue }
+        if (@($valid | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash } | Sort-Object -Unique).Count -ne 1) { throw "Conflicting media copies: $ref" }
+        $plan += [PSCustomObject]@{Reference=$ref;Source=$valid[0];Destination=(Join-Path $mediaRoot $ref)}
+    }
+    Write-Host "Original database referenced media: $($plan.Count) found, $($missing.Count) missing."
+    if ($missing.Count) { $missing | ForEach-Object { Write-Warning "Missing media file: $_" } }
+    Write-Host "Rehearsal DB: $copy ; Backup: $backup"
+    if (!$ApplyToMain) { Write-Host 'Rehearsal only; original database and local application settings unchanged.'; return }
+    if ($missing.Count) { throw 'Original database has missing referenced media. Recover these files before applying to main.' }
+    if ((@(Get-KhatoonMigrationHistory $main) -join '|') -ne ($beforeHistory -join '|')) { throw 'Original migration history changed during rehearsal.' }
+    AssertCounts $before (RowCounts $main)
+    # Preserve each referenced asset in a separate backup before copying. Never overwrite assets.
+    foreach ($entry in $plan) {
+        $mediaBackup = Join-Path (Join-Path $backupRoot 'media') $entry.Reference
+        New-Item -ItemType Directory -Path (Split-Path -Parent $mediaBackup) -Force | Out-Null
+        Copy-Item -LiteralPath $entry.Source -Destination $mediaBackup
+        if (!(Test-Path -LiteralPath $entry.Destination)) {
+            New-Item -ItemType Directory -Path (Split-Path -Parent $entry.Destination) -Force | Out-Null
+            [IO.File]::Copy($mediaBackup,$entry.Destination,$false)
+        }
+        if ((Get-Item -LiteralPath $entry.Destination).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected media link: $($entry.Reference)" }
+        if ((Get-FileHash -LiteralPath $entry.Destination).Hash -ne (Get-FileHash -LiteralPath $mediaBackup).Hash) { throw "Media copy validation failed: $($entry.Reference)" }
+    }
+    New-Item -ItemType Directory -Path $mediaRoot -Force | Out-Null
+    $env:ConnectionStrings__KhatoonEquipmentDb = ConnectionString $main
+    Write-Host 'Applying verified migrations to ORIGINAL LOCAL database (not restoring rehearsal over it).'
+    Invoke-Dotnet @('ef','database','update','20261230190500_AddCustomerPhoneAuth','--project',$project,'--startup-project',$project,'--connection',(ConnectionString $main))
+    AssertHistory $main
+    AssertCounts $before (RowCounts $main)
+    Sql 'master' ("DBCC CHECKDB (" + (Literal $main) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
+    # Machine-specific settings belong to local user secrets, never the tracked repo.
+    Invoke-Dotnet @('user-secrets','set','ConnectionStrings:KhatoonEquipmentDb',(ConnectionString $main),'--project',$project)
+    Invoke-Dotnet @('user-secrets','set','Media:StoragePath',$mediaRoot,'--project',$project)
+    Invoke-Dotnet @('user-secrets','set','Catalog:SeedDemoData','false','--project',$project)
+    Invoke-Dotnet @('user-secrets','set','Database:ApplyPendingMigrations','false','--project',$project)
+    Invoke-Dotnet @('user-secrets','set','CustomerAuth:Provider','Disabled','--project',$project)
+    Write-Host "SUCCESS: $main upgraded; persistent media: $mediaRoot"
+    Write-Host 'Close Visual Studio and reopen normally (not from a terminal with rehearsal environment variables). OTP SMS remains disabled until real provider setup.'
+} finally { Pop-Location }

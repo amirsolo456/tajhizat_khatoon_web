@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check]
+    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check]
   workflow_dispatch:
 permissions:
   contents: read
@@ -179,3 +179,42 @@ jobs:
             ${{ runner.temp }}/rtl-ui/*.png
           if-no-files-found: warn
           retention-days: 7
+
+  windows-localdb-upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Parse upgrade helper
+        shell: pwsh
+        run: |
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Upgrade-LocalMain007.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors) { $errors | Format-List; throw 'Invalid PowerShell script' }
+      - name: Exercise local backup, fresh restore, and in-place migration
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $localdb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
+          if ($localdb) { $localdb = $localdb.Source } else { $localdb = Get-ChildItem 'C:\Program Files\Microsoft SQL Server\*\Tools\Binn\SqlLocalDB.exe' -ErrorAction SilentlyContinue | Select-Object -Last 1 -ExpandProperty FullName }
+          if (!$localdb) { throw 'CI LocalDB is missing' }
+          & $localdb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { throw 'LocalDB start failed' }
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          if ($LASTEXITCODE -ne 0) { throw 'EF tools install failed' }
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          $env:ASPNETCORE_ENVIRONMENT = 'Production'
+          $env:ConnectionStrings__KhatoonEquipmentDb = 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb;Integrated Security=True;TrustServerCertificate=True'
+          dotnet ef database update 202603240001_AddAdminIdentity --project Store --startup-project Store --connection $env:ConnectionStrings__KhatoonEquipmentDb
+          if ($LASTEXITCODE -ne 0) { throw 'CI legacy database creation failed' }
+          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $env:ConnectionStrings__KhatoonEquipmentDb
+          try {
+            $connection.Open(); $cmd = $connection.CreateCommand()
+            $cmd.CommandText = "INSERT dbo.Categories (Slug,DisplayName,SortOrder,CreatedUtc,ModifiedUtc,IsActive,IsArchived) VALUES ('upgrade-fixture','CI fixture',1,SYSUTCDATETIME(),SYSUTCDATETIME(),1,0);"
+            [void]$cmd.ExecuteNonQuery()
+          } finally { $connection.Dispose() }
+          & .\scripts\Upgrade-LocalMain007.ps1 -ApplyToMain
+          if ($LASTEXITCODE -ne 0) { throw 'CI local upgrade failed' }
