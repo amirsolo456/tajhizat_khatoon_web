@@ -59,7 +59,7 @@ async function click(selector){
 }
 async function key(selector,key,code,number){
     assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.scrollIntoView({block:'center'});e.focus();return document.activeElement===e;})()`),true);
-    await command('Input.dispatchKeyEvent',{type:'rawKeyDown',key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number});
+    await command('Input.dispatchKeyEvent',{type:'keyDown',key,code,text:key===' '?' ':key==='Enter'?'\r':'',unmodifiedText:key===' '?' ':key==='Enter'?'\r':'',windowsVirtualKeyCode:number,nativeVirtualKeyCode:number});
     await command('Input.dispatchKeyEvent',{type:'keyUp',key,code,windowsVirtualKeyCode:number,nativeVirtualKeyCode:number});
 }
 async function layout(name,width,admin=false){
@@ -128,12 +128,18 @@ try{
     catch(e){console.error('Video browser diagnostics',await evaluate(`(()=>{const v=document.querySelector('[data-gallery-stage] video');return {gallery:document.querySelector('[data-product-gallery]')?.dataset.productGallery,button:document.querySelector(${JSON.stringify(film)})?.dataset.galleryVideo,stage:document.querySelector('[data-gallery-stage]')?.innerHTML,video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,paused:v.paused,time:v.currentTime,error:v.error?.message,code:v.error?.code,codec:v.canPlayType('video/mp4')}};})()`));throw e;}
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(film)}).getAttribute('aria-pressed')`),'true');
     await screenshot('video-playing-mobile');
-    await key(photo,'Enter','Enter',13);
-    await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'keyboard switches back to image');
+    await click(photo);
+    await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'touch switches back to image');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
     await viewport(320,720);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
+    await click(film);
+    await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] video')"),'desktop selects film');
+    await key(photo,' ','Space',32);
+    try{await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'keyboard switches back to image');}
+    catch(e){console.error('Keyboard diagnostics',await evaluate("({active:document.activeElement?.outerHTML,stage:document.querySelector('[data-gallery-stage]')?.innerHTML})"));throw e;}
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
     // Verify central confirmation both cancels and can be accepted with the real browser.
     await navigate('/admin/products?q=CI-VIDEO-SKU');
     const archive=await evaluate(`(()=>{const form=[...document.querySelectorAll('tr[data-product-id] form')].find(f=>f.querySelector('[name=action][value=archive]'));if(!form)return false;form.querySelector('button').id='archive-test-button';return true;})()`);assert.equal(archive,true);
