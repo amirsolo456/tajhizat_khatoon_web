@@ -89,5 +89,37 @@ The available Visual Studio workspace tools support code inspection and debugger
 - Reusable administration table/filter/action tag helpers replace page-specific repeated wrappers. The shared validation summary shows all ModelState errors in Persian. The shared native confirmation dialog supports cancellation and explicit confirmation (including archive, unpublish and deactivation), while server authorization/validation remain mandatory. Mobile navigation allows the admin content to occupy the full viewport; table overflow is confined to labeled, keyboard-focusable regions.
 - The storefront paged listing projects only the selected category, cheapest active variant, aggregate available stock, variant count, card image and brand; details load bounded album media and available variants/specifications. SEO title and description apply to the real detail HTML and are Razor-encoded. Create-price validation uses the same exact decimal-to-IRR boundary as variant and tier editors.
 - Every admin endpoint continues to use Identity Administrator authorization and Razor antiforgery; authenticated users without the role, overposting, XSS encoding, CSRF, open redirect, logout and no-store/CSP headers are explicitly tested. Errors sent to clients are generic Persian messages even in development. Demo seeding is disabled by default; CI alone explicitly enables sample data in isolated DBs. No production connection, checkout or marketplace integration.
-- The browser suite uses the runner's installed Chrome with Node's native WebSocket/CDP (no extra application/UI dependency), opens real authorized and public pages against the disposable SQL Server application at desktop and mobile widths, checks document overflow, RTL, font, labels, scroll regions, video playback/keyboard selection and confirmation cancel/accept. Artifacts include only the generated idempotent migration SQL and disposable browser screenshots. Verification result pending until the workflow finishes.
+- The browser suite uses the runner's installed Chrome with Node's native WebSocket/CDP (no extra application/UI dependency), opens real authorized and public pages against the disposable SQL Server application at desktop and mobile widths, checks document overflow, RTL, font, labels, scroll regions, video playback/keyboard selection and confirmation cancel/accept. Artifacts include only the generated idempotent migration SQL and disposable browser screenshots. Verification passed on commit `9414fc9`: [GitHub Actions 52816875646](https://github.com/amirsolo456/tajhizat_khatoon_web/actions/runs/52816875646). The run created `khatoon-006-verification` with the reviewed migration SQL and browser screenshots (retained for seven days).
 - The operator's separate SQL LocalDB rehearsal database is named KhatoonEquipmentDb_Rehearsal. See [the Persian rehearsal steps](../deployment/REHEARSAL_006.md) for precise safe commands and [video setup](../deployment/PRODUCT_VIDEO_SETUP.md) for FFmpeg/media configuration. The only necessary additive migration in 006 is ProductVideos; existing migration identifiers and existing tables are preserved. No migration to the user's database is claimed or authorized by this work.
+
+
+## گزارش نهایی مرحله 006 (فارسی)
+
+تمام زیرمرحله‌های 006-A تا 006-F روی شاخه `feature/admin-catalog-006` پیاده‌سازی شده‌اند. [فهرست کامل فایل‌های تغییرکرده](006-CHANGED-FILES.md) بر اساس شاخه پایه `stabilization/core-005` تهیه شده است.
+
+- **محصولات:** ایجاد پیش‌نویس، ویرایش، تکثیر، چند دسته، برند، SEO، URL ثابت، انتشار و لغو انتشار، فعال‌سازی، غیرفعال‌سازی، بایگانی و بازیابی بدون حذف فیزیکی.
+- **کاتالوگ:** مدیریت دسته و رابطه والد/فرزند، برند، ویژگی و مقدار، مشخصات فنی پویا، تنوع و SKU یکتا.
+- **قیمت و انبار:** قیمت خرده و پله‌های عمده، محاسبه دقیق ریال/تومان، کنترل همپوشانی، موجودی فیزیکی/رزرو/قابل فروش، ثبت گردش اتمیک و تاریخچه غیرقابل ویرایش.
+- **رسانه:** تصویر اختصاصی کارت؛ تصاویر مستقل صفحه جزئیات و فیلم‌های MP4/MOV در آلبوم واحد قابل انتخاب؛ خروجی بهینه، تصویر بندانگشتی، متادیتا در SQL، فایل‌ها خارج از Git، پیش‌نمایش خصوصی و تحویل عمومی فقط برای محصول منتشرشده.
+- **پنل و معماری:** اجزای مشترک Razor/TagHelper، فرم‌های راست‌چین، دیالوگ تأیید مشترک، شمارش جداگانه وضعیت‌های داشبورد، جستجو/صفحه‌بندی و projection سبک کارت؛ کنترل سرویس سمت سرور و بدون وابستگی UI جدید.
+- **پایگاه داده:** جداول قبلی حفظ شده‌اند؛ فقط migration افزودنی `20261230181300_AddProductVideos` جدید است. از نسخه آزمایشی SQL Server و ارتقای مستقل نسخه قدیمی استفاده شد. داده‌ها و migrationهای دیتابیس اصلی دست‌نخورده هستند.
+
+### نتیجه آزمون نهایی
+
+[اجرای موفق 52816875646](https://github.com/amirsolo456/tajhizat_khatoon_web/actions/runs/52816875646) روی commit `9414fc9`: Build، تطابق snapshot EF و ایجاد SQL idempotent، همه آزمون‌های A–E شامل SQL Server، تصاویر و ویدیو، آزمون امنیتی F (نقش مدیر، CSRF، overposting، XSS، SEO، logout، header)، آزمون واقعی Chrome در عرض‌های ۱۳۶۶، ۳۹۰ و ۳۲۰ پیکسل؛ کنترل RTL، فونت Vazirmatn، برچسب‌ها، عرض صفحات، پیمایش جدول، پخش واقعی فیلم روی موبایل، انتخاب با لمس/صفحه‌کلید، لغو/تأیید عملیات و در نهایت ارتقای دیتابیس قدیمی با fingerprint ثابت موفق شدند. هیچ داده تستی در دیتابیس کاربر درج نشده است. در بخش Artifacts همان اجرای موفق، فایل `khatoon-006-verification` شامل تصاویر آزمون و اسکریپت migration قرار دارد.
+
+### مسیرهای اجرای محلی
+
+آدرس launch profile معمولاً `https://localhost:22225` (یا `http://localhost:22226`) است. پس از تهیه بکاپ و اعمال migration به نسخه آزمایشی `KhatoonEquipmentDb_Rehearsal` طبق [راهنمای فارسی](../deployment/REHEARSAL_006.md)، مسیرها:
+
+- `/admin` داشبورد؛ `/admin/products` فهرست؛ `/admin/products/create` پیش‌نویس؛ `/admin/products/edit/{id}` و `/admin/media/product/{id}` مدیریت سه بخش تصویر/فیلم.
+- `/admin/categories`، `/admin/brands`، `/admin/attributes`، `/admin/products/specifications?scopeId={id}`، `/admin/products/variants?scopeId={id}`.
+- `/admin/pricing`، `/admin/inventory`، `/admin/inventory/warehouses`، `/admin/inventory/adjust`، `/admin/inventory/movements`.
+- `/`، `/products`، `/category/{slug}`، `/product/{slug}`، `/api/catalog` و `/api/catalog/{slug}/quote`.
+
+### محدودیت‌ها و موارد خارج از 006
+
+- ثبت سفارش، پرداخت، رزرو آینده/انتقال انبار و اتصال بازارگاه‌ها انجام نشده و نباید به عنوان امکانات فعال تلقی شوند.
+- شاخه اصلی و production هیچ‌گاه merge یا deploy نشده‌اند؛ اعمال migration به دیتابیس واقعی نیازمند بکاپ، نتیجه بازبینی محلی و تأیید مستقل است.
+- اجرای محلی Windows/LocalDB کاربر خارج از CI بوده و هنوز باید توسط مالک روی نسخه آزمایشی چک شود. FFmpeg/FFprobe باید روی سیستم اجرا و سرور آینده نصب/تنظیم شوند؛ سقف فعلی فیلم ۶۰ MiB، ۱۲۰ ثانیه و ۵ عدد برای هر محصول است.
+- پاکسازی فیزیکی رسانه‌های بدون مرجع یک عملیات نگهداری آتی پس از بکاپ است؛ رزرو آتی و توسعه سازوکار پشت‌صحنه برای چند سرور، کش/جستجوی پیشرفته یا CDN در این فاز نیست. شاخص موجود حداقل تعداد قیمت برای هر تنوع یکتاست؛ برای بازه تاریخی با همان حداقل، رکورد موجود ویرایش می‌شود.
