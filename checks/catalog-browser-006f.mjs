@@ -145,9 +145,9 @@ try{
     const archive=await evaluate(`(()=>{const form=[...document.querySelectorAll('tr[data-product-id] form')].find(f=>f.querySelector('[name=action][value=archive]'));if(!form)return false;form.querySelector('button').id='archive-test-button';return true;})()`);assert.equal(archive,true);
     await click('#archive-test-button');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'confirmation opens');
     await screenshot('archive-confirmation-desktop');await click('#admin-confirmation button[value="cancel"]');
-    await eventually(()=>evaluate("!document.getElementById('admin-confirmation').open"),'confirmation cancel');
+    await eventually(()=>evaluate("!document.getElementById('admin-confirmation').open&&document.activeElement?.id==='archive-test-button'"),'confirmation cancel restores focus');
     assert.equal(await evaluate("document.querySelector('tr[data-product-id]').dataset.status"),'published');
-    await click('#archive-test-button');await click('#admin-confirmation button[value="confirm"]');
+    await click('#archive-test-button');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'confirmation reopens');await click('#admin-confirmation button[value="confirm"]');
     await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='archived'"),'confirmed archive');
     assert.equal((await fetch(base+'/product/ci-video-product')).status,404);
     console.log('PASS: 006-F real Chrome desktop/mobile RTL, responsive forms/tables, actual video playback, keyboard selection, confirmation cancel/accept');

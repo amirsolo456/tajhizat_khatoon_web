@@ -22,7 +22,7 @@ document.addEventListener('submit',event=>{
         if(window.confirm(action)){confirmed.add(button);event.target.requestSubmit(button);}
         return;
     }
-    if(confirmation.open)return;
+    if(confirmation.open||pending!==null)return;
     pending={form:event.target,button};
     confirmation.querySelector('[data-modal-message]').textContent=action;
     confirmation.returnValue='cancel';
