@@ -20,7 +20,10 @@ function ConnectionString([string]$Database) {
     "Server=(localdb)\MSSQLLocalDB;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=10"
 }
 function Sql([string]$Database,[string]$Query) {
-    $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList (ConnectionString $Database)
+    # Windows PowerShell uses the legacy System.Data client; LocalDB named pipes
+    # do not support its encryption mode. EF/app keep their encrypted config.
+    $localPipeConnection = (ConnectionString $Database) -replace 'Encrypt=True','Encrypt=False'
+    $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localPipeConnection
     try {
         $connection.Open()
         $command = $connection.CreateCommand()
