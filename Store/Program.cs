@@ -73,6 +73,8 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddScoped<ICatalog, EfCatalog>();
 builder.Services.AddScoped<CatalogAdminService>();
+builder.Services.AddScoped<CatalogMetadataService>();
+builder.Services.AddScoped<VariantAttributesService>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<StorefrontPublishing>();

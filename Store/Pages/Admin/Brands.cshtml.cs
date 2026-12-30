@@ -1,5 +1,8 @@
-using Microsoft.AspNetCore.Mvc.RazorPages;
-using Microsoft.EntityFrameworkCore;
-using Store.Data;
+using Store.Services;
 namespace Store.Pages.Admin;
-public sealed class BrandsModel(KhatoonDbContext db) : PageModel { public IReadOnlyList<Row> Items { get; private set; } = []; public async Task OnGetAsync(CancellationToken ct) => Items = await db.Brands.AsNoTracking().OrderBy(x => x.Name).Select(x => new Row(x.Name, x.Slug, x.Country, x.IsActive && !x.IsArchived)).ToListAsync(ct); public record Row(string Name, string Slug, string? Country, bool Active); }
+public sealed class BrandsModel(CatalogMetadataService service) : Store.Pages.Admin.MetadataPageModel(service)
+{
+    public override MetadataKind Kind=>MetadataKind.Brand;
+    public override string PagePath=>"/admin/brands";
+    public override string Heading=>"برندها";
+}

@@ -1,8 +1,9 @@
 namespace Store;
 
 public record Category(string Slug, string Name);
+public record ProductSpecificationInfo(string Name,string Value,string? Unit);
 public record Product(Category Category, string Slug, string Name, string Sku, long Irr,
-    string Description, long AvailableQuantity = 0, int VariantCount = 1);
+    string Description, long AvailableQuantity = 0, int VariantCount = 1, IReadOnlyList<ProductSpecificationInfo>? Specifications = null);
 
 public record CatalogPage(IReadOnlyList<Product> Items, int Page, int PageSize, int TotalCount)
 {

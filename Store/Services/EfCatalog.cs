@@ -21,7 +21,7 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
                     && i.Warehouse.IsActive && !i.Warehouse.IsArchived))
             .AsSplitQuery();
 
-    private static Product? Map(Data.Product p, string? categorySlug = null)
+    private static Product? Map(Data.Product p, string? categorySlug = null, bool includeSpecifications = false)
     {
         var links = p.ProductCategories.OrderBy(c => c.Category.SortOrder).ThenBy(c => c.CategoryId);
         var category = links.FirstOrDefault(c => c.Category.Slug == categorySlug) ?? links.FirstOrDefault();
@@ -33,14 +33,16 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var stock = variant.InventoryBalances.Sum(i => i.OnHandQuantity - i.ReservedQuantity);
         return new Product(new Category(category.Category.Slug, category.Category.DisplayName),
             p.Slug, p.PersianName, variant.Sku, variant.RetailPriceIrr,
-            p.FullDescription ?? p.ShortDescription ?? "", stock, variants.Count);
+            p.FullDescription ?? p.ShortDescription ?? "", stock, variants.Count,
+            includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
     {
         var item = await WithDisplayData(Published().Where(p => p.Slug == slug))
+            .Include(p => p.Specifications.Where(s => s.IsActive && !s.IsArchived))
             .SingleOrDefaultAsync(cancellationToken);
-        return item is null ? null : Map(item);
+        return item is null ? null : Map(item, includeSpecifications: true);
     }
 
     public async Task<IReadOnlyList<Category>> GetCategoriesAsync(CancellationToken cancellationToken = default)

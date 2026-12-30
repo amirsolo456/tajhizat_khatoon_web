@@ -1,0 +1,15 @@
+@page
+@model Store.Pages.Admin.Products.AttributesModel
+@{ViewData["Title"]="ویژگی‌های تنوع";
+var variants=Model.Editor.Variants.Select(v=>new AdminOption(v.Id.ToString(),v.Name+(v.Eligible?"":" (غیرفعال)"),v.Id==Model.VariantId)).ToList();
+var values=Model.Editor.Choices.Select(v=>new AdminOption(v.Id.ToString(),v.Label+(v.Eligible?"":" (غیرفعال؛ اتصال قبلی)"),Model.ValueIds.Contains(v.Id))).ToList();}
+<div class="admin-title-row"><h1>ویژگی‌های تنوع · @Model.Editor.ProductName</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به محصول",$"/admin/products/edit/{Model.ScopeId}",CssClass:"admin-button")'/></div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+<form method="get" class="admin-filter"><input type="hidden" name="scopeId" value="@Model.ScopeId"/><partial name="_AdminSearchableSelect" model='new AdminSelectModel("variantId","تنوع (SKU)",variants)'/><partial name="_AdminButton" model='new ActionButton("انتخاب",CssClass:"admin-button")'/></form>
+<form method="post" asp-antiforgery="true" class="admin-form">
+<input type="hidden" asp-for="ScopeId"/><input type="hidden" asp-for="VariantId"/><input type="hidden" asp-for="Revision"/>
+<div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div>
+<p>از هر ویژگی فقط یک مقدار انتخاب کنید. برای حذف اتصال، مقدار را از حالت انتخاب خارج کنید.</p>
+<partial name="_AdminSearchableSelect" model='new AdminSelectModel("ValueIds","مقادیر ویژگی",values,Multiple:true)'/>
+<partial name="_AdminButton" model='new ActionButton("ذخیره ویژگی‌ها",CssClass:"admin-button primary")'/>
+</form>

@@ -25,3 +25,7 @@ The administration surface uses shared Razor partials in `Store/Pages/Shared` fo
 ## 006-A shared editor
 
 Admin wrappers for button, text, textarea, numeric/price, select/searchable select, checkbox/toggle, radio, modal and pagination reuse the existing canonical controls. The controls accept data models and use ModelState-aware HTML helpers; the original public search, quantity and showcase markup is preserved where no admin model is passed. `_ProductEditor` is shared by create/edit. `admin.js` is loaded exclusively by `_AdminLayout` for searchable options and confirmed archive actions. No editor code is loaded by the public layout. Generated theme assets and design tokens are unchanged.
+
+## 006-B metadata components
+
+`_MetadataAdmin` is one shared RTL list/editor for categories, brands, feature definitions, values and product specifications; each page supplies kind, route and data. Shared field, searchable select, pagination, status and action components are reused. Existing variant attribute assignment uses the same select/validation controls. No generated theme changes.

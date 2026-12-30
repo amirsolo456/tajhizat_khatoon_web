@@ -1,0 +1,72 @@
+@model Store.Pages.Admin.MetadataPageModel
+@using Store.Services
+@{
+    var category=Model.Kind==MetadataKind.Category;
+    var brand=Model.Kind==MetadataKind.Brand;
+    var definition=Model.Kind==MetadataKind.Attribute;
+    var value=Model.Kind==MetadataKind.AttributeValue;
+    var specification=Model.Kind==MetadataKind.Specification;
+    var hasSlug=category||brand||definition;
+    var input=Model.Input;
+    var statuses=new List<AdminOption>{new("","همه وضعیت‌ها"),new("active","فعال"),new("inactive","غیرفعال"),new("archived","بایگانی‌شده")};
+    var parents=new List<AdminOption>{new("","بدون والد",input.ParentId is null)};
+    parents.AddRange(Model.Parents.Select(x=>new AdminOption(x.Id.ToString(),x.Name,x.Id==input.ParentId)));
+    var filters=new Dictionary<string,string?>{{"scopeId",Model.ScopeId?.ToString()},{"status",Model.Status}};
+}
+<div class="admin-title-row"><h1>@Model.Title</h1>
+    @if (value) { <partial name="_AdminButton" model='new ActionButton("بازگشت به ویژگی‌ها", "/admin/attributes", CssClass:"admin-button")'/> }
+    @if (specification) { <partial name="_AdminButton" model='new ActionButton("بازگشت به محصول", $"/admin/products/edit/{Model.ScopeId}", CssClass:"admin-button")'/> }
+</div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
+@if(Model.CanEdit && Model.Selected?.Archived!=true)
+{
+    <h2>@(Model.EditId.HasValue?"ویرایش":"افزودن")</h2>
+    <form method="post" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+        <input type="hidden" asp-for="ScopeId"/><input type="hidden" asp-for="EditId"/><input type="hidden" asp-for="Input.Revision"/>
+        <div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div>
+        <div class="admin-editor-grid">
+            <partial name="_AdminTextField" model='new AdminField("Input.Name", value?"مقدار ویژگی":"نام", input.Name, Required:true)'/>
+            @if(hasSlug){<partial name="_AdminTextField" model='new AdminField("Input.Slug","نامک",input.Slug,Required:true,ReadOnly:category&&Model.EditId.HasValue,Direction:"ltr")'/>}
+            @if(category){<partial name="_AdminSearchableSelect" model='new AdminSelectModel("Input.ParentId","دسته والد",parents)'/><partial name="_AdminNumberField" model='new AdminField("Input.SortOrder","ترتیب نمایش",input.SortOrder.ToString(),Min:"0")'/>}
+            @if(brand){<partial name="_AdminTextField" model='new AdminField("Input.Country","کشور",input.Country)'/>}
+            @if(specification){<partial name="_AdminTextField" model='new AdminField("Input.Value","مقدار",input.Value,Required:true)'/><partial name="_AdminTextField" model='new AdminField("Input.Unit","واحد",input.Unit)'/>}
+        </div>
+        @if(category||brand){<partial name="_AdminTextArea" model='new AdminField("Input.Description","توضیحات",input.Description)'/><p class="admin-muted">@(category?"تصویر دسته":"لوگوی برند"): @(string.IsNullOrWhiteSpace(Model.Selected?.MediaReference)?"هنوز ثبت نشده":"مرجع موجود محفوظ است"). بارگذاری امن در مرحله 006-E اضافه می‌شود.</p>}
+        <div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>
+        @if(Model.EditId.HasValue){<partial name="_AdminButton" model='new ActionButton("انصراف",Model.Link(),CssClass:"admin-button")'/>}</div>
+    </form>
+}
+else { <p class="admin-muted">رکورد بایگانی‌شده قابل ویرایش نیست؛ ابتدا بازیابی کنید.</p> }
+<form method="get" class="admin-filter">
+    <input type="hidden" name="scopeId" value="@Model.ScopeId"/>
+    <partial name="_AdminTextField" model='new AdminField("q","جستجو",Model.Query)'/>
+    <partial name="_AdminSelect" model='new AdminSelectModel("status","وضعیت",statuses,Model.Status)'/>
+    <partial name="_AdminButton" model='new ActionButton("جستجو",CssClass:"admin-button primary")'/>
+</form>
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>نام</th>@if(hasSlug){<th>نامک</th>}@if(category){<th>دسته والد</th><th>ترتیب</th>}@if(brand){<th>کشور</th>}@if(specification){<th>مقدار</th><th>واحد</th>}<th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+@foreach(var row in Model.Listing.Rows)
+{
+    var actions=row.Archived?new[]{("restore","بازیابی به غیرفعال")}:row.Active?new[]{("deactivate","غیرفعال‌سازی"),("archive","بایگانی")}:new[]{("activate","فعال‌سازی"),("archive","بایگانی")};
+    <tr data-metadata-id="@row.Id" data-status="@row.Status"><td>@row.Name</td>@if(hasSlug){<td dir="ltr">@row.Slug</td>}@if(category){<td>@(row.ParentName??"—")</td><td>@row.SortOrder</td>}@if(brand){<td>@row.Country</td>}@if(specification){<td>@row.Value</td><td>@row.Unit</td>}
+        <td><partial name="_AdminStatusBadge" model='new AdminStatus(row.Archived?"بایگانی‌شده":row.Active?"فعال":"غیرفعال",row.Status)'/></td>
+        <td><div class="admin-row-actions">
+            @if(definition){<partial name="_AdminButton" model='new ActionButton("مقادیر",$"/admin/attributes/values?scopeId={row.Id}",CssClass:"admin-button")'/>}
+            @if(Model.CanEdit)
+            {
+                @if(!row.Archived){<partial name="_AdminButton" model='new ActionButton("ویرایش",Model.Link(row.Id),CssClass:"admin-button")'/>}
+                @foreach(var (action,label) in actions)
+                {
+                    <form method="post" asp-page-handler="Transition" asp-antiforgery="true">
+                        <input type="hidden" name="scopeId" value="@Model.ScopeId"/><input type="hidden" name="id" value="@row.Id"/><input type="hidden" name="revision" value="@row.ModifiedUtc.Ticks"/><input type="hidden" name="action" value="@action"/>
+                        <input type="hidden" name="q" value="@Model.Query"/><input type="hidden" name="status" value="@Model.Status"/><input type="hidden" name="p" value="@Model.PageNumber"/>
+                        <partial name="_AdminButton" model='new ActionButton(label,CssClass:"admin-button",Confirmation:action=="archive"?"بایگانی شود؟ اطلاعات حذف نمی‌شوند.":action=="deactivate"?"غیرفعال شود؟ ممکن است نمایش عمومی تغییر کند.":null)'/>
+                    </form>
+                }
+            }
+        </div></td>
+    </tr>
+}
+</tbody></table></div>
+@if(Model.Listing.Rows.Count==0){<p class="admin-empty-state">رکوردی یافت نشد.</p>}
+<partial name="_AdminPagination" model='new Pagination(Model.PageNumber,Model.Listing.TotalPages,Model.PagePath,Model.Query,Filters:filters)'/>

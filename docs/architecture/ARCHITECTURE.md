@@ -33,3 +33,7 @@ Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipm
 ## 006-A product administration
 
 `CatalogAdminService` owns product creation, metadata editing, duplicate drafts and publication transitions. It uses dedicated input models, serializable transactions and the existing modified timestamp (stale-edit detection), verifies eligible categories and variants before publish, and never resets or migrates databases. The unique database indexes remain authoritative. Restoring/activating does not publish; existing product slugs remain immutable to preserve URL safety even for an unpublished former publication. Admin routes use existing Identity and antiforgery. Variant editing and media are separate following slices; public catalog filtering remains unchanged.
+
+## 006-B metadata administration
+
+`CatalogMetadataService` handles categories, brands, definitions, values and product specifications: scoped read models, server-side validation, hierarchy cycle prevention, stable category URLs, soft archive/restore and transactional mutations. `VariantAttributesService` handles existing variant assignments with one selectable value per definition, scoped ownership and existing timestamp conflict handling. Public detail reads include only active specifications; list reads do not load specifications. Safe category/brand media handling remains in 006-E.

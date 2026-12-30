@@ -13,6 +13,11 @@
             <a href="/category/@Uri.EscapeDataString(p.Category.Slug)">@p.Category.Name</a>
             <h1>@p.Name</h1><small>کد کالا <bdi>@p.Sku</bdi></small>
             <p>@p.Description</p>
+            @if(p.Specifications is { Count: > 0 })
+            {
+                <h2>مشخصات فنی</h2>
+                <dl>@foreach(var spec in p.Specifications){<dt>@spec.Name</dt><dd>@spec.Value @spec.Unit</dd>}</dl>
+            }
             @if (p.VariantCount > 1) { <small>قیمت از</small> }
             <partial name="_PriceDisplay" model="p.Irr"/>
             <p>@(p.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود است." : "مدل نمایش‌داده‌شده ناموجود است.")</p>

@@ -1,3 +1,4 @@
 @page
-@{ ViewData["Title"] = "مشخصات و ویژگی‌ها"; }
-<div class="admin-empty-state"><h1>مشخصات و ویژگی‌ها</h1><p>مدیریت تعریف ویژگی‌ها و مقادیر آن‌ها در مرحلهٔ بعدی تکمیل می‌شود.</p></div>
+@model Store.Pages.Admin.AttributesModel
+@{ ViewData["Title"] = Model.Title; }
+<partial name="_MetadataAdmin" model="Model" />
