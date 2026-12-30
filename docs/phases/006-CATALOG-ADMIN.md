@@ -39,7 +39,7 @@ The available Visual Studio workspace tools support code inspection and debugger
 - Safe image storage, decoding, re-encoding and thumbnails.
 - Integration tests against a disposable SQL Server database.
 
-## 006-A — Product administration (implementation; verification pending)
+## 006-A — Product administration (automated verification passed)
 
 - The existing product creation route and DTO compatibility for a single category are preserved; the shared product editor also supports selecting multiple categories and an optional eligible brand, Persian/English names, descriptions and SEO metadata.
 - `/admin/products/edit/{id}` edits metadata and category links with a timestamp stale-edit check. Every saved slug remains immutable because the existing schema has no historical publication flag. Existing variant data is preserved; variant editing follows in 006-C.
@@ -47,4 +47,4 @@ The available Visual Studio workspace tools support code inspection and debugger
 - `CatalogAdminService` owns validation and mutation, using serializable SQL transactions, unique indexes, dedicated input fields, controlled error messages and existing timestamps. No migration or database configuration was changed.
 - Canonical shared controls now render admin models with ModelState-aware HTML helpers; legacy public example/header/quantity branches are retained. The searchable selector uses admin-only JavaScript. Shared editor reused by Create/Edit.
 - `checks/catalog-admin-006a.mjs` exercises the disposable SQL Server application through HTTP, covering creation, edit/stale edit, duplicate, status transitions, CSRF, filters and public route/API visibility. Existing CI is configured to run it on the feature branch.
-- Build, integration execution, and mobile/desktop browser verification must pass before 006-A can be marked complete. Remaining parts 006-B–F (brand/category/attribute CRUD, variants/pricing, inventory, validated images and final verification) are not claimed complete.
+- GitHub Actions run 52761591910 on commit `0018446` passed .NET build, EF snapshot reconciliation and deployment SQL generation, existing regression checks, design asset checks, the HTTP integration tests for 006-A on disposable SQL Server, and the isolated legacy database upgrade with preserved rows. Browser verification at desktop/mobile sizes remains pending before final acceptance; no deployment or original database change was performed. Remaining parts 006-B–F (brand/category/attribute CRUD, variants/pricing, inventory, validated images and final verification) are not claimed complete.
