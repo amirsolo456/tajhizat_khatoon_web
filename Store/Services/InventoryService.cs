@@ -14,6 +14,7 @@ public sealed class InventoryAdjustment
     public string Reason { get; set; } = "";
 }
 public sealed record InventoryResult(bool Succeeded,string Message,long? MovementId=null,bool Duplicate=false);
+public sealed record VariantAvailability(long VariantId,string ProductSlug,bool Eligible,long AvailableQuantity);
 public sealed record StockSnapshot(long Physical,long Reserved,string? Version,bool Eligible)
 {
     public long Available => Physical-Reserved;
@@ -22,6 +23,20 @@ public sealed record StockSnapshot(long Physical,long Reserved,string? Version,b
 /// <summary>Single application boundary for stock movements. SQL rowversion and transactional pair locks protect existing and first balances.</summary>
 public sealed class InventoryService(KhatoonDbContext db)
 {
+    // Authoritative read-only saleable stock projection. A cart does not reserve or mutate inventory.
+    public async Task<IReadOnlyDictionary<long,VariantAvailability>> AvailabilityAsync(IEnumerable<long> variantIds,CancellationToken ct=default)
+    {
+        var ids=variantIds.Distinct().ToArray();
+        if(ids.Length==0)return new Dictionary<long,VariantAvailability>();
+        var rows=await db.ProductVariants.AsNoTracking().Where(v=>ids.Contains(v.Id))
+            .Select(v=>new VariantAvailability(v.Id,v.Product.Slug,v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0&&
+                v.Product.IsPublished&&v.Product.IsActive&&!v.Product.IsArchived&&
+                v.Product.ProductCategories.Any(c=>c.Category.IsActive&&!c.Category.IsArchived),
+                v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
+                    .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0)).ToListAsync(ct);
+        return rows.ToDictionary(v=>v.VariantId);
+    }
+
     public static string KindLabel(string kind)=>kind switch {"Intake"=>"ورود کالا","Reduction"=>"خروج کالا","Adjustment"=>"اصلاح موجودی",_=>"گردش ثبت‌شده"};
     public static string MovementReason(string? reference)
     {

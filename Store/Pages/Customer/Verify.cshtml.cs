@@ -11,9 +11,10 @@ using Store.Services;
 namespace Store.Pages.Customer;
 
 [EnableRateLimiting("customer-otp")]
-public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider protection) : PageModel
+public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider protection,CartService cart) : PageModel
 {
     [BindProperty,Required(ErrorMessage="کد تأیید را وارد کنید.")] public string Code {get;set;}="";
+    [TempData] public string? CartNotice {get;set;}
     public string MaskedPhone {get;private set;}="";
     private (Guid Id,string Phone)? ReadChallenge()
     {
@@ -36,6 +37,8 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
             var customer=await auth.VerifyAsync(challenge.Value.Phone,challenge.Value.Id,Code,ct);
             if(customer is not null)
             {
+                var merged=await cart.MergeGuestAsync(HttpContext,customer.Id,ct);
+                if(merged.Message is not null)CartNotice=merged.Message;
                 var identity=new ClaimsIdentity([new Claim(CustomerPhoneAuth.CustomerClaim,customer.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))],CustomerPhoneAuth.Scheme);
                 await HttpContext.SignInAsync(CustomerPhoneAuth.Scheme,new ClaimsPrincipal(identity),new AuthenticationProperties{IsPersistent=true});
                 Response.Cookies.Delete(LoginModel.ChallengeCookie,new CookieOptions{Path="/"});

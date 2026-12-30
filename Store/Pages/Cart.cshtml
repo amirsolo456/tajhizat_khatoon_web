@@ -1,0 +1,60 @@
+@page "/cart"
+@model Store.Pages.CartModel
+@using Store.Services
+@{
+    ViewData["Title"]="سبد خرید";
+    ViewData["NoIndex"]=true;
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
+<section class="cart-page" aria-labelledby="cart-title">
+    <div class="cart-heading"><h1 id="cart-title">سبد خرید</h1><a href="/products">ادامه خرید ←</a></div>
+    @if(Model.CartNotice is string notice){<div class="cart-notice" role="status">@notice</div>}
+    @if(Model.Cart.MergePending)
+    {
+        <div class="cart-notice" role="status">سبد مهمان شما هنوز محفوظ است. برای انتقال دوباره تلاش کنید.
+            <form method="post" asp-page-handler="Merge"><button type="submit">ادغام سبد مهمان</button></form>
+        </div>
+    }
+    @if(Model.Cart.Lines.Count==0)
+    {
+        <article class="cart-empty"><h2>سبد خرید شما خالی است.</h2><p>محصول مورد نظر را انتخاب کنید و به سبد خرید اضافه کنید.</p><a class="button" href="/products">مشاهده محصولات</a></article>
+    }
+    else
+    {
+        @if(Model.Cart.NeedsReview){<div class="cart-notice cart-warning" role="status">برخی اقلام دیگر قابل فروش نیستند یا تعدادشان بیشتر از موجودی فعلی است. تعداد را اصلاح یا آن‌ها را حذف کنید.</div>}
+        <div class="cart-list">
+        @foreach(var line in Model.Cart.Lines)
+        {
+            <article class="cart-line" data-cart-variant="@line.VariantId" data-cart-quantity="@line.Quantity" data-cart-eligible="@(line.Eligible?"true":"false")" data-cart-unit-irr="@line.UnitIrr" data-cart-available="@line.AvailableQuantity" data-cart-review="@(line.NeedsReview?"true":"false")">
+                <div class="cart-line-media">
+                    @if(line.ImageUrl is string image){<img src="@image" alt="@line.ImageAlt" width="120" height="120" loading="lazy" decoding="async"/>}
+                    else{<span class="cart-image-placeholder">بدون تصویر</span>}
+                </div>
+                <div class="cart-line-info">
+                    <h2>@if(line.Eligible){<a href="/product/@Uri.EscapeDataString(line.Slug)">@line.Name</a>}else{<text>@line.Name</text>}</h2>
+                    @if(!string.IsNullOrWhiteSpace(line.VariantLabel)){<p>@line.VariantLabel</p>}
+                    <small>کد تنوع: <bdi>@line.Sku</bdi></small>
+                    @if(line.UnitIrr is long price){<div class="cart-unit-price"><small>قیمت فعلی هر واحد</small><partial name="_PriceDisplay" model="price"/></div>}
+                    else{<small class="cart-warning-text">این تنوع دیگر قابل فروش نیست.</small>}
+                    @if(line.Eligible&&line.Quantity>line.AvailableQuantity){<small class="cart-warning-text">موجودی قابل فروش فعلی: @Number(line.AvailableQuantity)</small>}
+                </div>
+                <div class="cart-line-controls">
+                    <form method="post" class="cart-quantity-form" asp-page-handler="Set">
+                        <input type="hidden" name="variantId" value="@line.VariantId"/>
+                        <label for="qty-@line.VariantId">تعداد</label>
+                        <div class="cart-quantity-row">
+                            <button type="submit" asp-page-handler="Decrease" formnovalidate="formnovalidate" aria-label="کاهش تعداد @line.Name" disabled="@(line.Quantity<=1)">−</button>
+                            <input id="qty-@line.VariantId" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@line.Quantity" required/>
+                            <button type="submit" asp-page-handler="Increase" formnovalidate="formnovalidate" aria-label="افزایش تعداد @line.Name" disabled="@(!line.Eligible||line.Quantity>=line.AvailableQuantity||line.Quantity==int.MaxValue)">+</button>
+                        </div>
+                        <button type="submit" class="cart-secondary">به‌روزرسانی تعداد</button>
+                    </form>
+                    <form method="post" asp-page-handler="Remove" class="cart-remove-form"><input type="hidden" name="variantId" value="@line.VariantId"/><button type="submit" class="cart-remove">حذف کالا</button></form>
+                </div>
+            </article>
+        }
+        </div>
+        <div class="cart-notice"><strong>تعداد کل: @Number(Model.Cart.Count)</strong><p>سبد خرید به معنی رزرو موجودی نیست. قیمت‌ها و موجودی در زمان ثبت سفارش دوباره بررسی می‌شوند؛ ثبت سفارش و پرداخت هنوز فعال نیست.</p></div>
+    }
+    @if(!Model.Cart.IsCustomer){<p class="cart-guest-note">سبد مهمان تا ۳۰ روز در این مرورگر حفظ می‌شود. <a href="/customer/login">ورود / ثبت‌نام</a> برای نگهداری در حساب کاربری.</p>}
+</section>

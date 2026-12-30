@@ -114,6 +114,8 @@ builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
 builder.Services.AddScoped<ProductVideoService>();
 builder.Services.AddSingleton<ICustomerOtpSender,DevelopmentCustomerOtpSender>();
 builder.Services.AddScoped<CustomerPhoneAuth>();
+builder.Services.AddScoped<CartSession>();
+builder.Services.AddScoped<CartService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 
@@ -186,12 +188,16 @@ app.Use(async (context,next)=>
         var headers=context.Response.Headers;
         headers["X-Content-Type-Options"]="nosniff";
         headers["Referrer-Policy"]="strict-origin-when-cross-origin";
-        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer"))
+        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart"))
         {
             headers["Cache-Control"]="private, no-store";
             headers["X-Frame-Options"]="DENY";
             headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
         }
+        // Product forms contain antiforgery tokens; cart/account counts personalize public HTML.
+        if(context.Response.ContentType?.StartsWith("text/html",StringComparison.OrdinalIgnoreCase)==true&&
+            (context.Request.Path.StartsWithSegments("/product")||context.Request.Cookies.ContainsKey(CartSession.CookieName)||context.Request.Cookies.ContainsKey("Khatoon.Customer")))
+            headers["Cache-Control"]="private, no-store";
         return Task.CompletedTask;
     });
     await next();
@@ -242,7 +248,7 @@ app.MapGet("/media/video/{reference}",(string reference,ProductVideoService v,IV
 app.MapGet("/admin/media/video-file/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,true,v,s,h,ct)).RequireAuthorization("AdminOnly");
 app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
     Results.Text(publishing.IndexingEnabled
-        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /api/\nDisallow: /components\n"
+        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /cart\nDisallow: /api/\nDisallow: /components\n"
         : "User-agent: *\nDisallow: /\n",
         "text/plain; charset=utf-8"));
 var api = app.MapGroup("/api/catalog");

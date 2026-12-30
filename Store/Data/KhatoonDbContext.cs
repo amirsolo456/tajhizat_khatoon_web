@@ -14,6 +14,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
 
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerOtp> CustomerOtps => Set<CustomerOtp>();
+    public DbSet<Cart> Carts => Set<Cart>();
+    public DbSet<CartItem> CartItems => Set<CartItem>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -32,6 +34,30 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.Phone).HasMaxLength(13);
             e.Property(x=>x.CodeHash).HasMaxLength(64).IsUnicode(false);
             e.HasIndex(x=>x.Phone).IsUnique();
+        });
+
+        b.Entity<Cart>(e =>
+        {
+            e.ToTable("Carts", t =>
+            {
+                t.HasCheckConstraint("CK_Carts_Owner", "([CustomerId] IS NOT NULL AND [GuestTokenHash] IS NULL AND [ExpiresUtc] IS NULL) OR ([CustomerId] IS NULL AND [GuestTokenHash] IS NOT NULL AND [ExpiresUtc] IS NOT NULL)");
+                t.HasCheckConstraint("CK_Carts_Status", "[Status] IN (1, 2, 3)");
+            });
+            e.Property(x=>x.GuestTokenHash).HasMaxLength(64).IsUnicode(false);
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>x.CustomerId).IsUnique().HasFilter("[CustomerId] IS NOT NULL AND [Status] = 1");
+            e.HasIndex(x=>x.GuestTokenHash).IsUnique().HasFilter("[GuestTokenHash] IS NOT NULL AND [Status] = 1");
+            e.HasOne(x=>x.Customer).WithMany().HasForeignKey(x=>x.CustomerId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Carts_Customers");
+        });
+        b.Entity<CartItem>(e =>
+        {
+            e.ToTable("CartItems", t=>t.HasCheckConstraint("CK_CartItems_Quantity", "[Quantity] > 0"));
+            e.HasKey(x=>new {x.CartId,x.ProductVariantId});
+            e.HasOne(x=>x.Cart).WithMany(x=>x.Items).HasForeignKey(x=>x.CartId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_CartItems_Carts");
+            e.HasOne(x=>x.Variant).WithMany().HasForeignKey(x=>x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_CartItems_ProductVariants");
         });
 
         // Match the existing handwritten migrations and the inspected LocalDB schema.

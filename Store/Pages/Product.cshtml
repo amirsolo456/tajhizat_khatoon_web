@@ -1,8 +1,10 @@
 @page "/product/{slug}"
 @using Store.Services
+@inject CartSession CartSession
 @{
     var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, HttpContext.RequestAborted);
     if (p is null) Response.StatusCode = 404;
+    else await CartSession.EnsureGuestAsync(HttpContext);
     ViewData["Title"] = string.IsNullOrWhiteSpace(p?.SeoTitle)?p?.Name??"محصول پیدا نشد":p.SeoTitle;
     var description=string.IsNullOrWhiteSpace(p?.SeoDescription)?p?.Description:p.SeoDescription;
     ViewData["Description"] = description is {Length:>300}?description[..300]:description;
@@ -36,11 +38,15 @@
             }
             @if(selected is not null)
             {
-                <form method="get" class="product-quote-form">
+                <form method="post" asp-page="/Cart" asp-page-handler="Add" class="product-quote-form">
+                    <input type="hidden" name="productSlug" value="@p.Slug"/>
                     <label for="variantId">انتخاب تنوع</label>
                     <select id="variantId" name="variantId">@foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)).Append(v.Sku))</option>}</select>
                     <label for="quantity">تعداد</label><input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
-                    <partial name="_Button" model='new ActionButton("محاسبۀ قیمت")'/>
+                    <div class="product-cart-actions">
+                        <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary">محاسبۀ قیمت</button>
+                        <button id="add-to-cart" type="submit" disabled="@(!available.Any(v=>v.AvailableQuantity>0))">افزودن به سبد خرید</button>
+                    </div>
                 </form>
                 @if(error is not null){<p role="alert">@error</p>}
                 @if(quote is not null)
@@ -56,7 +62,7 @@
                 }
             }
             else { <partial name="_PriceDisplay" model="p.Irr"/> }
-            <p>ثبت سفارش و پرداخت آنلاین هنوز فعال نیست.</p>
+            <p>افزودن به سبد خرید موجودی را رزرو نمی‌کند. ثبت سفارش و پرداخت آنلاین هنوز فعال نیست.</p>
         </div>
     </article>
 }

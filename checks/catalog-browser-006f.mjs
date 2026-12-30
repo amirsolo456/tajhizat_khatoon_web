@@ -260,6 +260,17 @@ try{
     await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='archived'"),'confirmed archive');
     assert.equal((await fetch(base+'/product/ci-video-product')).status,404);
     console.log('PASS: 006-F real Chrome desktop/mobile RTL, responsive forms/tables, actual video playback, keyboard selection, confirmation cancel/accept');
+    // 008-A: actual browser guest add, responsive cart and quantity controls before OTP.
+    await viewport(390,844);await navigate('/product/injector-5');
+    await evaluate("document.querySelector('#quantity').value='2';true");await click('#add-to-cart');
+    await eventually(()=>evaluate("location.pathname.toLowerCase()==='/cart'&&document.readyState==='complete'"),'add selected variant to cart');
+    await layout('cart-guest-mobile',390);
+    assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'2');
+    const increase='.cart-quantity-row button[formaction*="Increase"]';await click(increase);
+    await eventually(()=>evaluate("document.querySelector('[data-cart-quantity]')?.dataset.cartQuantity==='3'"),'cart increase');
+    await viewport(320,720);await navigate('/cart');await layout('cart-narrow-mobile',320);
+    await viewport(1366,900);await navigate('/cart');await layout('cart-desktop',1366);
+    console.log('PASS: 008-A actual browser add, increase, header count and RTL cart mobile/desktop');
     if(process.env.CustomerAuth__Provider==='Development'){
         await viewport(390,844);
         await navigate('/customer/login');await layout('customer-login-mobile',390);
@@ -283,6 +294,7 @@ try{
         await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'storefront home after verified OTP');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-home-after-login-mobile',390);
+        assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'3','guest browser cart preserved after OTP');
         assert.equal(await evaluate("document.querySelector('header a[href=\"/customer\"]')?.textContent.trim().includes('حساب کاربری')"),true);
         await click('header a[href="/customer"]');
         await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account via header');

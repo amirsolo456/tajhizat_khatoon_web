@@ -356,6 +356,84 @@ namespace Store.Migrations
                     b.ToTable("Brands", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.Cart", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("CustomerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("GuestTokenHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId")
+                        .IsUnique()
+                        .HasFilter("[CustomerId] IS NOT NULL AND [Status] = 1");
+
+                    b.HasIndex("GuestTokenHash")
+                        .IsUnique()
+                        .HasFilter("[GuestTokenHash] IS NOT NULL AND [Status] = 1");
+
+                    b.ToTable("Carts", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Carts_Owner", "([CustomerId] IS NOT NULL AND [GuestTokenHash] IS NULL AND [ExpiresUtc] IS NULL) OR ([CustomerId] IS NULL AND [GuestTokenHash] IS NOT NULL AND [ExpiresUtc] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_Carts_Status", "[Status] IN (1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.CartItem", b =>
+                {
+                    b.Property<long>("CartId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProductVariantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("CartId", "ProductVariantId");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.ToTable("CartItems", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_CartItems_Quantity", "[Quantity] > 0");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.Category", b =>
                 {
                     b.Property<long>("Id")
@@ -1044,6 +1122,38 @@ namespace Store.Migrations
                     b.Navigation("Definition");
                 });
 
+            modelBuilder.Entity("Store.Data.Cart", b =>
+                {
+                    b.HasOne("Store.Data.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_Carts_Customers");
+
+                    b.Navigation("Customer");
+                });
+
+            modelBuilder.Entity("Store.Data.CartItem", b =>
+                {
+                    b.HasOne("Store.Data.Cart", "Cart")
+                        .WithMany("Items")
+                        .HasForeignKey("CartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_CartItems_Carts");
+
+                    b.HasOne("Store.Data.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_CartItems_ProductVariants");
+
+                    b.Navigation("Cart");
+
+                    b.Navigation("Variant");
+                });
+
             modelBuilder.Entity("Store.Data.Category", b =>
                 {
                     b.HasOne("Store.Data.Category", "Parent")
@@ -1223,6 +1333,11 @@ namespace Store.Migrations
             modelBuilder.Entity("Store.Data.Brand", b =>
                 {
                     b.Navigation("Products");
+                });
+
+            modelBuilder.Entity("Store.Data.Cart", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Store.Data.Category", b =>

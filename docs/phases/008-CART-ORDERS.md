@@ -1,0 +1,35 @@
+# Phase 008: Cart and orders
+
+Branch: `feature/cart-orders-008`, based on the owner-approved 007 (including minimalist cards and safe LocalDB upgrade). No merge into master, production deployment, or migration of the actual original database is authorized by implementation approval. Each subsequent subphase waits for owner acceptance.
+
+## 008-A: approved cart model and rules
+
+- `Carts(Id bigint PK, CustomerId nullable FK Customers, GuestTokenHash varchar(64) nullable, Status tinyint, CreatedUtc, ModifiedUtc, ExpiresUtc nullable, RowVersion rowversion)`: exactly one owner, one active cart per owner via filtered unique indexes; guest expires 30 days from token issuance, customer cart persists. Guest token is cryptographically random, protected, HttpOnly, SameSite=Lax, Secure on HTTPS/production, with SHA-256 digest only in SQL.
+- `CartItems(CartId bigint FK Carts, ProductVariantId bigint FK ProductVariants, Quantity int, CreatedUtc, ModifiedUtc)`: composite PK `(CartId, ProductVariantId)`, positive quantity. Maximum 100 distinct variant lines; quantities are checked int, no arbitrary truncation.
+- Read/update/remove exclusively through owner context; no posted customer/cart ID trusted. Serial per-owner SQL locks and unique keys prevent duplicate active rows. GET renders without creating SQL rows or altering stock.
+- Add/increase checks published and active product/category/variant, current positive price, and available stock in eligible warehouses. Decrease/remove allowed for stale lines. Selected SKU is preserved. Unit price uses PricingService at current quantity; full quote/discount/price-change acceptance is 008-B.
+- Successful OTP redirects home as 007. Guest cart merged once into customer's active cart; equal variants sum, distinct variants retained. Over-stock/unavailable lines remain with warnings and can be reduced/removed; merges exceeding schema/application limits are deferred with guest retained and retry on cart page. Customer logout never exposes customer cart to other guest sessions.
+- No change to physical or reserved inventory, ledger, catalog, order tables, real SMS or payment. No address or order models in A. The cart has no checkout CTA yet.
+
+## Local rehearsal (after owner approval of this migration)
+
+The current actual original database is already phase 007. Do not copy test records into it, enable automatic existing-database migration, or run the phase 007 promotion script to apply phase 008. Stop debugging; back up the original and restore a **separate** named test copy, or use the existing approved `KhatoonEquipmentDb_Rehearsal` if suitable. From the repository root, run one PowerShell command at a time:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Production'
+$env:ConnectionStrings__KhatoonEquipmentDb = 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb_Rehearsal;Integrated Security=True;TrustServerCertificate=True'
+dotnet ef migrations list --project .\Store --startup-project .\Store
+dotnet ef migrations script --idempotent --project .\Store --startup-project .\Store --output Khatoon008Reviewed.sql
+```
+
+Only after approval to apply it on the restored test copy:
+
+```powershell
+dotnet ef database update 20261230203500_AddShoppingCart --project .\Store --startup-project .\Store --connection 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb_Rehearsal;Integrated Security=True;TrustServerCertificate=True'
+```
+
+Expect six migrations and two new tables. The existing original remains unchanged. To test, set Development and the test media directory; use the temporary development OTP provider only with synthetic phones as documented in 007, not on live customers. Confirm header count, add selected variant, increase/decrease/update/remove, persistence after browser restart and login, distinct browser/customer carts, stock limits and merge warning. Only after explicit further approval apply the additive migration to original DB, following fresh backup/restore verification.
+
+## Next steps, outside 008-A
+
+008-B definitive quantity pricing/discount/quote and price-change handling; 008-C multiple addresses; 008-D order snapshots, reservation/release/deduction, idempotency and transactional checks after reservation policy approval; 008-E admin orders; 008-F customer orders; 008-G full end-to-end hardening. 009 real SMS and payment setup. No subsequent stage begins without owner approval.

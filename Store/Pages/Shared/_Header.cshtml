@@ -1,10 +1,11 @@
 @using Microsoft.AspNetCore.Authentication
 @using Store.Services
-@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; }
+@inject CartService Cart
+@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; var count=await Cart.CountAsync(Context,Context.RequestAborted); }
 <header><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
-<a href="/customer">@(customer?"حساب کاربری":"ورود / ثبت‌نام")</a><a href="/products">همه محصولات ←</a></div>
+<div class="store-header-actions"><a href="/customer">@(customer?"حساب کاربری":"ورود / ثبت‌نام")</a><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
 <nav class="wrap" aria-label="دسته‌های محصولات">
 <a href="/#categories">☰　دسته‌بندی‌ها</a>
 @foreach(var c in categories){
