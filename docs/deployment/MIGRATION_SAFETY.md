@@ -52,3 +52,7 @@ enabled. Prefer the explicit tooling command above, not a persistent opt-in.
 Set Catalog:SeedDemoData=false before adding real products.
 Production remains a reviewed migration/deployment operation; startup does not
 automatically migrate or seed production.
+
+## Phase 006 update
+
+The later additive migration 20261230181300_AddProductVideos creates only the new video metadata table and indexes. The original two migrations and reconciliation migration are preserved. The currently approved rehearsal target is KhatoonEquipmentDb_Rehearsal; see [Persian rehearsal steps](REHEARSAL_006.md) before applying any pending migrations. The old three-entry expectation above describes the stabilization milestone; the current branch expects four entries after explicit rehearsal.

@@ -13,9 +13,9 @@ Persian RTL livestock equipment storefront and administration portal. ASP.NET Co
    dotnet run --project .\Store --launch-profile Store
    ```
 
-3. Use the existing Development database `KhatoonEquipmentDb`. See [migration safety](docs/deployment/MIGRATION_SAFETY.md) before any schema change.
+3. For phase 006 acceptance, use the separate `KhatoonEquipmentDb_Rehearsal` database, following the [Persian rehearsal guide](docs/deployment/REHEARSAL_006.md). See [migration safety](docs/deployment/MIGRATION_SAFETY.md) before any schema change.
 4. Configure admin bootstrap using [local secrets](docs/deployment/ADMIN_BOOTSTRAP.md), not committed passwords.
-5. The launch profile uses HTTPS on localhost:22225. The development catalog contains placeholders; do not sell from it or copy it to production.
+5. The launch profile uses HTTPS on localhost:22225. Demo seeding is disabled by default; enable it only against a disposable database. Do not sell placeholder listings or copy them to production.
 
 ## Design and verification
 
