@@ -187,7 +187,12 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
         }
     }
 
-    public override int SaveChanges() { Stamp(); return base.SaveChanges(); }
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) { Stamp(); return base.SaveChangesAsync(cancellationToken); }
-    private void Stamp() { foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow; }
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) { Stamp(); return base.SaveChanges(acceptAllChangesOnSuccess); }
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default) { Stamp(); return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
+    private void Stamp()
+    {
+        if (ChangeTracker.Entries<InventoryTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
+        foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow;
+    }
 }

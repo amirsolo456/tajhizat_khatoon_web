@@ -37,3 +37,4 @@ Check(PricingService.SelectPriceIrr(1000,[new PriceTierInfo(2,4,900),new PriceTi
 var tier=new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=9,ValidFromUtc=new DateTime(2026,1,1),ValidToUtc=new DateTime(2026,1,31)};
 Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive date and quantity overlap");
 Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");
+if(args.Contains("--inventory-sql",StringComparer.Ordinal))await InventorySqlChecks.RunAsync();

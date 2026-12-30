@@ -41,3 +41,7 @@ Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipm
 ## 006-C variants and pricing
 
 `VariantAdminService` manages scoped variants without deleting stock/history. `PriceTierAdminService` uses serializable transactions for quantity/date overlap validation, and `PricingService` is the authoritative current-tier selection and exact integer IRR quote boundary. Existing variant/minimum unique index remains, so the same breakpoint is edited/restored rather than separately scheduled in parallel rows. Catalog detail reads include eligible variants and currently valid prices; list reads remain unchanged. Public GET quote and selection never reserve stock or create orders.
+
+## 006-D inventory
+
+`WarehouseAdminService` owns warehouse metadata/status. `InventoryQueryService` supplies bounded, no-tracking balance and ledger projections. `InventoryService.ApplyAsync` is the authoritative stock mutation boundary: transaction-scoped SQL Server application lock per variant/warehouse, serializable transaction, rowversion precondition, idempotent operation receipt in existing movement reference, checked quantity/reservation arithmetic, one ledger row per committed adjustment. All changes to tracked existing movement entities are rejected by the context; no edit/delete route exists. Production reservations and transfers are deferred. No migration or destructive operations.

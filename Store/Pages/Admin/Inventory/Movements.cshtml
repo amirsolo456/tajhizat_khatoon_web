@@ -1,3 +1,11 @@
 @page
-@{ ViewData["Title"] = "گردش موجودی"; }
-<div class="admin-empty-state"><h1>گردش موجودی</h1><p>گزارش immutable گردش موجودی در مرحلهٔ بعدی تکمیل می‌شود.</p></div>
+@model Store.Pages.Admin.Inventory.MovementsModel
+@using Store.Services
+@{ViewData["Title"]="گردش موجودی";var filters=new Dictionary<string,string?>{{"warehouseId",Model.WarehouseId?.ToString()},{"kind",Model.Kind}};}
+<div class="admin-title-row"><h1>گردش موجودی</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به موجودی","/admin/inventory",CssClass:"admin-button")'/></div>
+<p class="admin-muted">سوابق فقط خواندنی هستند. رفع اشتباه با ثبت گردش اصلاحی انجام می‌شود، نه ویرایش یا حذف سوابق.</p>
+<partial name="_InventoryFilter" model='new InventoryFilterModel(Model.Query,Model.WarehouseId,Model.Warehouses,Model.Kind,true)'/>
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>شناسه</th><th>تاریخ UTC</th><th>محصول / SKU</th><th>انبار</th><th>نوع</th><th>تغییر تعداد</th><th>دلیل</th><th>شناسه ثبت‌کننده</th></tr></thead><tbody>
+@foreach(var row in Model.Listing.Rows){<tr data-movement-id="@row.Id" data-delta="@row.Delta" data-kind="@row.Kind"><td>@row.Id</td><td dir="ltr">@row.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@row.ProductName <bdi>@row.Sku</bdi></td><td>@row.Warehouse</td><td>@InventoryService.KindLabel(row.Kind)</td><td dir="ltr">@(row.Delta>0?"+"+row.Delta:row.Delta.ToString())</td><td>@InventoryService.MovementReason(row.Reference)</td><td>@(InventoryService.MovementOperator(row.Reference)??"—")</td></tr>}
+</tbody></table></div>@if(Model.Listing.Rows.Count==0){<p class="admin-empty-state">گردشی یافت نشد.</p>}
+<partial name="_AdminPagination" model='new Pagination(Model.PageNumber,Model.Listing.Pages,"/admin/inventory/movements",Model.Query,Filters:filters)'/>

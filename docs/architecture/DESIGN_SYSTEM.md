@@ -33,3 +33,7 @@ Admin wrappers for button, text, textarea, numeric/price, select/searchable sele
 ## 006-C pricing and variant controls
 
 Admin number and price components share the same underlying field renderer, supporting exact tenths of a toman where legacy rial values require it. Variant and tier editors use shared labels, inputs, actions, status badges and price display. Public detail quantity/variant selection is a server-rendered GET form with a price table and no admin script or new UI dependency; generated theme comes from `design/store.css`.
+
+## 006-D inventory views
+
+Warehouse and inventory workflows reuse the shared RTL form, status, button and pagination system. `_InventoryFilter` centralizes warehouse/SKU filtering across balances and movement history. The adjustment page displays the selected physical/reserved/available figures, requires a reason and explicit submission confirmation, and never edits a historical ledger row. No generated theme changes.

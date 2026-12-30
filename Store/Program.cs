@@ -79,6 +79,8 @@ builder.Services.AddScoped<VariantAdminService>();
 builder.Services.AddScoped<PriceTierAdminService>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<WarehouseAdminService>();
+builder.Services.AddScoped<InventoryQueryService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 

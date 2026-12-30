@@ -1,0 +1,15 @@
+@page
+@model Store.Pages.Admin.Inventory.AdjustModel
+@{ViewData["Title"]="ثبت گردش موجودی";var input=Model.Input;var variants=new List<AdminOption>{new("","انتخاب کالا")};variants.AddRange(Model.Editor.Variants.Select(v=>new AdminOption(v.Id.ToString(),v.Sku+" · "+v.ProductName+(v.Archived?" (بایگانی‌شده)":""))));var warehouses=new List<AdminOption>{new("","انتخاب انبار")};warehouses.AddRange(Model.Editor.Warehouses.Select(w=>new AdminOption(w.Id.ToString(),w.Name+(w.Active&&!w.Archived?"":" (غیرفعال)"))));var kinds=new List<AdminOption>{new("Intake","ورود کالا"),new("Reduction","خروج کالا"),new("Adjustment","اصلاح موجودی")};}
+<div class="admin-title-row"><h1>ثبت گردش موجودی</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به موجودی","/admin/inventory",CssClass:"admin-button")'/></div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+<form method="get" class="admin-filter"><partial name="_AdminTextField" model='new AdminField("q","جستجوی SKU یا نام محصول",Model.Query)'/><partial name="_AdminSearchableSelect" model='new AdminSelectModel("variantId","کالا (حداکثر ۳۰ نتیجه؛ برای نتایج بیشتر جستجو کنید)",variants,Model.VariantId?.ToString())'/><partial name="_AdminSearchableSelect" model='new AdminSelectModel("warehouseId","انبار",warehouses,Model.WarehouseId?.ToString())'/><partial name="_AdminButton" model='new ActionButton("جستجو / انتخاب",CssClass:"admin-button primary")'/></form>
+@if(Model.Editor.Stock is {} stock&&Model.Editor.Variant is {} v&&Model.Editor.Warehouse is {} w){
+<h2>@v.ProductName · <bdi>@v.Sku</bdi> · @w.Name</h2><p data-physical="@stock.Physical" data-reserved="@stock.Reserved" data-available="@stock.Available">فیزیکی: @stock.Physical | رزرو: @stock.Reserved | قابل فروش: @stock.Available</p>
+@if(!stock.Eligible&&stock.Version is not null){<p class="admin-muted">رکورد فعال برای عرضه نیست.</p>}
+<form method="post" asp-antiforgery="true" class="admin-form"><input type="hidden" asp-for="VariantId"/><input type="hidden" asp-for="WarehouseId"/><input type="hidden" asp-for="Input.OperationId"/><input type="hidden" asp-for="Input.ExpectedVersion"/><div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div>
+<partial name="_AdminSelect" model='new AdminSelectModel("Input.Kind","نوع گردش",kinds,input.Kind,Required:true)'/>
+<partial name="_AdminNumberField" model='new AdminField("Input.Quantity","تعداد",input.Quantity.ToString(),Required:true,HelpText:"ورود و خروج: تعداد مثبت. اصلاح: اختلاف مثبت یا منفی نسبت به موجودی فعلی.")'/>
+<partial name="_AdminTextArea" model='new AdminField("Input.Reason","دلیل گردش",input.Reason,Required:true)'/>
+<div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("ثبت قطعی گردش",CssClass:"admin-button primary",Confirmation:"گردش ثبت شود؟ سابقه پس از ثبت قابل ویرایش نیست.")'/><partial name="_AdminButton" model='new ActionButton("تازه‌سازی موجودی",$"/admin/inventory/adjust?variantId={Model.VariantId}&warehouseId={Model.WarehouseId}",CssClass:"admin-button")'/></div></form>
+}else{<p class="admin-empty-state">ابتدا کالا و انبار را انتخاب کنید.</p>}

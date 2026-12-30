@@ -11,3 +11,5 @@ public sealed record AdminNotice(string Message, string Kind = "info");
 public sealed record AdminPageStatus(string Title, string Description);
 public sealed record ProductEditorForm(Services.ProductEditorInput Input, IReadOnlyList<Services.AdminCatalogOption> Categories,
     IReadOnlyList<Services.AdminCatalogOption> Brands, bool IsEdit, IReadOnlyList<string> Skus);
+
+public sealed record InventoryFilterModel(string? Query,long? WarehouseId,IReadOnlyList<Services.InventoryWarehouseOption> Warehouses,string? Value,bool Movements);
