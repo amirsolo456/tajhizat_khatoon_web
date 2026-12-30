@@ -13,7 +13,21 @@ document.addEventListener('input', event => {
 const confirmation=document.getElementById('admin-confirmation');
 const confirmed=new WeakSet();
 let pending=null;
+function resolveConfirmation(confirmedAction){
+    const current=pending;
+    pending=null;
+    if(confirmation.open)confirmation.close(confirmedAction?'confirm':'cancel');
+    if(!current)return;
+    if(confirmedAction&&current.button.form===current.form){
+        confirmed.add(current.button);current.form.requestSubmit(current.button);
+    }else current.button.focus();
+}
 document.addEventListener('submit',event=>{
+    if(confirmation&&event.target.closest('#admin-confirmation')===confirmation){
+        event.preventDefault();
+        resolveConfirmation(event.submitter?.value==='confirm');
+        return;
+    }
     const button=event.submitter,action=button?.dataset.confirm;
     if(!action)return;
     if(confirmed.has(button)){confirmed.delete(button);return;}
@@ -22,16 +36,13 @@ document.addEventListener('submit',event=>{
         if(window.confirm(action)){confirmed.add(button);event.target.requestSubmit(button);}
         return;
     }
-    if(confirmation.open||pending!==null)return;
+    if(confirmation.open)return;
     pending={form:event.target,button};
     confirmation.querySelector('[data-modal-message]').textContent=action;
     confirmation.returnValue='cancel';
     confirmation.showModal();
 });
-confirmation?.addEventListener('close',()=>{
-    const current=pending;pending=null;
-    if(!current)return;
-    if(confirmation.returnValue==='confirm'&&current.button.form===current.form){
-        confirmed.add(current.button);current.form.requestSubmit(current.button);
-    }else current.button.focus();
+confirmation?.addEventListener('cancel',event=>{
+    event.preventDefault();
+    resolveConfirmation(false);
 });
