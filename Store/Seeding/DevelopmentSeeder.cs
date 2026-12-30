@@ -7,6 +7,7 @@ public static class DevelopmentSeeder
 {
     public static async Task SeedAsync(KhatoonDbContext db, CancellationToken cancellationToken = default)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var names = new[] { ("syringes", "سرنگ و تجهیزات تزریق"), ("shears", "پشم‌چین و لوازم جانبی"), ("lamps", "لامپ حرارتی مادون قرمز"), ("waterers", "آبخوری اتوماتیک دام"), ("hooves", "سم‌چین و ابزار اصلاح سم"), ("flooring", "کف‌پوش دامداری"), ("tags", "پلاک و شناسایی دام"), ("heaters", "هیتر و تجهیزات گرمایشی"), ("parts", "قطعات یدکی") };
         foreach (var (slug, name) in names) if (!await db.Categories.AnyAsync(x => x.Slug == slug, cancellationToken)) db.Categories.Add(new Store.Data.Category { Slug = slug, DisplayName = name, SortOrder = Array.IndexOf(names, (slug, name)) });
         if (!await db.Warehouses.AnyAsync(x => x.Code == "DEFAULT", cancellationToken)) db.Warehouses.Add(new Store.Data.Warehouse { Code = "DEFAULT", Name = "انبار پیش‌فرض توسعه" });
@@ -24,5 +25,6 @@ public static class DevelopmentSeeder
             db.InventoryBalances.Add(new Store.Data.InventoryBalance { ProductVariantId = product.Variants.Single().Id, WarehouseId = warehouse.Id, OnHandQuantity = 10, ReservedQuantity = 0 });
         }
         await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }

@@ -1,17 +1,27 @@
-# tajhizat_khatoon_web
+# تجهیزات خاتون | Khatoon Equipment
 
-A new Flutter project.
+Persian RTL livestock equipment storefront and administration portal. ASP.NET Core 10 Razor Pages, EF Core 10, SQL Server. Flutter files are retained for possible future API clients only.
 
-## Getting Started
+## Development (Windows)
 
-This project is a starting point for a Flutter application.
+1. Install a supported stable .NET 10 SDK and SQL Server LocalDB if not already present.
+2. Open `KhatoonEquipment.sln` or run from the repository root:
 
-A few resources to get you started if this is your first Flutter project:
+   ```powershell
+   dotnet restore .\Store
+   dotnet build .\Store
+   dotnet run --project .\Store --launch-profile Store
+   ```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+3. Use the existing Development database `KhatoonEquipmentDb`. See [migration safety](docs/deployment/MIGRATION_SAFETY.md) before any schema change.
+4. Configure admin bootstrap using [local secrets](docs/deployment/ADMIN_BOOTSTRAP.md), not committed passwords.
+5. The launch profile uses HTTPS on localhost:22225. The development catalog contains placeholders; do not sell from it or copy it to production.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Design and verification
+
+- [Architecture](docs/architecture/ARCHITECTURE.md)
+- [Design system](docs/architecture/DESIGN_SYSTEM.md)
+- [Deployment](docs/deployment/DEPLOYMENT.md)
+- [Stabilization checks](docs/deployment/STABILIZATION_CHECKS.md)
+
+Edit shared design tokens, then run `node design/generate.mjs` (do not hand-edit generated CSS).

@@ -1,7 +1,9 @@
 @model Product
-<article><a href="/product/@Model.Slug">
-<partial name="_Media" model="Model"/>
-<small>@Model.Category.Name</small>
-<h3>@Model.Name</h3>
-<partial name="_PriceDisplay" model="Model.Irr"/>
+<article><a href="/product/@Uri.EscapeDataString(Model.Slug)">
+    <partial name="_Media" model="Model"/>
+    <small>@Model.Category.Name</small>
+    <h3>@Model.Name</h3>
+    @if (Model.VariantCount > 1) { <small>از</small> }
+    <partial name="_PriceDisplay" model="Model.Irr"/>
+    <small class="stock-status">@(Model.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود" : "مدل نمایش‌داده‌شده ناموجود")</small>
 </a></article>

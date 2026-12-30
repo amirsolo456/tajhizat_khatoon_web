@@ -1,12 +1,16 @@
 @page "/category/{slug}"
 @{
     var slug = RouteData.Values["slug"]?.ToString();
-    var c = (await Catalog.GetCategoriesAsync()).FirstOrDefault(x=>x.Slug==slug);
-    var categoryItems = c is null ? [] : await Catalog.SearchAsync(null, c.Slug);
-    if(c==null){ Response.StatusCode=404; }
-    ViewData["Title"]=c?.Name ?? "دسته پیدا نشد";
+    var c = (await Catalog.GetCategoriesAsync(Context.RequestAborted)).FirstOrDefault(x => x.Slug == slug);
+    var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
+    var result = c is null ? null : await Catalog.SearchPageAsync(categorySlug: c.Slug, page: page, cancellationToken: Context.RequestAborted);
+    if (c is null) Response.StatusCode = 404;
+    ViewData["CanonicalPage"] = result?.Page ?? 1;
+    ViewData["Title"] = c?.Name ?? "دسته پیدا نشد";
 }
 <h1>@ViewData["Title"]</h1>
-@if(c!=null){
-<partial name="_ProductGrid" model="categoryItems"/>
+@if (c is not null && result is not null)
+{
+    <partial name="_ProductGrid" model="result.Items"/>
+    <partial name="_Pagination" model='new Pagination(result.Page, result.TotalPages, "/category/" + Uri.EscapeDataString(c.Slug))'/>
 }

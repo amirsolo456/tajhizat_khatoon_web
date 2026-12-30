@@ -4,7 +4,15 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 using Store.Data;
 
 namespace Store.Pages.Account;
+
 public sealed class LogoutModel(SignInManager<AdminUser> signInManager) : PageModel
 {
-    public async Task<IActionResult> OnPostAsync() { await signInManager.SignOutAsync(); return RedirectToPage("/Account/Login"); }
+    // GET never changes authentication state.
+    public IActionResult OnGet() => RedirectToPage("/Account/Login");
+
+    public async Task<IActionResult> OnPostAsync()
+    {
+        await signInManager.SignOutAsync();
+        return RedirectToPage("/Account/Login");
+    }
 }

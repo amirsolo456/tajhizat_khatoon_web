@@ -1,2 +1,2 @@
 @model Category
-<a class="category" href="/category/@Model.Slug"><partial name="_Icon" model="Model"/>@Model.Name</a>
+<a class="category" href="/category/@Uri.EscapeDataString(Model.Slug)"><partial name="_Icon" model="Model"/>@Model.Name</a>

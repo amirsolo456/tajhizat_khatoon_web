@@ -1,4 +1,3 @@
-@'
 
 .vs/
 **/bin/
@@ -13,4 +12,3 @@ Microsoft/Windows/PowerShell/
 *.ldf
 *.bak
 .env
-'@ | Add-Content -Path .gitignore -Encoding utf8

@@ -1,9 +1,16 @@
 @page "/products"
 @{
-    var term = Request.Query["q"].ToString().Trim();
-    var items = await Catalog.SearchAsync(term);
-    ViewData["Title"]=term.Length==0?"همه محصولات":$"نتایج جستجو برای «{term}»";
+    var term = Store.Services.CatalogRules.SearchText(Request.Query["q"]);
+    var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
+    var result = await Catalog.SearchPageAsync(term, page: page, cancellationToken: Context.RequestAborted);
+    ViewData["Title"] = term.Length == 0 ? "همه محصولات" : $"نتایج جستجو برای «{term}»";
+    ViewData["CanonicalPage"] = result.Page;
+    if (term.Length > 0) ViewData["NoIndex"] = true;
 }
 <h1>@ViewData["Title"]</h1>
-@if(items.Count==0){<p>کالایی پیدا نشد. <a href="/products">همه محصولات را ببینید</a></p>}
-<partial name="_ProductGrid" model="items"/>
+@if (result.Items.Count == 0)
+{
+    <p>کالایی پیدا نشد. <a href="/products">همه محصولات را ببینید</a></p>
+}
+<partial name="_ProductGrid" model="result.Items"/>
+<partial name="_Pagination" model='new Pagination(result.Page, result.TotalPages, "/products", term)'/>

@@ -43,3 +43,19 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# ASP.NET Core / Visual Studio
+.vs/
+**/bin/
+**/obj/
+*.suo
+*.user
+Microsoft/Windows/PowerShell/
+*.mdf
+*.ldf
+*.bak
+*.publishsettings
+*.pubxml.user
+.env
+.env.*
+!.env.example

@@ -22,3 +22,10 @@ Flutter files are preserved as deferred future applications. They must consume t
 ## Local verification
 
 Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipmentDb` through Development configuration or user secrets, then run `dotnet ef database update` only against the confirmed LocalDB development database. Review an idempotent script before SSMS execution. Do not migrate production automatically.
+
+## Stabilization decisions
+
+- Public list requests are bounded and paginated; the API keeps the existing JSON array shape and returns X-Total-Count and X-Page headers. Current display price is the lowest positive retail price of an active, unarchived variant; stock is for that variant, not a checkout guarantee. Exact variant selection, tiered pricing, stock reservation and uploads are separate next phases.
+- Categories are read once per catalog service scope. Search supports category names and common Arabic/Persian letter variants. Full-text search and shared invalidation/caching are deferred until measurement.
+- Admin creation is draft-only and requires a category, unique SKU/slug and a valid integer price. No unimplemented publish/edit link is offered. Existing published sample records are retained.
+- First reconcile the handwritten migrations against a backed-up database copy; do not generate or apply a blind baseline against the current database.

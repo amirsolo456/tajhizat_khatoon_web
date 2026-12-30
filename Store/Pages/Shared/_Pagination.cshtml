@@ -1,0 +1,15 @@
+@model Pagination
+@if (Model.TotalPages > 1)
+{
+    <nav class="pagination" aria-label="صفحه‌بندی">
+        @if (Model.Page > 1)
+        {
+            <partial name="_Button" model='new ActionButton("صفحه قبل", Model.Url(Model.Page - 1))'/>
+        }
+        <span>صفحه @Model.Page از @Model.TotalPages</span>
+        @if (Model.Page < Model.TotalPages)
+        {
+            <partial name="_Button" model='new ActionButton("صفحه بعد", Model.Url(Model.Page + 1))'/>
+        }
+    </nav>
+}

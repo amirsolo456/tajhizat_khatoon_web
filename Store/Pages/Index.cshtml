@@ -1,11 +1,16 @@
 @page
-@{ ViewData["Title"]="فروشگاه تجهیزات دامداری"; var categories = await Catalog.GetCategoriesAsync(); var products = await Catalog.GetItemsAsync(); }
+@{
+    ViewData["Title"] = "فروشگاه تجهیزات دامداری";
+    var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted);
+    var products = await Catalog.SearchPageAsync(pageSize: 4, cancellationToken: Context.RequestAborted);
+}
 <partial name="_Banner"/>
 <h2 id="categories">دسته‌بندی محصولات</h2>
 <div class="categories">
-@foreach(var c in categories){
-<partial name="_CategoryCard" model="c"/>
+@foreach (var c in categories)
+{
+    <partial name="_CategoryCard" model="c"/>
 }
 </div>
 <div class="row"><h2>منتخب خاتون</h2><a href="/products">مشاهده همه ←</a></div>
-<partial name="_ProductGrid" model="products.Take(4)"/>
+<partial name="_ProductGrid" model="products.Items"/>

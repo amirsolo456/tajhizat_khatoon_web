@@ -1,4 +1,4 @@
-@{ var categories = await Catalog.GetCategoriesAsync(); }
+@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); }
 <header><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
@@ -6,6 +6,6 @@
 <nav class="wrap" aria-label="دسته‌های محصولات">
 <a href="/#categories">☰　دسته‌بندی‌ها</a>
 @foreach(var c in categories){
-<a href="/category/@c.Slug">@c.Name</a>
+<a href="/category/@Uri.EscapeDataString(c.Slug)">@c.Name</a>
 }
 </nav></header>

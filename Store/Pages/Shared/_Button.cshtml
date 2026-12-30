@@ -1,6 +1,9 @@
 @model ActionButton
-@if(Model.Url is string url){
-<a class="button" href="@url">@Model.Label</a>
-}else{
-<button type="@Model.Type" onclick="@Model.Click">@Model.Label</button>
+@if (Model.Url is string url)
+{
+    <a class="@Model.CssClass" href="@url">@Model.Label</a>
+}
+else
+{
+    <button class="@Model.CssClass" type="@Model.Type" onclick="@Model.Click">@Model.Label</button>
 }

@@ -6,7 +6,17 @@ async function get(path,status=200){
   return (await res.text()).replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16)));
 }
 assert.match(await get('/'),/dir="rtl"/);
-const items = JSON.parse(await get('/api/catalog'));
+const items = JSON.parse(await get('/api/catalog?pageSize=100'));
+const page = await fetch(base+'/api/catalog?pageSize=1');
+assert.equal((await page.json()).length, 1);
+assert.ok(Number(page.headers.get('x-total-count')) >= items.length);
+assert.equal(page.headers.get('x-page'), '1');
+if(process.argv[3]!=='production'){
+  const guest = await fetch(base+'/admin',{redirect:'manual'});
+  assert.equal(guest.status,302);
+  assert.match(guest.headers.get('location') ?? '',/\/account\/login/i);
+  assert.match(await get('/'),/content="noindex"/);
+}
 assert.equal(new Set(items.map(p=>p.category.slug)).size,9);
 assert.equal(new Set(items.map(p=>p.slug)).size,items.length);
 const list = await get('/products');

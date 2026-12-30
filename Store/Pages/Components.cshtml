@@ -3,7 +3,7 @@
 @{
     if(!Env.IsDevelopment()){Response.StatusCode=404; Layout=null; return;}
     ViewData["Title"]="نمونه اجزا";
-    var products = await Catalog.GetItemsAsync();
+    var products = await Catalog.SearchPageAsync(pageSize: 2, cancellationToken: Context.RequestAborted);
 }
 <h1>@ViewData["Title"]</h1>
 <p>سربرگ شامل جستجو و دکمه است. <a href="/">نمایش بنر و دسته‌ها</a></p>
@@ -15,4 +15,4 @@
 <partial name="_QuantitySelector"/>
 <partial name="_Modal"/>
 </div>
-<partial name="_ProductGrid" model="products.Take(2)"/>
+<partial name="_ProductGrid" model="products.Items"/>

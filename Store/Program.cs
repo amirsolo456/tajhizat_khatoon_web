@@ -4,9 +4,12 @@ using Store.Services;
 using Store.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"));
 builder.Services.AddDbContext<KhatoonDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("KhatoonEquipmentDb")));
 builder.Services.AddIdentityCore<AdminUser>(options =>
@@ -28,8 +31,36 @@ builder.Services.AddAuthentication(options =>
     options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
 }).AddIdentityCookies();
 builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("Administrator")));
-builder.Services.ConfigureApplicationCookie(options => { options.LoginPath = "/account/login"; options.AccessDeniedPath = "/account/access-denied"; options.Cookie.Name = "Khatoon.Admin"; options.SlidingExpiration = true; options.ExpireTimeSpan = TimeSpan.FromHours(8); });
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/account/login";
+    options.AccessDeniedPath = "/account/access-denied";
+    options.Cookie.Name = "Khatoon.Admin";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    options.SlidingExpiration = true;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+});
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("admin-login", context =>
+        HttpMethods.IsPost(context.Request.Method)
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 20,
+                    Window = TimeSpan.FromMinutes(5),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                })
+            : RateLimitPartition.GetNoLimiter("read"));
+});
 builder.Services.AddScoped<ICatalog, EfCatalog>();
+builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment())
@@ -44,7 +75,8 @@ if (app.Environment.IsDevelopment())
             throw new InvalidOperationException("KhatoonEquipmentDb exists without this project's migration history. Refusing to modify it.");
     }
     await db.Database.MigrateAsync();
-    await DevelopmentSeeder.SeedAsync(db);
+    if (builder.Configuration.GetValue<bool>("Catalog:SeedDemoData"))
+        await DevelopmentSeeder.SeedAsync(db);
 }
 
 if (app.Environment.IsDevelopment())
@@ -57,26 +89,64 @@ if (app.Environment.IsDevelopment())
     {
         var users = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
         var roles = scope.ServiceProvider.GetRequiredService<RoleManager<AdminRole>>();
-        if (!await roles.RoleExistsAsync("Administrator")) await roles.CreateAsync(new AdminRole { Name = "Administrator" });
+        if (!await roles.RoleExistsAsync("Administrator"))
+        {
+            var roleResult = await roles.CreateAsync(new AdminRole { Name = "Administrator" });
+            if (!roleResult.Succeeded)
+                throw new InvalidOperationException("Administrator role could not be created.");
+        }
         var user = await users.FindByEmailAsync(email);
         if (user is null)
         {
             user = new AdminUser { UserName = email, Email = email, EmailConfirmed = true };
             var result = await users.CreateAsync(user, password);
             if (!result.Succeeded) throw new InvalidOperationException(string.Join("; ", result.Errors.Select(x => x.Description)));
-            await users.AddToRoleAsync(user, "Administrator");
+            var assignment = await users.AddToRoleAsync(user, "Administrator");
+            if (!assignment.Succeeded)
+            {
+                // A failed assignment must not be reported as a successful bootstrap.
+                throw new InvalidOperationException("Administrator role assignment failed. Review the bootstrap account before retrying.");
+            }
+        }
+        else if (!await users.IsInRoleAsync(user, "Administrator"))
+        {
+            throw new InvalidOperationException("The bootstrap account exists but is not an administrator. Review it manually; existing accounts are never elevated automatically.");
         }
     }
 }
 
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "text/plain; charset=utf-8";
+        await context.Response.WriteAsync("خطای موقت در پردازش درخواست. لطفاً بعداً دوباره تلاش کنید.");
+    }));
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
 app.UseStatusCodePages();
+app.UseRouting();
+app.UseRateLimiter();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
+    Results.Text(publishing.IndexingEnabled
+        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /api/\nDisallow: /components\n"
+        : "User-agent: *\nDisallow: /\n",
+        "text/plain; charset=utf-8"));
 var api = app.MapGroup("/api/catalog");
-api.MapGet("/", async (ICatalog catalog, CancellationToken cancellationToken) =>
-    Results.Ok(await catalog.GetItemsAsync(cancellationToken)));
+api.MapGet("/", async (ICatalog catalog, HttpContext context, string? q, int? page, int? pageSize, CancellationToken cancellationToken) =>
+{
+    var result = await catalog.SearchPageAsync(q, page: page ?? 1, pageSize: pageSize ?? 24,
+        cancellationToken: cancellationToken);
+    context.Response.Headers["X-Total-Count"] = result.TotalCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    context.Response.Headers["X-Page"] = result.Page.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    return Results.Ok(result.Items);
+});
 api.MapGet("/{slug}", async (string slug, ICatalog catalog, CancellationToken cancellationToken) =>
     await catalog.FindAsync(slug, cancellationToken) is Store.Product p ? Results.Ok(p) : Results.NotFound());
 app.Run();

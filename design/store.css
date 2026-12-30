@@ -60,3 +60,6 @@ h3{font-size:.92rem;min-height:3.6em}
 .media svg{width:52%}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.pagination{justify-content:center;flex-wrap:wrap;margin-block:var(--gap);white-space:normal}
+.stock-status{display:block;color:var(--dark);margin-top:var(--small)}

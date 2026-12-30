@@ -1,9 +1,17 @@
+@inject StorefrontPublishing Publishing
+@{
+    var noIndex = !Publishing.IndexingEnabled || Response.StatusCode >= 400
+        || ViewData["NoIndex"] is true || Context.Request.Path.StartsWithSegments("/components");
+    var canonicalPage = ViewData["CanonicalPage"] is int p ? p : 1;
+    var canonical = noIndex ? null : Publishing.CanonicalUrl(Context.Request.Path.Value ?? "/", canonicalPage);
+}
 <!doctype html>
 <html lang="fa" dir="rtl"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@ViewData["Title"] | تجهیزات خاتون</title>
 <meta name="description" content="@(ViewData["Description"] ?? ViewData["Title"]) | فروشگاه تجهیزات دامداری خاتون">
-<meta name="robots" content="noindex">
+@if (noIndex) { <meta name="robots" content="noindex"> }
+@if (canonical is not null) { <link rel="canonical" href="@canonical"> }
 <link rel="stylesheet" href="~/theme.css" asp-append-version="true">
 </head><body>
 <partial name="_Header"/>

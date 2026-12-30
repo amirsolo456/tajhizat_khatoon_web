@@ -13,3 +13,7 @@ Store/Pages/Shared owns one partial each for Header, Footer, Logo, Banner, Categ
 Flutter portal code imports lib/design/widgets.dart for KhatoonSurface and KhatoonButton. Add each further reusable widget once here or in a shared design library as portal features arrive. Never copy page-specific product layouts. Bind each card to a product DTO and keep pricing decisions on the server.
 
 Check wide and narrow RTL layouts, focus visibility, labels, keyboard navigation, reduced motion and readable Persian digits. Use meaningful alt text for real product photography. Decorative icons should remain hidden from assistive technology.
+
+## Stabilization
+
+Admin and login pages use the shared Button and PriceDisplay partials where applicable and admin brand colors consume the same generated theme variables. Pagination is a reusable partial. The administrator's full product editing workflow, reusable field/editor controls, and media library are the next design-system extension; sample field partials are not yet full input components.

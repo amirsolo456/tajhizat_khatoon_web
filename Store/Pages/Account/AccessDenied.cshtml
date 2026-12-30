@@ -1,0 +1,11 @@
+@page "/account/access-denied"
+@{
+    Layout = "_AuthLayout";
+    ViewData["Title"] = "دسترسی محدود";
+    Response.StatusCode = 403;
+}
+<section class="auth-card">
+    <h1>دسترسی محدود</h1>
+    <p>شما مجوز مشاهده این بخش را ندارید.</p>
+    <partial name="_Button" model='new ActionButton("بازگشت به فروشگاه", "/")'/>
+</section>
