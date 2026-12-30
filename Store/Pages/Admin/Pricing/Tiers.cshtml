@@ -1,0 +1,25 @@
+@page
+@model Store.Pages.Admin.Pricing.TiersModel
+@using System.Globalization
+@{ViewData["Title"]="قیمت‌های پلکانی";var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var now=DateTime.UtcNow;}
+<div class="admin-title-row"><h1>قیمت پلکانی · @Model.Editor.ProductName</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به تنوع‌ها",$"/admin/products/variants?scopeId={Model.Editor.ProductId}",CssClass:"admin-button")'/></div>
+<p>کد: <bdi>@Model.Editor.Sku</bdi> · قیمت خرده: <partial name="_PriceDisplay" model="Model.Editor.RetailIrr"/></p>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
+@if(Model.Editor.Selected?.IsArchived!=true)
+{
+<h2>@(Model.EditId.HasValue?"ویرایش پله":"افزودن پله")</h2>
+<form method="post" asp-page-handler="Save" asp-antiforgery="true" class="admin-form"><input type="hidden" asp-for="VariantId"/><input type="hidden" asp-for="EditId"/><input type="hidden" asp-for="Input.Revision"/><div asp-validation-summary="All" class="admin-validation-summary" role="alert"></div><div class="admin-editor-grid">
+<partial name="_AdminNumberField" model='new AdminField("Input.MinimumQuantity","حداقل تعداد",input.MinimumQuantity.ToString(),Required:true,Min:"1")'/>
+<partial name="_AdminNumberField" model='new AdminField("Input.MaximumQuantity","حداکثر تعداد",input.MaximumQuantity?.ToString(),Min:"1",HelpText:"خالی = بدون محدودیت")'/>
+<partial name="_AdminPriceField" model='new AdminField("Input.PriceToman","قیمت هر واحد",input.PriceToman.ToString(CultureInfo.InvariantCulture),Required:true,Min:"0.1",Max:max,Step:"0.1")'/>
+<partial name="_AdminTextField" model='new AdminField("Input.ValidFromUtc","شروع اعتبار (UTC)",input.ValidFromUtc?.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture),Type:"datetime-local",Step:"1")'/>
+<partial name="_AdminTextField" model='new AdminField("Input.ValidToUtc","پایان اعتبار (UTC)",input.ValidToUtc?.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture),Type:"datetime-local",Step:"1")'/></div>
+<p class="admin-muted">حداقل و حداکثر شامل خود عدد هستند. تاریخ و ساعت بر اساس UTC است؛ در صورت خالی بودن، محدودیت زمانی ندارد. برای حداقل تکراری پله موجود را ویرایش یا بازیابی کنید.</p>
+<div class="admin-row-actions"><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>@if(Model.EditId.HasValue){<partial name="_AdminButton" model='new ActionButton("انصراف",$"/admin/pricing/tiers?variantId={Model.VariantId}",CssClass:"admin-button")'/>}</div></form>
+}
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>حداقل</th><th>حداکثر</th><th>قیمت واحد</th><th>شروع UTC</th><th>پایان UTC</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+@foreach(var row in Model.Editor.Rows){var status=row.IsArchived?"archived":row.IsActive?"published":"inactive";var actions=row.IsArchived?new[]{("restore","بازیابی به غیرفعال")}:row.IsActive?new[]{("deactivate","غیرفعال‌سازی"),("archive","بایگانی")}:new[]{("activate","فعال‌سازی"),("archive","بایگانی")};
+<tr data-tier-id="@row.Id" data-min="@row.MinimumQuantity" data-status="@status"><td>@row.MinimumQuantity</td><td>@(row.MaximumQuantity?.ToString()??"بدون سقف")</td><td><partial name="_PriceDisplay" model="row.PriceIrr"/></td><td dir="ltr">@row.ValidFromUtc?.ToString("yyyy-MM-dd HH:mm:ss")</td><td dir="ltr">@row.ValidToUtc?.ToString("yyyy-MM-dd HH:mm:ss")</td><td><partial name="_AdminStatusBadge" model='new AdminStatus(row.IsArchived?"بایگانی‌شده":!row.IsActive?"غیرفعال":Store.Services.PricingService.IsCurrent(row,now)?"فعال و معتبر":"فعال، بیرون بازه اعتبار",status)'/></td>
+<td><div class="admin-row-actions">@if(!row.IsArchived){<partial name="_AdminButton" model='new ActionButton("ویرایش",$"/admin/pricing/tiers?variantId={Model.VariantId}&editId={row.Id}",CssClass:"admin-button")'/>}@foreach(var(action,label) in actions){<form method="post" asp-page-handler="Transition" asp-antiforgery="true"><input type="hidden" name="variantId" value="@Model.VariantId"/><input type="hidden" name="id" value="@row.Id"/><input type="hidden" name="revision" value="@row.ModifiedUtc.Ticks"/><input type="hidden" name="action" value="@action"/><partial name="_AdminButton" model='new ActionButton(label,CssClass:"admin-button",Confirmation:action=="archive"?"پله قیمت بایگانی شود؟":null)'/></form>}</div></td></tr>}
+</tbody></table></div>@if(Model.Editor.Rows.Count==0){<p class="admin-empty-state">پله‌ای ثبت نشده است.</p>}

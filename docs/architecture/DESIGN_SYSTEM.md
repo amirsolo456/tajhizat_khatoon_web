@@ -29,3 +29,7 @@ Admin wrappers for button, text, textarea, numeric/price, select/searchable sele
 ## 006-B metadata components
 
 `_MetadataAdmin` is one shared RTL list/editor for categories, brands, feature definitions, values and product specifications; each page supplies kind, route and data. Shared field, searchable select, pagination, status and action components are reused. Existing variant attribute assignment uses the same select/validation controls. No generated theme changes.
+
+## 006-C pricing and variant controls
+
+Admin number and price components share the same underlying field renderer, supporting exact tenths of a toman where legacy rial values require it. Variant and tier editors use shared labels, inputs, actions, status badges and price display. Public detail quantity/variant selection is a server-rendered GET form with a price table and no admin script or new UI dependency; generated theme comes from `design/store.css`.

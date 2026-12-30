@@ -11,7 +11,8 @@
     if (field.Direction is not null) attrs["dir"] = field.Direction;
     if (field.Min is not null) attrs["min"] = field.Min;
     if (field.Max is not null) attrs["max"] = field.Max;
-    if (field.Type == "number") { attrs["step"] = "1"; attrs["inputmode"] = "numeric"; }
+    if (field.Type == "number") { attrs["step"] = field.Step ?? "1"; attrs["inputmode"] = field.Step == "0.1" ? "decimal" : "numeric"; }
+    if (field.Type == "datetime-local" && field.Step is not null) attrs["step"] = field.Step;
     <div class="admin-field">
         <label for="@id">@field.Label@(field.Required ? " *" : "")</label>
         @if (field.Type == "textarea") { @Html.TextArea(field.Name, field.Value, 4, 30, attrs) }

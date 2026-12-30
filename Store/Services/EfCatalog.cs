@@ -26,7 +26,7 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var links = p.ProductCategories.OrderBy(c => c.Category.SortOrder).ThenBy(c => c.CategoryId);
         var category = links.FirstOrDefault(c => c.Category.Slug == categorySlug) ?? links.FirstOrDefault();
         // The displayed price is the lowest active retail variant, never an archived SKU.
-        // Tier pricing and selecting the precise variant remain part of the checkout phase.
+        // List reads remain lightweight; detail reads also carry available variant and effective tier data.
         var variants = p.Variants.OrderBy(v => v.RetailPriceIrr).ThenBy(v => v.Id).ToList();
         var variant = variants.FirstOrDefault();
         if (category is null || variant is null) return null;
@@ -34,13 +34,20 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         return new Product(new Category(category.Category.Slug, category.Category.DisplayName),
             p.Slug, p.PersianName, variant.Sku, variant.RetailPriceIrr,
             p.FullDescription ?? p.ShortDescription ?? "", stock, variants.Count,
-            includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null);
+            includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null,
+            includeSpecifications ? variants.Select(v => new CatalogVariantInfo(v.Id,v.Sku,v.Model,v.Color,v.Capacity,v.Power,v.Size,v.RetailPriceIrr,
+                v.InventoryBalances.Sum(i=>i.OnHandQuantity-i.ReservedQuantity),v.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived).OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value).ToList(),
+                PricingService.EffectiveTiers(v,DateTime.UtcNow))).ToList() : null);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
     {
         var item = await WithDisplayData(Published().Where(p => p.Slug == slug))
             .Include(p => p.Specifications.Where(s => s.IsActive && !s.IsArchived))
+            .Include(p => p.Variants.Where(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0))
+                .ThenInclude(v => v.PriceTiers.Where(t=>t.IsActive&&!t.IsArchived))
+            .Include(p => p.Variants.Where(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0))
+                .ThenInclude(v=>v.AttributeValues).ThenInclude(a=>a.AttributeValue).ThenInclude(a=>a.Definition)
             .SingleOrDefaultAsync(cancellationToken);
         return item is null ? null : Map(item, includeSpecifications: true);
     }

@@ -83,3 +83,6 @@ h3{font-size:.92rem;min-height:3.6em}
 
 .pagination{justify-content:center;flex-wrap:wrap;margin-block:var(--gap);white-space:normal}
 .stock-status{display:block;color:var(--dark);margin-top:var(--small)}
+
+/* Public detail quote controls only; no administration assets are required. */
+.product-quote-form{display:grid;grid-template-columns:1fr;gap:8px;margin-block:16px;max-width:420px}.product-quote-form select,.product-quote-form input{font:inherit;width:100%;min-width:0;padding:10px;border:1px solid #cbd9d0;border-radius:var(--radius);background:var(--white)}.product-price-tiers{width:100%;border-collapse:collapse;text-align:right}.product-price-tiers th,.product-price-tiers td{border-bottom:1px solid #dfe9e2;padding:8px}.product-quote-form :focus-visible{outline:2px solid var(--primary);outline-offset:2px}

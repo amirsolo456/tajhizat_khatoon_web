@@ -1,9 +1,23 @@
 @page "/product/{slug}"
+@using Store.Services
 @{
     var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, HttpContext.RequestAborted);
     if (p is null) Response.StatusCode = 404;
     ViewData["Title"] = p?.Name ?? "محصول پیدا نشد";
     ViewData["Description"] = p?.Description;
+    var available=p?.Variants??[];
+    var selected=available.FirstOrDefault();
+    string? error=null;
+    if(Context.Request.Query.TryGetValue("variantId",out var idText))
+    {
+        if(!long.TryParse(idText,out var id)||available.All(v=>v.Id!=id))error="تنوع انتخابی در دسترس نیست.";
+        else selected=available.Single(v=>v.Id==id);
+    }
+    var quantity=1;
+    if(Context.Request.Query.TryGetValue("quantity",out var qtyText)&&(!int.TryParse(qtyText,out quantity)||quantity<1)){error="تعداد باید عدد صحیح مثبت باشد.";quantity=1;}
+    PriceQuote? quote=null;
+    if(selected is not null&&error is null){try{quote=PricingService.Quote(selected,quantity);}catch(OverflowException){error="مبلغ کل خارج از محدوده مجاز است.";}}
+    if(error is not null&&p is not null)Response.StatusCode=400;
 }
 @if (p is not null)
 {
@@ -11,17 +25,36 @@
         <partial name="_Media" model="p"/>
         <div>
             <a href="/category/@Uri.EscapeDataString(p.Category.Slug)">@p.Category.Name</a>
-            <h1>@p.Name</h1><small>کد کالا <bdi>@p.Sku</bdi></small>
+            <h1>@p.Name</h1><small>کد کالا <bdi>@(selected?.Sku??p.Sku)</bdi></small>
             <p>@p.Description</p>
             @if(p.Specifications is { Count: > 0 })
             {
                 <h2>مشخصات فنی</h2>
                 <dl>@foreach(var spec in p.Specifications){<dt>@spec.Name</dt><dd>@spec.Value @spec.Unit</dd>}</dl>
             }
-            @if (p.VariantCount > 1) { <small>قیمت از</small> }
-            <partial name="_PriceDisplay" model="p.Irr"/>
-            <p>@(p.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود است." : "مدل نمایش‌داده‌شده ناموجود است.")</p>
-            <p>قیمت نمونه · امکان خرید فعال نیست</p>
+            @if(selected is not null)
+            {
+                <form method="get" class="product-quote-form">
+                    <label for="variantId">انتخاب تنوع</label>
+                    <select id="variantId" name="variantId">@foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)).Append(v.Sku))</option>}</select>
+                    <label for="quantity">تعداد</label><input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
+                    <partial name="_Button" model='new ActionButton("محاسبۀ قیمت")'/>
+                </form>
+                @if(error is not null){<p role="alert">@error</p>}
+                @if(quote is not null)
+                {
+                    <div data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr"><p>قیمت هر واحد: <partial name="_PriceDisplay" model="quote.UnitIrr"/></p><p>مبلغ کل: <partial name="_PriceDisplay" model="quote.TotalIrr"/></p></div>
+                    <p>@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
+                    <p>موجودی قابل فروش: @quote.AvailableQuantity</p>
+                }
+                @if(selected.Tiers.Count>0)
+                {
+                    <h2>قیمت عمده (هر واحد)</h2>
+                    <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr><td>@tier.MinimumQuantity</td><td>@(tier.MaximumQuantity?.ToString()??"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
+                }
+            }
+            else { <partial name="_PriceDisplay" model="p.Irr"/> }
+            <p>ثبت سفارش و پرداخت آنلاین هنوز فعال نیست.</p>
         </div>
     </article>
 }

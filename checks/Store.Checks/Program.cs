@@ -30,3 +30,10 @@ Check(new CatalogPage([], 1, 24, 0).TotalPages == 1, "empty page count");
 Check(new CatalogPage([], 1, 24, 25).TotalPages == 2, "pagination rounds up");
 var url = new Pagination(1, 2, "/admin/products", "سرنگ", false).Url(2);
 Check(url.Contains("p=2") && url.Contains("published=false") && url.Contains("q="), "pagination preserves filters");
+Check(PricingService.PositiveIrr(100.1m)==1001,"exact fractional Toman conversion");
+Check(PricingService.PositiveIrr(long.MaxValue/10m)==long.MaxValue,"exact IRR maximum");
+try { PricingService.PositiveIrr(100.01m); throw new InvalidOperationException("fraction beyond one IRR accepted"); } catch(ArgumentOutOfRangeException) { }
+Check(PricingService.SelectPriceIrr(1000,[new PriceTierInfo(2,4,900),new PriceTierInfo(5,9,800),new PriceTierInfo(10,null,700)],10)==700,"tier selection at quantity boundary");
+var tier=new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=9,ValidFromUtc=new DateTime(2026,1,1),ValidToUtc=new DateTime(2026,1,31)};
+Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive date and quantity overlap");
+Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");

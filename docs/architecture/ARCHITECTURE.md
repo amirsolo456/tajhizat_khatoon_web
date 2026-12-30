@@ -37,3 +37,7 @@ Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipm
 ## 006-B metadata administration
 
 `CatalogMetadataService` handles categories, brands, definitions, values and product specifications: scoped read models, server-side validation, hierarchy cycle prevention, stable category URLs, soft archive/restore and transactional mutations. `VariantAttributesService` handles existing variant assignments with one selectable value per definition, scoped ownership and existing timestamp conflict handling. Public detail reads include only active specifications; list reads do not load specifications. Safe category/brand media handling remains in 006-E.
+
+## 006-C variants and pricing
+
+`VariantAdminService` manages scoped variants without deleting stock/history. `PriceTierAdminService` uses serializable transactions for quantity/date overlap validation, and `PricingService` is the authoritative current-tier selection and exact integer IRR quote boundary. Existing variant/minimum unique index remains, so the same breakpoint is edited/restored rather than separately scheduled in parallel rows. Catalog detail reads include eligible variants and currently valid prices; list reads remain unchanged. Public GET quote and selection never reserve stock or create orders.

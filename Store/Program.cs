@@ -75,6 +75,8 @@ builder.Services.AddScoped<ICatalog, EfCatalog>();
 builder.Services.AddScoped<CatalogAdminService>();
 builder.Services.AddScoped<CatalogMetadataService>();
 builder.Services.AddScoped<VariantAttributesService>();
+builder.Services.AddScoped<VariantAdminService>();
+builder.Services.AddScoped<PriceTierAdminService>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddSingleton<StorefrontPublishing>();
@@ -169,4 +171,13 @@ api.MapGet("/", async (ICatalog catalog, HttpContext context, string? q, int? pa
 });
 api.MapGet("/{slug}", async (string slug, ICatalog catalog, CancellationToken cancellationToken) =>
     await catalog.FindAsync(slug, cancellationToken) is Store.Product p ? Results.Ok(p) : Results.NotFound());
+api.MapGet("/{slug}/quote", async (string slug,long? variantId,int? quantity,ICatalog catalog,CancellationToken ct) =>
+{
+    var product=await catalog.FindAsync(slug,ct);if(product is null)return Results.NotFound();
+    var variant=variantId.HasValue?product.Variants?.SingleOrDefault(v=>v.Id==variantId):product.Variants?.FirstOrDefault();
+    if(variant is null)return Results.NotFound();
+    if(quantity is <1)return Results.BadRequest("تعداد باید مثبت باشد.");
+    try{return Results.Ok(PricingService.Quote(variant,quantity??1));}
+    catch(OverflowException){return Results.BadRequest("مبلغ کل خارج از محدوده مجاز است.");}
+});
 app.Run();

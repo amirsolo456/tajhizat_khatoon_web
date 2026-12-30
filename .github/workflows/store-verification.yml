@@ -88,7 +88,7 @@ jobs:
             sleep 2
           done
           if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
-          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs; then
+          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs; then
             cat "$RUNNER_TEMP/khatoon-server.log"
             exit 1
           fi

@@ -1,3 +1,8 @@
 @page
-@{ ViewData["Title"] = "قیمت‌گذاری"; }
-<div class="admin-empty-state"><h1>قیمت‌گذاری</h1><p>مدیریت قیمت‌های پلکانی در مرحلهٔ بعدی تکمیل می‌شود. مقادیر مالی همچنان فقط به‌صورت ریال در پایگاه داده نگهداری می‌شوند.</p></div>
+@model Store.Pages.Admin.PricingModel
+@{ViewData["Title"]="قیمت‌گذاری";}
+<h1>قیمت‌گذاری خرده و عمده</h1><p class="admin-muted">قیمت‌ها به تومان وارد و به ریال ذخیره می‌شوند. هر پلۀ قیمت به کد کالای مشخص تعلق دارد.</p>
+<form method="get" class="admin-filter"><partial name="_AdminTextField" model='new AdminField("q","نام محصول یا SKU",Model.Query)'/><partial name="_AdminButton" model='new ActionButton("جستجو",CssClass:"admin-button")'/></form>
+<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>محصول</th><th>SKU</th><th>قیمت خرده</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>@foreach(var row in Model.Listing.Rows){<tr><td>@row.ProductName</td><td dir="ltr">@row.Sku</td><td><partial name="_PriceDisplay" model="row.RetailIrr"/></td><td><partial name="_AdminStatusBadge" model='new AdminStatus(row.Active?"فعال":"غیرفعال",row.Active?"published":"inactive")'/></td><td><partial name="_AdminButton" model='new ActionButton("ویرایش خرده",$"/admin/products/variants?scopeId={row.ProductId}&editId={row.VariantId}",CssClass:"admin-button")'/> <partial name="_AdminButton" model='new ActionButton("پله‌های عمده",$"/admin/pricing/tiers?variantId={row.VariantId}",CssClass:"admin-button primary")'/></td></tr>}</tbody></table></div>
+@if(Model.Listing.Rows.Count==0){<p class="admin-empty-state">کالایی یافت نشد.</p>}
+<partial name="_AdminPagination" model='new Pagination(Model.PageNumber,Model.Listing.Pages,"/admin/pricing",Model.Query)'/>
