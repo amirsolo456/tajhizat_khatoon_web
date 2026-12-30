@@ -1,0 +1,18 @@
+@page
+@model Store.Pages.Customer.IndexModel
+@{ Layout="_AuthLayout"; ViewData["Title"]="حساب کاربری"; }
+<section class="auth-card">
+    <h1>حساب کاربری مشتری</h1>
+    @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+    <p>شماره تأییدشده: <bdi>@Model.Phone</bdi></p>
+    <form method="post" asp-antiforgery="true">
+        <partial name="_AdminValidationSummary"/>
+        <label asp-for="Name">نام و نام خانوادگی</label>
+        <input asp-for="Name" autocomplete="name" maxlength="200" required/>
+        <button type="submit" class="button">ذخیره اطلاعات</button>
+    </form>
+    <p><a href="/">بازگشت به فروشگاه</a></p>
+    <form method="post" asp-page="/Customer/Logout" asp-antiforgery="true">
+        <button type="submit" class="button">خروج از حساب مشتری</button>
+    </form>
+</section>

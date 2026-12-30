@@ -1,0 +1,15 @@
+@page
+@model Store.Pages.Customer.LoginModel
+@{ Layout="_AuthLayout"; ViewData["Title"]="ورود یا ثبت‌نام مشتری"; }
+<section class="auth-card">
+    <h1>ورود یا ثبت‌نام مشتری</h1>
+    <p>با شماره موبایل وارد حساب شخصی خود شوید.</p>
+    @if(!Model.Enabled){<p role="status">ارسال کد تأیید هنوز فعال نشده است.</p>}
+    <form method="post" asp-antiforgery="true">
+        <partial name="_AdminValidationSummary"/>
+        <label asp-for="Phone">شماره موبایل</label>
+        <input asp-for="Phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="09123456789" maxlength="24" required/>
+        <button class="button" type="submit" disabled="@(!Model.Enabled)">دریافت کد تأیید</button>
+    </form>
+    <a href="/">بازگشت به فروشگاه</a>
+</section>

@@ -1,8 +1,10 @@
-@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); }
+@using Microsoft.AspNetCore.Authentication
+@using Store.Services
+@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; }
 <header><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
-<a href="/products">همه محصولات ←</a></div>
+<a href="/customer">@(customer?"حساب کاربری":"ورود / ثبت‌نام")</a><a href="/products">همه محصولات ←</a></div>
 <nav class="wrap" aria-label="دسته‌های محصولات">
 <a href="/#categories">☰　دسته‌بندی‌ها</a>
 @foreach(var c in categories){

@@ -12,10 +12,27 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerOtp> CustomerOtps => Set<CustomerOtp>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
         b.HasDefaultSchema("dbo");
+        b.Entity<Customer>(e =>
+        {
+            e.ToTable("Customers");
+            e.Property(x=>x.Phone).HasMaxLength(13);
+            e.Property(x=>x.Name).HasMaxLength(200);
+            e.HasIndex(x=>x.Phone).IsUnique();
+        });
+        b.Entity<CustomerOtp>(e =>
+        {
+            e.ToTable("CustomerOtps");
+            e.Property(x=>x.Phone).HasMaxLength(13);
+            e.Property(x=>x.CodeHash).HasMaxLength(64).IsUnicode(false);
+            e.HasIndex(x=>x.Phone).IsUnique();
+        });
 
         // Match the existing handwritten migrations and the inspected LocalDB schema.
         // Do not rename or rebuild existing keys just to match EF naming conventions.

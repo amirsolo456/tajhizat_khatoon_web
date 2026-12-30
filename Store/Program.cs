@@ -4,6 +4,7 @@ using Store.Services;
 using Store.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
@@ -42,7 +43,29 @@ builder.Services.AddAuthentication(options =>
     options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
     options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
 }).AddIdentityCookies();
-builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("Administrator")));
+builder.Services.AddAuthentication().AddCookie(CustomerPhoneAuth.Scheme,options=>
+{
+    options.Cookie.Name="Khatoon.Customer";
+    options.Cookie.HttpOnly=true;
+    options.Cookie.SameSite=SameSiteMode.Lax;
+    options.Cookie.SecurePolicy=builder.Environment.IsDevelopment()?CookieSecurePolicy.SameAsRequest:CookieSecurePolicy.Always;
+    options.LoginPath="/customer/login";
+    options.AccessDeniedPath="/customer/login";
+    options.SlidingExpiration=false;
+    options.ExpireTimeSpan=TimeSpan.FromDays(7);
+    options.Events.OnValidatePrincipal=async context=>
+    {
+        var claim=context.Principal?.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value;
+        var db=context.HttpContext.RequestServices.GetRequiredService<KhatoonDbContext>();
+        if(!long.TryParse(claim,out var id)||!await db.Customers.AsNoTracking().AnyAsync(x=>x.Id==id&&x.IsActive,context.HttpContext.RequestAborted))
+        {context.RejectPrincipal();await context.HttpContext.SignOutAsync(CustomerPhoneAuth.Scheme);}
+    };
+});
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("AdminOnly",policy=>policy.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireRole("Administrator"));
+    options.AddPolicy("CustomerOnly",policy=>policy.AddAuthenticationSchemes(CustomerPhoneAuth.Scheme).RequireAuthenticatedUser().RequireClaim(CustomerPhoneAuth.CustomerClaim));
+});
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/account/login";
@@ -58,6 +81,10 @@ builder.Services.ConfigureApplicationCookie(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("customer-otp",context=>HttpMethods.IsPost(context.Request.Method)
+        ?RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
+            _=>new FixedWindowRateLimiterOptions{PermitLimit=20,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true})
+        :RateLimitPartition.GetNoLimiter("customer-read"));
     options.AddPolicy("admin-login", context =>
         HttpMethods.IsPost(context.Request.Method)
             ? RateLimitPartition.GetFixedWindowLimiter(
@@ -85,6 +112,8 @@ builder.Services.AddSingleton<MediaStorage>();
 builder.Services.AddScoped<CatalogMediaService>();
 builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
 builder.Services.AddScoped<ProductVideoService>();
+builder.Services.AddSingleton<ICustomerOtpSender,DevelopmentCustomerOtpSender>();
+builder.Services.AddScoped<CustomerPhoneAuth>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 
@@ -157,7 +186,7 @@ app.Use(async (context,next)=>
         var headers=context.Response.Headers;
         headers["X-Content-Type-Options"]="nosniff";
         headers["Referrer-Policy"]="strict-origin-when-cross-origin";
-        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account"))
+        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer"))
         {
             headers["Cache-Control"]="private, no-store";
             headers["X-Frame-Options"]="DENY";
@@ -213,7 +242,7 @@ app.MapGet("/media/video/{reference}",(string reference,ProductVideoService v,IV
 app.MapGet("/admin/media/video-file/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,true,v,s,h,ct)).RequireAuthorization("AdminOnly");
 app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
     Results.Text(publishing.IndexingEnabled
-        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /api/\nDisallow: /components\n"
+        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /api/\nDisallow: /components\n"
         : "User-agent: *\nDisallow: /\n",
         "text/plain; charset=utf-8"));
 var api = app.MapGroup("/api/catalog");

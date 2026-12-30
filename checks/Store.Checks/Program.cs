@@ -39,3 +39,9 @@ Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive
 Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");
 if(args.Contains("--inventory-sql",StringComparer.Ordinal))await InventorySqlChecks.RunAsync();
 if(args.Contains("--security-sql",StringComparer.Ordinal))await SecuritySqlChecks.CreateNonAdministratorAsync();
+if(args.Contains("--customer-expire-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("expire");
+if(args.Contains("--customer-resend-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("resend");
+if(args.Contains("--customer-check-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("check");
+Check(CustomerPhone.Normalize("۰۹۱۲۰۰۰۰۰۰۳")=="+989120000003","normalize Persian customer phone");
+Check(CustomerPhone.Normalize("00989120000003")=="+989120000003","normalize international customer phone");
+Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone");

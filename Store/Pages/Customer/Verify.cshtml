@@ -1,0 +1,15 @@
+@page
+@model Store.Pages.Customer.VerifyModel
+@{ Layout="_AuthLayout"; ViewData["Title"]="تأیید شماره موبایل"; }
+<section class="auth-card">
+    <h1>تأیید شماره موبایل</h1>
+    <p>کد ۶ رقمی برای شماره <bdi>@Model.MaskedPhone</bdi></p>
+    <p>کد تا ۵ دقیقه اعتبار دارد.</p>
+    <form method="post" asp-antiforgery="true">
+        <partial name="_AdminValidationSummary"/>
+        <label asp-for="Code">کد تأیید</label>
+        <input asp-for="Code" type="text" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="one-time-code" required/>
+        <button class="button" type="submit">ورود به حساب</button>
+    </form>
+    <a asp-page="/Customer/Login">تغییر شماره یا دریافت دوباره کد</a>
+</section>

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [stabilization/core-005, feature/admin-catalog-006]
+    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007]
   workflow_dispatch:
 permissions:
   contents: read
@@ -72,6 +72,7 @@ jobs:
           cleanup() {
             if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; fi
             docker rm -f khatoon-ci-sql >/dev/null 2>&1 || true
+            if [ -n "${CustomerAuth__DevelopmentOtpFile:-}" ]; then rm -f "$CustomerAuth__DevelopmentOtpFile"; fi
           }
           trap cleanup EXIT
           docker run --detach --rm --name khatoon-ci-sql \
@@ -92,6 +93,10 @@ jobs:
           export AdminBootstrap__Email=ci-admin@example.invalid
           export AdminBootstrap__Password="$admin_password"
           export KHATOON_INTEGRATION_TEST=disposable-ci
+          export CustomerAuth__Provider=Development
+          export CustomerAuth__OtpSecret="$(openssl rand -base64 32)"
+          echo "::add-mask::$CustomerAuth__OtpSecret"
+          export CustomerAuth__DevelopmentOtpFile="$(mktemp /tmp/khatoon-007-otp-XXXXXX)"
           export KHATOON_CI_NONADMIN_PASSWORD="$nonadmin_password"
           export KHATOON_BROWSER_SCREENSHOTS="$RUNNER_TEMP/rtl-ui"
           export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
@@ -109,7 +114,7 @@ jobs:
             sleep 2
           done
           if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
-          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/catalog-browser-006f.mjs; then
+          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/catalog-browser-006f.mjs || ! node checks/customer-auth-007.mjs; then
             cat "$RUNNER_TEMP/khatoon-server.log"
             exit 1
           fi
@@ -159,7 +164,7 @@ jobs:
           start_store "$PWD/Store" "$RUNNER_TEMP/upgrade.log"
           fingerprint > "$RUNNER_TEMP/upgrade-after.txt"
           cmp "$RUNNER_TEMP/upgrade-before.txt" "$RUNNER_TEMP/upgrade-after.txt"
-          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 4 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1;"
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 5 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Customers','U') IS NULL OR OBJECT_ID('dbo.CustomerOtps','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230190500_AddCustomerPhoneAuth') THROW 51000, 'Missing additive customer auth migration', 1; IF EXISTS (SELECT 1 FROM dbo.Customers) OR EXISTS (SELECT 1 FROM dbo.CustomerOtps) THROW 51000, 'Unexpected customer records on legacy upgrade', 1;"
           node design/smoke.mjs http://127.0.0.1:5187
           KHATOON_VERIFY_EXISTING_DRAFT=true node checks/catalog-integration.mjs
           echo "PASS: legacy database upgrade preserved existing rows and admin access"
