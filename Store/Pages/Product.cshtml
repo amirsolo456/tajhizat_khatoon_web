@@ -8,13 +8,13 @@
     var available=p?.Variants??[];
     var selected=available.FirstOrDefault();
     string? error=null;
-    if(Context.Request.Query.TryGetValue("variantId",out var idText))
+    if(Request.Query.TryGetValue("variantId",out var idText))
     {
         if(!long.TryParse(idText,out var id)||available.All(v=>v.Id!=id))error="تنوع انتخابی در دسترس نیست.";
         else selected=available.Single(v=>v.Id==id);
     }
     var quantity=1;
-    if(Context.Request.Query.TryGetValue("quantity",out var qtyText)&&(!int.TryParse(qtyText,out quantity)||quantity<1)){error="تعداد باید عدد صحیح مثبت باشد.";quantity=1;}
+    if(Request.Query.TryGetValue("quantity",out var qtyText)&&(!int.TryParse(qtyText,out quantity)||quantity<1)){error="تعداد باید عدد صحیح مثبت باشد.";quantity=1;}
     PriceQuote? quote=null;
     if(selected is not null&&error is null){try{quote=PricingService.Quote(selected,quantity);}catch(OverflowException){error="مبلغ کل خارج از محدوده مجاز است.";}}
     if(error is not null&&p is not null)Response.StatusCode=400;
