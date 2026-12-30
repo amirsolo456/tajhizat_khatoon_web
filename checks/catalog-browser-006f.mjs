@@ -183,7 +183,7 @@ try{
             if(!real||!placeholders.length)return {error:'expected real uploaded thumbnail and placeholder',count:cards.length};
             const img=real.querySelector('.product-gallery img'),source=img.getAttribute('src');img.loading='eager';await img.decode();
             const rect=e=>e.getBoundingClientRect();
-            const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,height:rect(c).height,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top,cta:rect(c.querySelector('.product-card-details')).top-rect(c).top,priceRight:rect(c.querySelector('.product-card-price-value')).right,ctaLeft:rect(c.querySelector('.product-card-details')).left,cardLeft:rect(c).left,cardRight:rect(c).right,shadow:getComputedStyle(c).boxShadow}));
+            const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,height:rect(c).height,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top,cta:rect(c.querySelector('.product-card-details')).top-rect(c).top,priceRight:rect(c.querySelector('.product-card-price-value')).right,ctaLeft:rect(c.querySelector('.product-card-details')).left,cardLeft:rect(c).left,cardRight:rect(c).right,linkWidth:rect(c.querySelector('.product-card-link')).width,linkHeight:rect(c.querySelector('.product-card-link')).height,cardWidth:rect(c).width,shadow:getComputedStyle(c).boxShadow}));
             const initial=placements();const natural=[img.naturalWidth,img.naturalHeight];const fit=getComputedStyle(img).objectFit;
             const variations=[];
             for(const [w,h] of [[16,12],[720,80],[80,720]]){
@@ -194,7 +194,7 @@ try{
             return {initial,natural,fit,variations,index:cards.indexOf(real)};
         })()`);
         assert.ok(!state.error,state.error);assert.ok(state.natural.every(n=>n>0),'uploaded photo decoded');assert.equal(state.fit,'contain');
-        for(const p of state.initial){assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));assert.ok(p.priceRight>p.ctaLeft,'RTL price right, CTA left');assert.ok(p.priceRight<=p.cardRight+1&&p.ctaLeft>=p.cardLeft-1,'footer within card');}
+        for(const p of state.initial){assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));assert.ok(p.priceRight>p.ctaLeft,'RTL price right, CTA left');assert.ok(p.priceRight<=p.cardRight+1&&p.ctaLeft>=p.cardLeft-1,'footer within card');assert.ok(Math.abs(p.linkWidth-p.cardWidth)<1&&Math.abs(p.linkHeight-p.height)<1,'entire card is a link');}
         for(const p of state.initial)for(const other of state.initial.filter(o=>Math.abs(o.row-p.row)<4))for(const property of ['frameW','frameH','height','title','price','cta'])assert.ok(Math.abs(p[property]-other[property])<2,'equal row '+property+' '+JSON.stringify(state.initial));
         const original=state.initial[state.index];
         for(const variation of state.variations)for(const property of ['frameW','frameH','height','title','price','cta'])assert.ok(Math.abs(variation.placement[property]-original[property])<2,'intrinsic image dimensions must not reflow '+property+' '+JSON.stringify(variation));
