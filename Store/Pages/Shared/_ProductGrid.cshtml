@@ -1,5 +1,5 @@
 @model IEnumerable<Product>
-<div class="grid">
+<div class="grid product-card-grid">
 @foreach(var p in Model){
 <partial name="_ProductCard" model="p"/>
 }

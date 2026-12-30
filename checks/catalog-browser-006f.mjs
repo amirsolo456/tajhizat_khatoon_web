@@ -183,7 +183,7 @@ try{
             if(!real||!placeholders.length)return {error:'expected real uploaded thumbnail and placeholder',count:cards.length};
             const img=real.querySelector('.product-gallery img'),source=img.getAttribute('src');img.loading='eager';await img.decode();
             const rect=e=>e.getBoundingClientRect();
-            const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,category:rect(c.querySelector('.product-card-category')).top-rect(c).top,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top}));
+            const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,height:rect(c).height,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top,cta:rect(c.querySelector('.product-card-details')).top-rect(c).top,priceRight:rect(c.querySelector('.product-card-price-value')).right,ctaLeft:rect(c.querySelector('.product-card-details')).left,cardLeft:rect(c).left,cardRight:rect(c).right,shadow:getComputedStyle(c).boxShadow}));
             const initial=placements();const natural=[img.naturalWidth,img.naturalHeight];const fit=getComputedStyle(img).objectFit;
             const variations=[];
             for(const [w,h] of [[16,12],[720,80],[80,720]]){
@@ -194,14 +194,16 @@ try{
             return {initial,natural,fit,variations,index:cards.indexOf(real)};
         })()`);
         assert.ok(!state.error,state.error);assert.ok(state.natural.every(n=>n>0),'uploaded photo decoded');assert.equal(state.fit,'contain');
-        for(const p of state.initial)assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));
-        for(const p of state.initial)for(const other of state.initial.filter(o=>Math.abs(o.row-p.row)<4))for(const property of ['frameW','frameH','category','title','price'])assert.ok(Math.abs(p[property]-other[property])<2,'equal row '+property+' '+JSON.stringify(state.initial));
+        for(const p of state.initial){assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));assert.ok(p.priceRight>p.ctaLeft,'RTL price right, CTA left');assert.ok(p.priceRight<=p.cardRight+1&&p.ctaLeft>=p.cardLeft-1,'footer within card');}
+        for(const p of state.initial)for(const other of state.initial.filter(o=>Math.abs(o.row-p.row)<4))for(const property of ['frameW','frameH','height','title','price','cta'])assert.ok(Math.abs(p[property]-other[property])<2,'equal row '+property+' '+JSON.stringify(state.initial));
         const original=state.initial[state.index];
-        for(const variation of state.variations)for(const property of ['frameW','frameH','category','title','price'])assert.ok(Math.abs(variation.placement[property]-original[property])<2,'intrinsic image dimensions must not reflow '+property+' '+JSON.stringify(variation));
+        for(const variation of state.variations)for(const property of ['frameW','frameH','height','title','price','cta'])assert.ok(Math.abs(variation.placement[property]-original[property])<2,'intrinsic image dimensions must not reflow '+property+' '+JSON.stringify(variation));
         console.log('PASS: real uploaded thumbnail, placeholder, tiny/wide/tall images maintain card alignment at '+width+'px');
         await screenshot('product-card-alignment-'+width);
     }
     await checkCards(390);
+    await click('a[href="/product/ci-video-product"] .product-card-details');
+    await eventually(()=>evaluate("location.pathname==='/product/ci-video-product'&&document.readyState==='complete'"),'card CTA navigates through its single product link');
     await navigate('/product/ci-video-product');await layout('product-detail-mobile',390);
     assert.ok(await evaluate("document.querySelector('[data-gallery-stage] img')?.complete"));
     // Razor may retain empty data-* attributes; target only the actual video button, not photo buttons.
@@ -218,6 +220,28 @@ try{
     await viewport(320,720);await navigate('/products');await checkCards(320);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/products');await checkCards(1366);
+    // Real mouse hover: 250ms lift/zoom, soft shadow, no sibling movement, reset on exit.
+    const hoverSetup=await evaluate(`(()=>{
+        const real=[...document.querySelectorAll('.product-card')].find(c=>c.querySelector('img[src^="/media/"]')),sibling=[...document.querySelectorAll('.product-card')].find(c=>c!==real);
+        real.scrollIntoView({block:'center'});window.__hoverCard=real;window.__hoverSibling=sibling;
+        return true;
+    })()`);assert.equal(hoverSetup,true);
+    await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
+    const hoverState=()=>evaluate(`(()=>{
+        const c=window.__hoverCard,other=window.__hoverSibling,img=c.querySelector('.product-gallery img'),r=c.getBoundingClientRect(),s=other.getBoundingClientRect();
+        const style=getComputedStyle(c),imageStyle=getComputedStyle(img),matrix=x=>x==='none'?new DOMMatrix():new DOMMatrix(x);
+        return {x:r.x+r.width/2,y:r.y+r.width/2,top:r.top,siblingTop:s.top,siblingLeft:s.left,shadow:style.boxShadow,lift:matrix(style.transform).m42,scale:matrix(imageStyle.transform).m11,duration:style.transitionDuration,imageDuration:imageStyle.transitionDuration};
+    })()`);
+    const normal=await hoverState();assert.equal(normal.shadow,'none');assert.equal(normal.lift,0);assert.equal(normal.scale,1);assert.ok(normal.duration.split(',').every(t=>t.trim()==='0.25s'));assert.equal(normal.imageDuration,'0.25s');
+    await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:normal.x,y:normal.y});await delay(350);
+    const hovered=await hoverState();assert.ok(Math.abs(hovered.lift+5)<.2&&Math.abs(hovered.top-normal.top+5)<.3,'card lifts five pixels');assert.ok(hovered.scale>1&&hovered.scale<=1.031,'subtle photo zoom');assert.notEqual(hovered.shadow,'none');assert.ok(Math.abs(hovered.siblingTop-normal.siblingTop)<.2&&Math.abs(hovered.siblingLeft-normal.siblingLeft)<.2,'neighbor does not move');
+    await screenshot('product-card-hover-desktop');
+    await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
+    const reset=await hoverState();assert.equal(reset.shadow,'none');assert.equal(reset.lift,0);assert.equal(reset.scale,1);
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:reset.x,y:reset.y});await delay(150);const reduced=await hoverState();assert.equal(reduced.lift,0);assert.equal(reduced.scale,1);
+    await command('Emulation.setEmulatedMedia',{features:[]});await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
+    console.log('PASS: product card hover, 250ms lift/zoom, shadow, no neighbor reflow, reduced motion and reset');
     await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
     await click(film);
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] video')"),'desktop selects film');

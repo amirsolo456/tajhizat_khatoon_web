@@ -1,11 +1,13 @@
 @model Product
 <article class="product-card"><a class="product-card-link" href="/product/@Uri.EscapeDataString(Model.Slug)">
     <partial name="_Media" model="new ProductMedia(Model)"/>
-    <small class="product-card-category" title="@Model.Category.Name">@Model.Category.Name</small>
     <h3 class="product-card-title" title="@Model.Name">@Model.Name</h3>
     <div class="product-card-pricing">
-        @if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
-        <partial name="_PriceDisplay" model="Model.Irr"/>
+        <div class="product-card-price-value">
+            @if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
+            <partial name="_PriceDisplay" model="Model.Irr"/>
+        </div>
+        <span class="product-card-details">جزئیات محصول <span aria-hidden="true">‹</span></span>
     </div>
-    <small class="stock-status">@(Model.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود" : "مدل نمایش‌داده‌شده ناموجود")</small>
+    <small class="stock-status product-card-stock">@(Model.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود" : "مدل نمایش‌داده‌شده ناموجود")</small>
 </a></article>
