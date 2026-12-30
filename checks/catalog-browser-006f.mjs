@@ -61,7 +61,7 @@ async function layout(name,width,admin=false){
         const tables=[...document.querySelectorAll('.admin-table-wrap')];
         const fields=[...document.querySelectorAll('label[for]')];
         const ids=[...document.querySelectorAll('[id]')].map(e=>e.id).filter(Boolean);
-        return {rtl:getComputedStyle(document.body).direction==='rtl',lang:doc.lang,viewport:doc.clientWidth,scroll:doc.scrollWidth,
+        return {rtl:getComputedStyle(document.body).direction==='rtl',lang:doc.lang,viewport:doc.clientWidth,windowWidth:innerWidth,scroll:doc.scrollWidth,
             mainWidth:main?.getBoundingClientRect().width,missingLabels:fields.filter(l=>!document.getElementById(l.htmlFor)).map(l=>l.htmlFor),
             duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),
             tables:tables.map(t=>({width:t.clientWidth,scroll:t.scrollWidth,tabindex:t.tabIndex,overflow:getComputedStyle(t).overflowX,role:t.getAttribute('role')})),
@@ -69,13 +69,14 @@ async function layout(name,width,admin=false){
             adminScript:!!document.querySelector('script[src*="admin.js"]')};
     })()`);
     assert.ok(state.rtl&&state.lang==='fa',name+' Persian RTL');
-    assert.ok(state.viewport>=width-2&&state.viewport<=width+2,name+' actual viewport '+JSON.stringify(state));
+    assert.equal(state.windowWidth,width,name+' emulated window width '+JSON.stringify(state));
+    assert.ok(state.viewport>=width-20&&state.viewport<=width+2,name+' viewport accounts for vertical scrollbar '+JSON.stringify(state));
     assert.ok(state.scroll<=state.viewport+3,name+' no page overflow '+JSON.stringify(state));
     assert.deepEqual(state.missingLabels,[],name+' labels');
     assert.deepEqual(state.duplicateIds,[],name+' unique IDs');
     assert.ok(state.font,name+' actual Vazirmatn loaded');
     assert.equal(state.adminScript,admin,name+' admin script isolated');
-    if(admin&&width<600)assert.ok(state.mainWidth>=width-4,name+' mobile main uses full width');
+    if(admin&&width<600)assert.ok(state.mainWidth>=state.viewport-4,name+' mobile main uses full width');
     for(const table of state.tables){assert.equal(table.role,'region');assert.equal(table.tabindex,0);assert.ok(['auto','scroll'].includes(table.overflow));}
     await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
 }
