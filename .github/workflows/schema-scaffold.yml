@@ -1,0 +1,30 @@
+name: Generate EF reconciliation scaffold
+on:
+  push:
+    branches: [stabilization/schema-scaffold]
+permissions:
+  contents: read
+jobs:
+  scaffold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile aligned model
+        run: dotnet build Store --configuration Release
+      - name: Scaffold only, no database access or database update
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__KhatoonEquipmentDb: 'Server=localhost;Database=DesignOnly;Integrated Security=True;TrustServerCertificate=True'
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/ef" dotnet-ef --version 10.0.16
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations add ReconcileCatalogSchema --project Store --startup-project Store --configuration Release --no-build --output-dir Migrations/Scaffold --namespace Store.Migrations
+          for f in Store/Migrations/Scaffold/*.cs; do
+            echo "GENERATED_FILE_BEGIN $(basename "$f")"
+            base64 -w 120 "$f"
+            echo "GENERATED_FILE_END"
+          done
