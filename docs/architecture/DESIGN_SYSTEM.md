@@ -53,3 +53,7 @@ The management page groups three sections: card image, independent detail galler
 ## 006-F canonical administration components
 
 The AdminTable, AdminFilterBar and AdminTableRowActions tag helpers own repeated wrapper structure and accessibility, while typed Razor markup supplies each page’s labels, filter fields, rows and bound forms. Every admin table has a labeled keyboard-scrollable region and column headers; filter bars retain GET semantics. The shared validation summary and dynamic dialog live in shared partials. The confirmation component uses the browser-native accessible dialog, prevents unintended POST on cancel, and restores focus. On narrow screens the navigation becomes a horizontal scroll region with a full-width editor, not a fixed narrow side rail. Existing public design tokens and source generator remain authoritative.
+
+## 007 customer account
+
+Customer login, OTP verification and profile reuse the Persian RTL AuthLayout and existing theme and shared validation/notification elements. Phone and code fields use appropriate mobile input modes, labels and autocomplete; verified phone is read-only. Header shows a customer-only account/login link without exposing or mixing the administrator session. All design assets are unchanged; Chrome acceptance covers actual login and responsive pages.

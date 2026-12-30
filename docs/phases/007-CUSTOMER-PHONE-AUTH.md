@@ -71,8 +71,15 @@ The development file is only written in Development, inside OS temp, with explic
 
 CI uses disposable SQL Server with random secret/test phone data, creates a temporary local provider file and removes it on exit. Tests cover normalization, unauthenticated protection, CSRF, cooldown, expiry, failed attempts, single use, account reuse, profile ownership, admin/customer separation and logout. Previous phase regression and browser suites, EF model snapshot and legacy database fingerprint checks remain. No actual user database or SMS contacted.
 
-Result: pending CI.
+Result: **passed** on code commit `cda846b`, [GitHub Actions 52822212514](https://github.com/amirsolo456/tajhizat_khatoon_web/actions/runs/52822212514). Complete build and EF snapshot/idempotent SQL, HTTP/database tests for normalizing phone, resend cooldown, expiry, failed-attempt ceiling and one-time consumption, protected challenge, profile overposting/CSRF, separate admin/customer session and logout, real Chrome mobile login/verify/account and desktop account, all phase 006 regressions and isolated legacy SQL upgrade passed. No real SMS or original DB change. The workflow artifact contains generated SQL and synthetic screenshots.
 
 ## Remaining limitations
 
 No actual SMS can be sent until a real provider and verified template are configured in a future integration step. The opt-in local adapter uses synthetic phone numbers only. Customer addresses, order/cart, phone number changes and recovery, and administrative account lifecycle UI are future features. Expired OTP state is bounded to one row per normalized phone; an operational retention cleanup for inactive rows can be added before public rollout.
+
+
+## گزارش تحویل 007
+
+ثبت‌نام و ورود مشتری با شماره موبایل، تولید و اعتبارسنجی کد یک‌بارمصرف با محدودیت ارسال/تلاش، ثبت حساب یکتای مشتری پس از تأیید، ویرایش پروفایل، خروج امن و جداسازی نشست مدیر و مشتری پیاده‌سازی شد. تست‌ها با کد آزمایشی تصادفی و مرورگر واقعی (دسکتاپ و موبایل) موفق شدند؛ اتصال سرویس پیامک واقعی و قالب پیامک مرحله 009 است و هنوز غیرفعال است. جدول‌های جدید فقط با migration افزودنی روی محیط آزمایشی CI ایجاد شدند و اطلاعات اصلی تغییر نکرده است.
+
+مسیرها: `/customer/login`، `/customer/verify` و `/customer`. پس از دریافت شاخه، migration را روی نسخه آزمایشی و مطابق مراحل بالا انجام دهید. هیچ ادغام با master یا PRهای طراحی #3/#4 انجام نشده است. مرحله 008 تا تأیید نهایی مالک شروع نمی‌شود.
