@@ -37,6 +37,7 @@ async function navigate(path){
 }
 async function viewport(width,height){
     await command('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:width<600,screenWidth:width,screenHeight:height});
+    await command('Emulation.setTouchEmulationEnabled',width<600?{enabled:true,maxTouchPoints:1}:{enabled:false});
     await delay(150);
 }
 async function screenshot(name){
@@ -46,8 +47,15 @@ async function screenshot(name){
 async function click(selector){
     const rect=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return null;e.scrollIntoView({block:'center',inline:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
     assert.ok(rect,'click target '+selector);
-    await command('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});
-    await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});
+    const hit=await evaluate(`(()=>{const e=document.elementFromPoint(${rect.x},${rect.y});return !!e?.closest(${JSON.stringify(selector)});})()`);
+    assert.ok(hit,'browser target is visible at pointer location '+selector);
+    if(await evaluate('innerWidth<600')){
+        await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:rect.x,y:rect.y}]});
+        await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    }else{
+        await command('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});
+        await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});
+    }
 }
 async function key(selector,key,code,number){
     assert.equal(await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)return false;e.scrollIntoView({block:'center'});e.focus();return document.activeElement===e;})()`),true);
@@ -112,13 +120,17 @@ try{
     await navigate('/products');await layout('store-catalog-mobile',390);
     await navigate('/product/ci-video-product');await layout('product-detail-mobile',390);
     assert.ok(await evaluate("document.querySelector('[data-gallery-stage] img')?.complete"));
-    await click('[data-gallery-video]');
-    await eventually(()=>evaluate("(()=>{const v=document.querySelector('[data-gallery-stage] video');return v&&v.videoWidth>0&&v.currentTime>0;})()"),'real video starts playing on selection');
-    assert.equal(await evaluate("document.querySelector('[data-gallery-video]').getAttribute('aria-pressed')"),'true');
+    // Razor may retain empty data-* attributes; target only the actual video button, not photo buttons.
+    const film='button[data-gallery-video]:not([data-gallery-video=""])';
+    const photo='button[data-gallery-image]:not([data-gallery-image=""])';
+    await click(film);
+    try{await eventually(()=>evaluate("(()=>{const v=document.querySelector('[data-gallery-stage] video');return v&&v.videoWidth>0&&v.currentTime>0;})()"),'real video starts playing on selection');}
+    catch(e){console.error('Video browser diagnostics',await evaluate(`(()=>{const v=document.querySelector('[data-gallery-stage] video');return {gallery:document.querySelector('[data-product-gallery]')?.dataset.productGallery,button:document.querySelector(${JSON.stringify(film)})?.dataset.galleryVideo,stage:document.querySelector('[data-gallery-stage]')?.innerHTML,video:v&&{src:v.currentSrc,ready:v.readyState,network:v.networkState,paused:v.paused,time:v.currentTime,error:v.error?.message,code:v.error?.code,codec:v.canPlayType('video/mp4')}};})()`));throw e;}
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(film)}).getAttribute('aria-pressed')`),'true');
     await screenshot('video-playing-mobile');
-    await key('[data-gallery-image]','Enter','Enter',13);
+    await key(photo,'Enter','Enter',13);
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] img')&&!document.querySelector('[data-gallery-stage] video')"),'keyboard switches back to image');
-    assert.equal(await evaluate("document.querySelector('[data-gallery-image]').getAttribute('aria-pressed')"),'true');
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
     await viewport(320,720);await navigate('/product/ci-video-product');await layout('product-detail-narrow-mobile',320);
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
