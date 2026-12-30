@@ -208,13 +208,24 @@ jobs:
           $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
           $env:ASPNETCORE_ENVIRONMENT = 'Production'
           $env:ConnectionStrings__KhatoonEquipmentDb = 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb;Integrated Security=True;TrustServerCertificate=True'
+          dotnet restore Store
+          if ($LASTEXITCODE -ne 0) { throw 'CI restore failed' }
           dotnet ef database update 202603240001_AddAdminIdentity --project Store --startup-project Store --connection $env:ConnectionStrings__KhatoonEquipmentDb
           if ($LASTEXITCODE -ne 0) { throw 'CI legacy database creation failed' }
           $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $env:ConnectionStrings__KhatoonEquipmentDb
           try {
             $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "INSERT dbo.Categories (Slug,DisplayName,SortOrder,CreatedUtc,ModifiedUtc,IsActive,IsArchived) VALUES ('upgrade-fixture','CI fixture',1,SYSUTCDATETIME(),SYSUTCDATETIME(),1,0);"
+            $cmd.CommandText = "INSERT dbo.Categories (Slug,DisplayName,ImageReference,SortOrder,CreatedUtc,ModifiedUtc,IsActive,IsArchived) VALUES ('upgrade-fixture','CI fixture','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp',1,SYSUTCDATETIME(),SYSUTCDATETIME(),1,0);"
             [void]$cmd.ExecuteNonQuery()
           } finally { $connection.Dispose() }
+          $env:Media__StoragePath = Join-Path $env:RUNNER_TEMP 'khatoon-upgrade-media'
+          New-Item -ItemType Directory -Path $env:Media__StoragePath | Out-Null
+          $fixture = [Convert]::FromBase64String('UklGRkwAAABXRUJQVlA4IEAAAADQAwCdASpAAEAAPm02mEkkIqKhIggAgA2JaQB2AAAgbqagCvELcgAA/ueL///Abr4tpl//87B/Zv70eAAAAAAA')
+          foreach ($name in @('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-thumb.webp')) { [IO.File]::WriteAllBytes((Join-Path $env:Media__StoragePath $name),$fixture) }
           & .\scripts\Upgrade-LocalMain007.ps1 -ApplyToMain
+          foreach ($name in @('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-thumb.webp')) {
+            $source = Join-Path $env:Media__StoragePath $name
+            $target = Join-Path $env:LOCALAPPDATA "KhatoonEquipment\CatalogMedia\$name"
+            if ((Get-FileHash $source).Hash -ne (Get-FileHash $target).Hash) { throw 'Media preservation failed' }
+          }
           if ($LASTEXITCODE -ne 0) { throw 'CI local upgrade failed' }

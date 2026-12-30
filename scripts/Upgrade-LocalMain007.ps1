@@ -84,6 +84,7 @@ try {
     if (!(Test-Path (Join-Path $project 'Migrations\20261230190500_AddCustomerPhoneAuth.cs'))) { throw 'Pull the approved phase 007 branch first.' }
     $beforeHistory = @(Get-KhatoonMigrationHistory $main)
     if ($beforeHistory.Count -lt 2 -or $beforeHistory.Count -gt $expected.Count -or ($beforeHistory -join '|') -ne ($expected[0..($beforeHistory.Count-1)] -join '|')) { throw 'Unexpected original database migration history; no changes made.' }
+    Invoke-Dotnet @('restore',$project)
     Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
     $before = RowCounts $main
     New-Item -ItemType Directory -Path $backupRoot | Out-Null
