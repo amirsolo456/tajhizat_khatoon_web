@@ -15,7 +15,7 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
 {
     [BindProperty,Required(ErrorMessage="کد تأیید را وارد کنید.")] public string Code {get;set;}="";
     public string MaskedPhone {get;private set;}="";
-    private (Guid Id,string Phone)? Challenge()
+    private (Guid Id,string Phone)? ReadChallenge()
     {
         if(!Request.Cookies.TryGetValue(LoginModel.ChallengeCookie,out var value))return null;
         try
@@ -27,10 +27,10 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
         }
         catch(CryptographicException){return null;}
     }
-    public IActionResult OnGet()=>Challenge() is null?RedirectToPage("/Customer/Login"):Page();
+    public IActionResult OnGet()=>ReadChallenge() is null?RedirectToPage("/Customer/Login"):Page();
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        var challenge=Challenge();if(challenge is null)return RedirectToPage("/Customer/Login");
+        var challenge=ReadChallenge();if(challenge is null)return RedirectToPage("/Customer/Login");
         if(ModelState.IsValid)
         {
             var customer=await auth.VerifyAsync(challenge.Value.Phone,challenge.Value.Id,Code,ct);

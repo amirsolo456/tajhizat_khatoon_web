@@ -15,6 +15,33 @@ Based on approved phase 006 commit `25c19f9` on a separate `feature/customer-aut
 
 Pull the branch, use the existing isolated `KhatoonEquipmentDb_Rehearsal` (see [006 rehearsal guide](../deployment/REHEARSAL_006.md)). Generate and review idempotent migration SQL and explicitly apply only to that database. Expect five migration-history rows. Do not apply to original SQL database.
 
+First receive this specific branch (do not switch back to 006):
+
+```powershell
+git fetch origin
+git switch feature/customer-auth-007
+git pull --ff-only origin feature/customer-auth-007
+$cs = 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb_Rehearsal;Integrated Security=True;TrustServerCertificate=True'
+$env:ConnectionStrings__KhatoonEquipmentDb = $cs
+$env:ASPNETCORE_ENVIRONMENT = 'Production'
+dotnet ef migrations list --project .\Store --startup-project .\Store --connection $cs
+dotnet ef migrations script --idempotent --project .\Store --startup-project .\Store --output Khatoon007Reviewed.sql
+```
+
+If `AddCustomerPhoneAuth` is Pending, inspect the SQL and back up the rehearsal DB first. Then apply the reviewed migration **only** to the named rehearsal database (stop the app first):
+
+```powershell
+dotnet ef database update --project .\Store --startup-project .\Store --connection 'Server=(localdb)\MSSQLLocalDB;Database=KhatoonEquipmentDb_Rehearsal;Integrated Security=True;TrustServerCertificate=True'
+```
+
+Check in SSMS, read-only:
+
+```sql
+USE [KhatoonEquipmentDb_Rehearsal];
+SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;
+SELECT OBJECT_ID('dbo.Customers') AS CustomersTable, OBJECT_ID('dbo.CustomerOtps') AS OtpTable;
+```
+
 PowerShell from project root, after backup and explicit migration on the restored copy (use a strong random temporary test key):
 
 ```powershell
@@ -45,3 +72,7 @@ The development file is only written in Development, inside OS temp, with explic
 CI uses disposable SQL Server with random secret/test phone data, creates a temporary local provider file and removes it on exit. Tests cover normalization, unauthenticated protection, CSRF, cooldown, expiry, failed attempts, single use, account reuse, profile ownership, admin/customer separation and logout. Previous phase regression and browser suites, EF model snapshot and legacy database fingerprint checks remain. No actual user database or SMS contacted.
 
 Result: pending CI.
+
+## Remaining limitations
+
+No actual SMS can be sent until a real provider and verified template are configured in a future integration step. The opt-in local adapter uses synthetic phone numbers only. Customer addresses, order/cart, phone number changes and recovery, and administrative account lifecycle UI are future features. Expired OTP state is bounded to one row per normalized phone; an operational retention cleanup for inactive rows can be added before public rollout.

@@ -163,7 +163,7 @@ try{
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
         await click('form button[type="submit"]');
-        await eventually(()=>evaluate("location.pathname.toLowerCase().replace(/\/$/,'')==='/customer'&&document.readyState==='complete'"),'customer account after OTP');
+        await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account after OTP');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-account-mobile',390);
         await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);
