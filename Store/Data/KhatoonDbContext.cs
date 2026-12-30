@@ -11,6 +11,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
+    public DbSet<HomepageProductPlacement> HomepageProductPlacements => Set<HomepageProductPlacement>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -33,6 +35,17 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
         b.Entity<PriceTier>().ToTable("PriceTiers"); b.Entity<PriceTier>().HasIndex(x => new { x.ProductVariantId, x.MinimumQuantity }).IsUnique(); b.Entity<PriceTier>().HasCheckConstraint("CK_PriceTier_Quantity", "MinimumQuantity > 0 AND (MaximumQuantity IS NULL OR MaximumQuantity >= MinimumQuantity)");
         b.Entity<Warehouse>().ToTable("Warehouses"); b.Entity<Warehouse>().HasIndex(x => x.Code).IsUnique(); b.Entity<InventoryBalance>().ToTable("InventoryBalances"); b.Entity<InventoryBalance>().HasKey(x => new { x.ProductVariantId, x.WarehouseId }); b.Entity<InventoryBalance>().Property(x => x.RowVersion).IsRowVersion(); b.Entity<InventoryBalance>().HasCheckConstraint("CK_InventoryBalance_Quantities", "OnHandQuantity >= 0 AND ReservedQuantity >= 0 AND ReservedQuantity <= OnHandQuantity");
         b.Entity<InventoryTransaction>().ToTable("InventoryTransactions");
+        b.Entity<HomepageProductPlacement>(placement =>
+        {
+            placement.ToTable("HomepageProductPlacements", table =>
+            {
+                table.HasCheckConstraint("CK_HomepageProductPlacements_Group", "[Group] IN (1, 2, 3)");
+                table.HasCheckConstraint("CK_HomepageProductPlacements_Order", "[SortOrder] >= 0 AND [SortOrder] < 8");
+            });
+            placement.HasKey(x => new { x.Group, x.ProductId });
+            placement.HasIndex(x => new { x.Group, x.SortOrder }).IsUnique();
+            placement.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+        });
         foreach (var e in b.Model.GetEntityTypes().Where(x => typeof(AuditedEntity).IsAssignableFrom(x.ClrType))) { e.FindProperty(nameof(AuditedEntity.Id))!.SetColumnType("bigint"); e.FindProperty(nameof(AuditedEntity.CreatedUtc))!.SetColumnType("datetime2"); e.FindProperty(nameof(AuditedEntity.ModifiedUtc))!.SetColumnType("datetime2"); }
     }
     public override int SaveChanges() { Stamp(); return base.SaveChanges(); }

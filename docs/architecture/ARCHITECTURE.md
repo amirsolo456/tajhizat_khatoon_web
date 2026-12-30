@@ -22,3 +22,7 @@ Flutter files are preserved as deferred future applications. They must consume t
 ## Local verification
 
 Use the installed stable .NET 10 SDK. Configure `ConnectionStrings:KhatoonEquipmentDb` through Development configuration or user secrets, then run `dotnet ef database update` only against the confirmed LocalDB development database. Review an idempotent script before SSMS execution. Do not migrate production automatically.
+
+## Homepage merchandising
+
+The homepage has three manually curated collections (best sellers, discounted products and best value). The HomepageProductPlacements join table stores group, product ID and explicit display order, with uniqueness and range constraints; it does not change product prices or infer sales/discounts. AdminOnly Razor Pages manage each collection; the write validates publication state and duplicate selections and replaces one collection in a transaction. The storefront reads all placements in a single no-tracking query and maps them to the existing catalog DTOs, excluding inactive/unpublished products. Empty sections are visible only in Development. Apply migration 202612300001_AddHomepageProductPlacements first in a confirmed test database; do not auto-migrate production.

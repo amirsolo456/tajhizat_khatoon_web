@@ -1,0 +1,45 @@
+@page
+@model Store.Pages.Admin.HomepageModel
+@{ ViewData["Title"] = "چیدمان صفحه اصلی"; }
+
+<div class="admin-title-row">
+    <div>
+        <h1>چیدمان صفحه اصلی</h1>
+        <p class="admin-muted">انتخاب و ترتیب محصولات هر بخش فروشگاه</p>
+    </div>
+    <a class="admin-button" href="/">پیش‌نمایش فروشگاه ←</a>
+</div>
+
+<nav class="admin-group-tabs" aria-label="بخش‌های صفحه اصلی">
+    @foreach (var group in HomepageGroups.All)
+    {
+        <a asp-page="/Admin/Homepage" asp-route-group="@group.Key"
+           class="admin-group-tab @(Model.Group == group.Key ? "active" : "")"
+           aria-current="@(Model.Group == group.Key ? "page" : null)">@group.Title</a>
+    }
+</nav>
+
+@if (Model.SavedMessage is not null)
+{
+    <p class="admin-success" role="status">@Model.SavedMessage</p>
+}
+
+<form method="post" class="admin-form homepage-admin-form">
+    <input type="hidden" asp-for="Group"/>
+    <h2>@Model.Definition.Title</h2>
+    <p class="admin-muted">@Model.Definition.AdminHint</p>
+    <p class="admin-muted">حداکثر ۸ محصول. ترتیب نمایش بر اساس شماره جایگاه است. جایگاه خالی نمایش داده نمی‌شود.</p>
+    <div asp-validation-summary="All" class="validation"></div>
+    <div class="homepage-slot-grid">
+        @for (var i = 0; i < HomepageGroups.MaxProducts; i++)
+        {
+            <div class="homepage-slot">
+                <label asp-for="ProductIds[i]">جایگاه @(i + 1)</label>
+                <select asp-for="ProductIds[i]" asp-items="Model.ProductOptions">
+                    <option value="">بدون محصول</option>
+                </select>
+            </div>
+        }
+    </div>
+    <button class="admin-button primary" type="submit">ذخیره چیدمان</button>
+</form>
