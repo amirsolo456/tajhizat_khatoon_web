@@ -69,8 +69,13 @@ public sealed class CatalogMediaService(KhatoonDbContext db, MediaStorage storag
         if(kind=="product"&&input.ImageId.HasValue&&!await db.ProductImages.AnyAsync(x=>x.Id==input.ImageId&&x.ProductId==id&&x.IsActive&&!x.IsArchived,ct))
             return CatalogAdminResult.Reject("","تصویر متعلق به این محصول نیست یا بایگانی شده است.");
         if(kind=="product"&&remove&&!input.ImageId.HasValue)return CatalogAdminResult.Reject("","تصویر انتخاب نشده است.");
-        if(kind=="product"&&!input.ImageId.HasValue&&await db.ProductImages.CountAsync(x=>x.ProductId==id&&x.IsActive&&!x.IsArchived,ct)>=20)
-            return CatalogAdminResult.Reject("","حداکثر ۲۰ تصویر برای هر محصول مجاز است.");
+        if(kind=="product"&&!remove&&!input.ImageId.HasValue)
+        {
+            if(input.Featured&&await db.ProductImages.AnyAsync(x=>x.ProductId==id&&x.IsActive&&!x.IsArchived&&x.IsFeatured,ct))
+                return CatalogAdminResult.Reject("","تصویر کارت قبلاً تعیین شده است؛ همان تصویر را جایگزین کنید.");
+            if(!input.Featured&&await db.ProductImages.CountAsync(x=>x.ProductId==id&&x.IsActive&&!x.IsArchived&&!x.IsFeatured,ct)>=20)
+                return CatalogAdminResult.Reject("","حداکثر ۲۰ تصویر برای گالری مجاز است.");
+        }
         try
         {
             // Validate and create immutable derivatives before opening the SQL transaction.
@@ -94,17 +99,20 @@ public sealed class CatalogMediaService(KhatoonDbContext db, MediaStorage storag
                 {
                     if(image is null)
                     {
-                        if(images.Count>=20||uploaded is null)return CatalogAdminResult.Reject("","حداکثر ۲۰ تصویر برای هر محصول مجاز است.");
+                        if(uploaded is null)return CatalogAdminResult.Reject("","انتخاب فایل ضروری است.");
+                        if(input.Featured&&images.Any(x=>x.IsFeatured))return CatalogAdminResult.Reject("","تصویر کارت قبلاً تعیین شده است؛ آن را جایگزین کنید.");
+                        if(!input.Featured&&images.Count(x=>!x.IsFeatured)>=20)return CatalogAdminResult.Reject("","حداکثر ۲۰ تصویر گالری مجاز است.");
                         image=new ProductImage{ProductId=id};db.ProductImages.Add(image);images.Add(image);
                     }
+                    else if(image.IsFeatured!=input.Featured)return CatalogAdminResult.Reject("","نوع تصویر کارت یا گالری قابل تغییر نیست؛ از بخش مربوط استفاده کنید.");
                     if(uploaded is not null){image.FileReference=uploaded.FileReference;image.DerivativeReference=uploaded.DerivativeReference;}
-                    image.AlternativeText=alt;image.DisplayOrder=input.Order;image.IsFeatured=input.Featured;
+                    image.AlternativeText=alt;image.DisplayOrder=input.Featured?0:input.Order;image.IsFeatured=input.Featured;
                     if(input.Featured)foreach(var other in images.Where(x=>x!=image))other.IsFeatured=false;
                 }
-                // Exactly one featured image, if the gallery has active images.
-                var featured=images.Where(x=>x.IsFeatured).OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).FirstOrDefault()
-                    ??images.OrderBy(x=>x.DisplayOrder).ThenBy(x=>x.Id).FirstOrDefault();
-                foreach(var item in images)item.IsFeatured=item==featured;
+                // A gallery photo is never promoted implicitly to the dedicated card image.
+                // Repair any pre-existing duplicate featured flags without deleting media.
+                var featured=images.Where(x=>x.IsFeatured).OrderBy(x=>x.Id).FirstOrDefault();
+                foreach(var item in images.Where(x=>x.IsFeatured&&x!=featured))item.IsFeatured=false;
             }
             else if(entity is Data.Category cat)cat.ImageReference=remove?null:uploaded!.FileReference;
             else if(entity is Brand brand)brand.LogoReference=remove?null:uploaded!.FileReference;

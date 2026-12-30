@@ -1,24 +1,31 @@
 @model ProductMedia
 @{
     var p=Model.Product;
-    var primary=p.Images?.FirstOrDefault();
+    var albumImages=p.GalleryImages??[];
+    var items=albumImages.Select(x=>new {Url=x.Url,Thumbnail=x.ThumbnailUrl,Title=x.AlternativeText,Video=false,Order=x.DisplayOrder})
+        .OrderBy(x=>x.Order).ThenBy(x=>x.Video).ToList();
+    var first=items.FirstOrDefault();
 }
-<div class="product-gallery">
-    @if(primary is not null)
+<div class="product-gallery" data-product-gallery="@(Model.Detail?"true":null)">
+    @if(!Model.Detail&&p.CardImage is {} card)
     {
-        <div class="media real-media">
-            @if(Model.Detail){<img src="@primary.Url" alt="@primary.AlternativeText" decoding="async" width="640" height="640"/>}
-            else {<img src="@primary.ThumbnailUrl" alt="@primary.AlternativeText" loading="lazy" decoding="async" width="400" height="400"/>}
+        <div class="media real-media"><img src="@card.ThumbnailUrl" alt="@card.AlternativeText" loading="lazy" decoding="async" width="400" height="400"/></div>
+    }
+    else if(Model.Detail&&first is not null)
+    {
+        <div class="media real-media" data-gallery-stage>
+            <img src="@first.Url" alt="@first.Title" decoding="async" width="640" height="640"/>
         </div>
-        @if(Model.Detail&&p.Images is {Count:>1})
-        {
-            <div class="gallery-thumbnails">
-                @foreach(var photo in p.Images.Skip(1))
-                {
-                    <a href="@photo.Url"><img src="@photo.ThumbnailUrl" alt="@photo.AlternativeText" loading="lazy" decoding="async" width="100" height="100"/></a>
-                }
-            </div>
-        }
+        <div class="gallery-thumbnails" aria-label="آلبوم تصاویر">
+            @foreach(var item in items)
+            {
+                <button type="button" class="gallery-select" aria-pressed="@(item==first?"true":"false")" aria-label="@item.Title"
+                    data-gallery-image="@item.Url" data-gallery-alt="@item.Title">
+                    <img src="@item.Thumbnail" alt="" loading="lazy" decoding="async" width="100" height="100"/>
+                </button>
+            }
+        </div>
+        <noscript><div>@foreach(var item in items){<a href="@item.Url">@item.Title</a> <span> | </span>}</div></noscript>
     }
     else {<div class="media"><partial name="_Icon" model="p.Category"/><small>طرح نمونه</small></div>}
 </div>

@@ -41,3 +41,7 @@ Warehouse and inventory workflows reuse the shared RTL form, status, button and 
 ## 006-E media components
 
 `_AdminImageUploader` and `_AdminImageGallery` are reused for product gallery, category and brand references. Shared controls edit alt, display order and featured selection; the shared confirmation button removes media from display without physical deletion. `_Media` remains the single public product presentation: cards load only the featured thumbnail lazily, details use the optimized image and additional lazy thumbnail links. Category cards and brand cards retain labeled fallbacks. All public CSS is generated from design/store.css.
+
+## 006-E feedback: card and gallery separation
+
+The existing ProductImages.IsFeatured flag designates the single dedicated card image; other photos are independent detail-gallery entries. No gallery photo is promoted automatically. The editor uses separate forms for both roles, links from product list/edit, and opens after saving a draft. The detail album has a keyboard-operable thumbnail selector loaded only on detail pages.

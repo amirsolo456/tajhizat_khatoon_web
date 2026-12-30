@@ -77,3 +77,5 @@ h3{font-size:.92rem;min-height:3.6em}
 .brand-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--gap);text-align:center}
 .brand-card img{max-width:100%;object-fit:contain}
 .category-detail-image{object-fit:contain;max-width:100%;margin-bottom:var(--gap)}
+.gallery-select{padding:4px;border:2px solid transparent;border-radius:var(--radius);background:var(--background);cursor:pointer}
+.gallery-select[aria-pressed="true"],.gallery-select:focus-visible{border-color:var(--primary)}

@@ -32,17 +32,17 @@ for(const invalid of [{data:Buffer.from('MZ executable'),name:'evil.png'},{data:
 const tooLarge=await mediaForm(path,{data:Buffer.alloc(10*1024*1024+1),name:'oversize.png'});
 assert.ok([400,413,302].includes(tooLarge.status),'file byte limit rejected');
 assert.equal(rows(await page(path)).length,0);
-assert.equal((await mediaForm(path,{data:png,order:5})).status,302);
+assert.equal((await mediaForm(path,{data:png,order:5,featured:true})).status,302);
 let current=rows(await page(path));assert.equal(current.length,1);const original=current[0];
 assert.match(original.thumb,/^[a-f0-9]{32}-thumb\.webp$/);
 assert.equal((await fetch(base+'/media/'+original.thumb)).status,404,'draft media private');
 let served=await request('/admin/media/file/'+original.thumb);assert.equal(served.status,200);assert.equal(served.headers.get('content-type'),'image/webp');assert.equal(served.headers.get('x-content-type-options'),'nosniff');assert.equal(Buffer.from(await served.arrayBuffer()).subarray(8,12).toString(),'WEBP');
-assert.equal((await mediaForm(path,{data:jpeg,name:'photo.jpeg',order:1,featured:true,alt:'Second synthetic'})).status,302);
+assert.equal((await mediaForm(path,{data:jpeg,name:'photo.jpeg',order:1,alt:'Second synthetic'})).status,302);
 assert.equal((await mediaForm(path,{data:webp,name:'photo.webp',order:2,alt:'Third synthetic'})).status,302);
-current=rows(await page(path));assert.equal(current.length,3);assert.notEqual(current[0].id,original.id);
+current=rows(await page(path));assert.equal(current.length,3);assert.equal(current[0].id,original.id,'card remains separate from gallery');
 const revision=field(await page(path),'Input.Revision');
 assert.equal((await mediaForm(path,{imageId:original.id,data:png,alt:'Replacement synthetic',featured:true,revision})).status,302);
-assert.equal((await mediaForm(path,{imageId:original.id,data:png,alt:'Stale synthetic',revision})).status,302);
+assert.equal((await mediaForm(path,{imageId:original.id,data:png,alt:'Stale synthetic',featured:true,revision})).status,302);
 current=rows(await page(path));assert.equal(current[0].id,original.id);assert.notEqual(current[0].thumb,original.thumb);
 assert.equal((await request('/admin/media/file/'+original.thumb)).status,404,'replaced reference no longer served');
 assert.equal((await mediaForm('/admin/media/category/'+categoryId,{data:png})).status,302);
@@ -50,8 +50,8 @@ assert.equal((await mediaForm('/admin/media/brand/'+brandId,{data:webp,name:'log
 const categoryRow=rows(await page('/admin/media/category/'+categoryId))[0],brandRow=rows(await page('/admin/media/brand/'+brandId))[0];
 assert.ok(categoryRow&&brandRow);
 let row=await productRow();assert.equal((await request('/admin/products?handler=Transition',{id:productId,revision:row.revision,action:'publish',__RequestVerificationToken:row.token})).status,302);
-const api=await (await fetch(base+'/api/catalog/ci-e-product')).json();assert.equal(api.images.length,3);assert.equal(api.images[0].alternativeText,'Replacement synthetic');assert.ok(api.category.imageUrl.endsWith(categoryRow.thumb));assert.ok(api.brand.logoUrl.endsWith(brandRow.thumb));
-const list=await (await fetch(base+'/api/catalog?q=CI-E-SKU')).json();assert.equal(list[0].images.length,1);
+const api=await (await fetch(base+'/api/catalog/ci-e-product')).json();assert.equal(api.images.length,3);assert.equal(api.images[0].alternativeText,'Replacement synthetic');assert.equal(api.cardImage.alternativeText,'Replacement synthetic');assert.deepEqual(api.galleryImages.map(i=>i.alternativeText),['Second synthetic','Third synthetic']);assert.ok(api.category.imageUrl.endsWith(categoryRow.thumb));assert.ok(api.brand.logoUrl.endsWith(brandRow.thumb));
+const list=await (await fetch(base+'/api/catalog?q=CI-E-SKU')).json();assert.equal(list[0].images.length,1);assert.equal(list[0].cardImage.alternativeText,'Replacement synthetic');assert.equal(list[0].galleryImages,null);
 function webpDimensions(bytes){
     for(let i=12;i+8<=bytes.length;){
         const type=bytes.subarray(i,i+4).toString(),n=bytes.readUInt32LE(i+4),start=i+8;
@@ -67,12 +67,12 @@ for(const reference of [api.images[0].url,api.images[0].thumbnailUrl,api.categor
     if(reference===api.images[0].url)assert.deepEqual(webpDimensions(bytes),[1600,800]);
     if(reference===api.images[0].thumbnailUrl)assert.deepEqual(webpDimensions(bytes),[400,200]);
 }
-const productHtml=await (await fetch(base+'/product/ci-e-product')).text();assert.ok(productHtml.includes(api.images[0].url));assert.match(productHtml,/Replacement synthetic/);
+const productHtml=await (await fetch(base+'/product/ci-e-product')).text();assert.ok(productHtml.includes(api.galleryImages[0].url));assert.match(productHtml,/Second synthetic/);assert.ok(!productHtml.includes(api.cardImage.url),'card image never appears in detail album');assert.ok(productHtml.includes('data-gallery-image'));
 const publicList=await (await fetch(base+'/products?q=CI-E-SKU')).text();assert.ok(publicList.includes(api.images[0].thumbnailUrl));assert.match(publicList,/loading="lazy"/);
 const home=await (await fetch(base+'/')).text();assert.ok(home.includes(api.category.imageUrl));assert.ok(home.includes(api.brand.logoUrl));
 assert.equal((await fetch(base+'/media/not-an-image.exe')).status,404);
 assert.equal((await mediaForm(path,{imageId:original.id,handler:'Remove'})).status,302);
-assert.equal((await fetch(base+api.images[0].url)).status,404);assert.equal(rows(await page(path)).length,2);
+assert.equal((await fetch(base+api.images[0].url)).status,404);assert.equal(rows(await page(path)).length,2);const afterCard=await (await fetch(base+'/api/catalog/ci-e-product')).json();assert.equal(afterCard.cardImage,null);assert.equal(afterCard.galleryImages.length,2,'no gallery photo promoted after card removal');
 row=await productRow();assert.equal((await request('/admin/products?handler=Transition',{id:productId,revision:row.revision,action:'unpublish',__RequestVerificationToken:row.token})).status,302);
 assert.equal((await fetch(base+'/product/ci-e-product')).status,404);
 assert.equal((await fetch(base+'/media/'+rows(await page(path))[0].thumb)).status,404);

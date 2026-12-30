@@ -13,3 +13,4 @@ public sealed record ProductEditorForm(Services.ProductEditorInput Input, IReadO
     IReadOnlyList<Services.AdminCatalogOption> Brands, bool IsEdit, IReadOnlyList<string> Skus);
 
 public sealed record InventoryFilterModel(string? Query,long? WarehouseId,IReadOnlyList<Services.InventoryWarehouseOption> Warehouses,string? Value,bool Movements);
+public sealed record AdminMediaEditorForm(string Kind,long Revision,bool Archived,bool Featured,Store.Services.MediaRow? Row=null,int SuggestedOrder=0);

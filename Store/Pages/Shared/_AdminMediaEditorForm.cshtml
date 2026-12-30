@@ -1,0 +1,32 @@
+@model AdminMediaEditorForm
+@{
+    var product=Model.Kind=="product";
+    var row=Model.Row;
+    var id=row?.Id.ToString()??(Model.Featured?"card-new":"gallery-new");
+}
+<section class="admin-media-row" data-image-id="@row?.Id">
+    @if(row is not null){<partial name="_AdminImageGallery" model="row"/>}
+    @if(!Model.Archived)
+    {
+        <form method="post" enctype="multipart/form-data" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+            <input type="hidden" name="Input.Revision" value="@Model.Revision"/>
+            @if(product){
+                <input type="hidden" name="Input.Featured" value="@(Model.Featured?"true":"false")"/>
+                @if(row is not null){<input type="hidden" name="Input.ImageId" value="@row.Id"/>}
+            }
+            <partial name="_AdminImageUploader" model='new AdminField("Input.File",row is null?"انتخاب فایل تصویر":"انتخاب فایل جایگزین",Required:row is null||!product,Id:$"file-{id}")'/>
+            @if(product){
+                <partial name="_AdminTextField" model='new AdminField("Input.Alt","متن جایگزین تصویر",row?.Alt,Required:true,Id:$"alt-{id}")'/>
+                @if(!Model.Featured){<partial name="_AdminNumberField" model='new AdminField("Input.Order","ترتیب نمایش",(row?.Order??Model.SuggestedOrder).ToString(),Required:true,Min:"0",Max:"10000",Id:$"order-{id}")'/>}
+            }
+            <partial name="_AdminButton" model='new ActionButton(row is null?"بارگذاری تصویر":"ذخیره / جایگزینی",CssClass:"admin-button primary")'/>
+        </form>
+        @if(row is not null){
+            <form method="post" asp-page-handler="Remove" asp-antiforgery="true">
+                <input type="hidden" name="Input.Revision" value="@Model.Revision"/>
+                @if(product){<input type="hidden" name="Input.ImageId" value="@row.Id"/>}
+                <partial name="_AdminButton" model='new ActionButton("حذف از نمایش",CssClass:"admin-button",Confirmation:"تصویر از نمایش خارج شود؟ فایل موجود حذف فیزیکی نمی‌شود.")'/>
+            </form>
+        }
+    }
+</section>

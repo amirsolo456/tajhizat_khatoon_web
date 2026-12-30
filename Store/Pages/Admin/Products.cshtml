@@ -42,6 +42,7 @@
                         @if (item.Status != "archived")
                         {
                             <partial name="_AdminButton" model='new ActionButton("ویرایش", $"/admin/products/edit/{item.Id}", CssClass: "admin-button")' />
+                            <partial name="_AdminButton" model='new ActionButton("مدیریت تصاویر", $"/admin/media/product/{item.Id}", CssClass: "admin-button")' />
                             <form method="post" asp-page-handler="Duplicate" asp-antiforgery="true"><input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="revision" value="@item.Revision"/><partial name="_AdminButton" model='new ActionButton("تکثیر", CssClass: "admin-button")' /></form>
                         }
                         @foreach (var (action, label) in actions)
