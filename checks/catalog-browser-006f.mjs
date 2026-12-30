@@ -163,7 +163,12 @@ try{
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
         await click('form button[type="submit"]');
-        await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account after OTP');
+        await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'storefront home after verified OTP');
+        await evaluate('document.fonts.ready.then(()=>true)');
+        await layout('customer-home-after-login-mobile',390);
+        assert.equal(await evaluate("document.querySelector('header a[href=\"/customer\"]')?.textContent.trim().includes('حساب کاربری')"),true);
+        await click('header a[href="/customer"]');
+        await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account via header');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-account-mobile',390);
         await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);

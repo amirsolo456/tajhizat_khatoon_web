@@ -16,7 +16,7 @@ public sealed class LoginModel(CustomerPhoneAuth auth,IDataProtectionProvider pr
     [BindProperty,Required(ErrorMessage="شماره موبایل را وارد کنید.")] public string Phone {get;set;}="";
     public bool Enabled=>auth.Enabled;
     public async Task<IActionResult> OnGetAsync()
-        =>(await HttpContext.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded?RedirectToPage("/Customer/Index"):Page();
+        =>(await HttpContext.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded?LocalRedirect("/"):Page();
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if(!ModelState.IsValid)return Page();

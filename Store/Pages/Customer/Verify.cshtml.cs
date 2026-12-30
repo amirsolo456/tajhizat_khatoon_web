@@ -39,7 +39,7 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
                 var identity=new ClaimsIdentity([new Claim(CustomerPhoneAuth.CustomerClaim,customer.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))],CustomerPhoneAuth.Scheme);
                 await HttpContext.SignInAsync(CustomerPhoneAuth.Scheme,new ClaimsPrincipal(identity),new AuthenticationProperties{IsPersistent=true});
                 Response.Cookies.Delete(LoginModel.ChallengeCookie,new CookieOptions{Path="/"});
-                return RedirectToPage("/Customer/Index");
+                return LocalRedirect("/");
             }
         }
         ModelState.AddModelError("","کد نامعتبر، منقضی یا استفاده شده است. در صورت نیاز کد جدید بگیرید.");
