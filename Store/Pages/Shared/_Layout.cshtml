@@ -1,6 +1,6 @@
 @inject StorefrontPublishing Publishing
 @{
-    var noIndex = !Publishing.IndexingEnabled || Response.StatusCode >= 400
+    var noIndex = !Publishing.IndexingEnabled || Context.Response.StatusCode >= 400
         || ViewData["NoIndex"] is true || Context.Request.Path.StartsWithSegments("/components");
     var canonicalPage = ViewData["CanonicalPage"] is int p ? p : 1;
     var canonical = noIndex ? null : Publishing.CanonicalUrl(Context.Request.Path.Value ?? "/", canonicalPage);

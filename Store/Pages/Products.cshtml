@@ -2,7 +2,7 @@
 @{
     var term = Store.Services.CatalogRules.SearchText(Request.Query["q"]);
     var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
-    var result = await Catalog.SearchPageAsync(term, page: page, cancellationToken: Context.RequestAborted);
+    var result = await Catalog.SearchPageAsync(term, page: page, cancellationToken: HttpContext.RequestAborted);
     ViewData["Title"] = term.Length == 0 ? "همه محصولات" : $"نتایج جستجو برای «{term}»";
     ViewData["CanonicalPage"] = result.Page;
     if (term.Length > 0) ViewData["NoIndex"] = true;

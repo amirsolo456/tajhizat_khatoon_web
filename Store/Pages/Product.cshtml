@@ -1,6 +1,6 @@
 @page "/product/{slug}"
 @{
-    var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, Context.RequestAborted);
+    var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, HttpContext.RequestAborted);
     if (p is null) Response.StatusCode = 404;
     ViewData["Title"] = p?.Name ?? "محصول پیدا نشد";
     ViewData["Description"] = p?.Description;

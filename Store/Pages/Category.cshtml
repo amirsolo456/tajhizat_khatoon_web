@@ -1,9 +1,9 @@
 @page "/category/{slug}"
 @{
     var slug = RouteData.Values["slug"]?.ToString();
-    var c = (await Catalog.GetCategoriesAsync(Context.RequestAborted)).FirstOrDefault(x => x.Slug == slug);
+    var c = (await Catalog.GetCategoriesAsync(HttpContext.RequestAborted)).FirstOrDefault(x => x.Slug == slug);
     var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
-    var result = c is null ? null : await Catalog.SearchPageAsync(categorySlug: c.Slug, page: page, cancellationToken: Context.RequestAborted);
+    var result = c is null ? null : await Catalog.SearchPageAsync(categorySlug: c.Slug, page: page, cancellationToken: HttpContext.RequestAborted);
     if (c is null) Response.StatusCode = 404;
     ViewData["CanonicalPage"] = result?.Page ?? 1;
     ViewData["Title"] = c?.Name ?? "دسته پیدا نشد";

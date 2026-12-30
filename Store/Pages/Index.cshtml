@@ -1,8 +1,8 @@
 @page
 @{
     ViewData["Title"] = "فروشگاه تجهیزات دامداری";
-    var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted);
-    var products = await Catalog.SearchPageAsync(pageSize: 4, cancellationToken: Context.RequestAborted);
+    var categories = await Catalog.GetCategoriesAsync(HttpContext.RequestAborted);
+    var products = await Catalog.SearchPageAsync(pageSize: 4, cancellationToken: HttpContext.RequestAborted);
 }
 <partial name="_Banner"/>
 <h2 id="categories">دسته‌بندی محصولات</h2>

@@ -31,3 +31,8 @@ The dependency-free checks executable tests pure rules, not SQL or browser
 integration. The existing `design/smoke.mjs` script is for a development database
 with the nine demo products. Run it against a known HTTP dev port (or browser-trusted
 HTTPS); it is not a production health check.
+
+The initial CI restore reported vulnerable versions of Identity and PKCS. Packages
+are pinned to the serviced .NET 10.0.16 release; verify the updated restore and
+ensure the production ASP.NET Core/.NET runtime is also patched (10.0.16 or later
+servicing version). Do not rely on package upgrades alone for the host runtime.
