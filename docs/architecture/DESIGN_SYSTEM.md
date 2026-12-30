@@ -57,3 +57,13 @@ The AdminTable, AdminFilterBar and AdminTableRowActions tag helpers own repeated
 ## 007 customer account
 
 Customer login, OTP verification and profile reuse the Persian RTL AuthLayout and existing theme and shared validation/notification elements. Phone and code fields use appropriate mobile input modes, labels and autocomplete; verified phone is read-only. Header shows a customer-only account/login link without exposing or mixing the administrator session. All design assets are unchanged; Chrome acceptance covers actual login and responsive pages.
+
+## Product editor workspace and compact forms
+
+Every product-specific Razor page uses the shared ProductWorkspace shell and the same five tabs: information, media, variants/prices, specifications and variant features. Exactly one tab is selected, with the primary green background and white text. The tab strip remains in place while the admin-only script loads the server-rendered panel, and direct links work as ordinary Razor pages. Keyboard focus, RTL arrow navigation, loading/error feedback, and a warning before discarding unsaved edits are part of the component. On narrow screens the tab strip scrolls independently.
+
+Admin forms use explicit full-width grid tracks rather than inheriting storefront form alignment. Short fields are arranged in two columns on wider screens; large text areas, file uploads, sections, and isolated fields span the row. At small widths fields stack in one column. Empty validation summaries and empty field validation messages do not occupy space. Forms keep the original labels, names, constraints and server handlers. Product media card/gallery/video forms remain separate and share the same workspace.
+
+## 007 layout acceptance: symmetry and useful width
+
+Use the full useful width of panels, equal logical-side padding and consistent spacing. The admin filter bar is a shared responsive grid: two equal tracks on desktop, one on narrow mobile, lone/odd final filter spans the full row and actions align consistently. Auth pages use a centered brand and card, full-width controls and actions, no empty validation summary space. The common admin product workspace from PR #4 retains all five tabs and server-backed forms; no storefront business logic changes. These are standing design rules for later form/filter work.

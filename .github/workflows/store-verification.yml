@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007]
+    branches: [stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check]
   workflow_dispatch:
 permissions:
   contents: read

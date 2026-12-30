@@ -1,4 +1,7 @@
 @page
 @model Store.Pages.Admin.Products.SpecificationsModel
-@{ ViewData["Title"] = Model.Title; }
+@{
+    ViewData["Title"] = Model.Title;
+    if (Model.ScopeId.HasValue) ViewData["ProductWorkspace"] = new ProductWorkspace(Model.ScopeId.Value, Model.Scope.Name, "specifications");
+}
 <partial name="_MetadataAdmin" model="Model" />

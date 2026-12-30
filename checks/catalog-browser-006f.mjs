@@ -106,14 +106,67 @@ try{
     await evaluate('document.fonts.ready.then(()=>true)');
     await layout('admin-dashboard-desktop',1366,true);
     await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-desktop',1366,true);
+    async function checkFilterGrid(mobile){
+        assert.ok(await evaluate(`(()=>{
+            const f=document.querySelector('.admin-filter'), fields=[...f.querySelectorAll(':scope > .admin-field')], b=f.querySelector(':scope > .admin-button');
+            const a=fields[0].getBoundingClientRect(), c=fields[1].getBoundingClientRect(), r=f.getBoundingClientRect(), br=b.getBoundingClientRect();
+            const style=getComputedStyle(f), left=parseFloat(style.paddingLeft)+parseFloat(style.borderLeftWidth),right=parseFloat(style.paddingRight)+parseFloat(style.borderRightWidth);
+            const aligned=${mobile}?c.top>=a.bottom&&Math.abs(a.width-c.width)<2:Math.abs(a.top-c.top)<2&&Math.abs(a.width-c.width)<2;
+            return aligned&&Math.abs(br.left-r.left-left)<3&&Math.abs(r.right-br.right-right)<3&&Math.abs(left-right)<2;
+        })()`),'filter grid has equal columns, even edge spacing and full-width action');
+    }
+    await checkFilterGrid(false);
+
     const id=await evaluate("document.querySelector('tr[data-product-id]')?.dataset.productId");assert.ok(id);
     // Previous integration test deliberately unpublished this fixture; republish solely inside this disposable browser test.
     await evaluate(`(()=>{const row=document.querySelector('tr[data-product-id]');const form=[...row.querySelectorAll('form')].find(f=>f.querySelector('[name=action][value=publish]'));form.requestSubmit();return true;})()`);
     await eventually(()=>evaluate("document.querySelector('tr[data-product-id]')?.dataset.status==='published'"),'browser publish');
+    await navigate('/admin/products/edit/'+id);await layout('admin-editor-desktop',1366,true);
+    assert.ok(await evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form');
+        const grid=form.querySelector('.admin-editor-grid');
+        const cells=[...grid.querySelectorAll(':scope > .admin-field')];
+        const first=cells[0].getBoundingClientRect(),second=cells[1].getBoundingClientRect();
+        const summary=form.querySelector('.admin-validation-summary');
+        window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');
+        return Math.abs(first.top-second.top)<2&&Math.abs(first.width-second.width)<2&&
+            first.width>200&&Math.abs(form.getBoundingClientRect().width-form.parentElement.clientWidth+parseFloat(getComputedStyle(form.parentElement).paddingLeft)+parseFloat(getComputedStyle(form.parentElement).paddingRight))<4&&
+            (!summary||getComputedStyle(summary).display==='none');
+    })()`),'desktop fields share a row with no empty validation summary');
+    async function productTab(tab, marker) {
+        await click('[data-product-tab="'+tab+'"]');
+        await eventually(()=>evaluate(`(()=>{
+            const root=document.querySelector('[data-product-workspace]');
+            const chosen=[...root.querySelectorAll('[data-product-tab][aria-selected="true"]')];
+            return root===window.__khatoonEditorShell&&chosen.length===1&&chosen[0].dataset.productTab===${JSON.stringify(tab)}&&
+                getComputedStyle(chosen[0]).backgroundColor==='rgb(23, 107, 58)'&&!!root.querySelector(${JSON.stringify(marker)})&&
+                root.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false';
+        })()`),'product tab '+tab+' updates only the panel');
+    }
+    await productTab('media','#detail-gallery');await layout('admin-media-tab-desktop',1366,true);
+    await productTab('variants','[data-variant-id]');
+    // GET filter stays inside the same shell and keeps the selected tab.
+    await evaluate("document.querySelector('[data-product-panel] form[method=get]').requestSubmit()");
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&new URLSearchParams(location.search).has('q')&&document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'"),'variant filter in place');
+    await productTab('specifications','[data-product-panel] .admin-form');
+    await evaluate('history.back()');
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-workspace]').dataset.activeTab==='variants'"),'browser back restores variant tab');
+    await productTab('attributes','[data-product-panel] form');
+    await productTab('info','[name="Input.PersianName"]');
+    // Saving unchanged general information keeps the editor open with server confirmation.
+    await evaluate("document.querySelector('[data-product-panel] form').requestSubmit()");
+    await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')"),'editor POST stays in workspace');
     await navigate('/admin/media/product/'+id);await layout('admin-media-desktop',1366,true);
     await viewport(390,844);
-    await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);
+    await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);await checkFilterGrid(true);
     await navigate('/admin/products/edit/'+id);await layout('admin-editor-mobile',390,true);
+    assert.ok(await evaluate(`(()=>{
+        const cells=[...document.querySelectorAll('[data-product-panel] .admin-editor-grid > .admin-field')];
+        const first=cells[0].getBoundingClientRect(),second=cells[1].getBoundingClientRect();
+        window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');
+        return second.top>first.bottom&&Math.abs(first.width-second.width)<2;
+    })()`),'mobile fields stack without overflow');
+    await productTab('media','#detail-gallery');await layout('admin-media-tab-mobile',390,true);
     await navigate('/admin/media/product/'+id);await layout('admin-media-mobile',390,true);
     await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
     await navigate('/');await layout('store-mobile',390);
@@ -154,11 +207,19 @@ try{
     if(process.env.CustomerAuth__Provider==='Development'){
         await viewport(390,844);
         await navigate('/customer/login');await layout('customer-login-mobile',390);
+        async function authAlignment(){
+            assert.ok(await evaluate(`(()=>{
+                const f=document.querySelector('.auth-card form'),i=f.querySelector('input:not([type=hidden]):not([type=checkbox])'),b=f.querySelector('button'),r=f.getBoundingClientRect(),ir=i.getBoundingClientRect(),br=b.getBoundingClientRect();
+                const summary=f.querySelector('.validation-summary-valid');
+                return Math.abs(ir.width-r.width)<3&&Math.abs(br.width-r.width)<3&&Math.abs(ir.left-br.left)<2&&(!summary||getComputedStyle(summary).display==='none');
+            })()`),'auth controls stretch evenly and empty validation is hidden');
+        }
+        await authAlignment();
         await evaluate("document.querySelector('[name=Phone]').value='09120000004';true");
         await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'OTP verification page');
         await evaluate('document.fonts.ready.then(()=>true)');
-        await layout('customer-verify-mobile',390);
+        await layout('customer-verify-mobile',390);await authAlignment();
         const testOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000004 ')).at(-1)?.split(' ')[1];
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
@@ -170,8 +231,8 @@ try{
         await click('header a[href="/customer"]');
         await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account via header');
         await evaluate('document.fonts.ready.then(()=>true)');
-        await layout('customer-account-mobile',390);
-        await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);
+        await layout('customer-account-mobile',390);await authAlignment();
+        await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);await authAlignment();
         console.log('PASS: 007 actual customer OTP browser sign-in, RTL mobile/desktop account pages');
     }
 

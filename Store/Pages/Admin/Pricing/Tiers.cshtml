@@ -1,8 +1,8 @@
 @page
 @model Store.Pages.Admin.Pricing.TiersModel
 @using System.Globalization
-@{ViewData["Title"]="قیمت‌های پلکانی";var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var now=DateTime.UtcNow;}
-<div class="admin-title-row"><h1>قیمت پلکانی · @Model.Editor.ProductName</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به تنوع‌ها",$"/admin/products/variants?scopeId={Model.Editor.ProductId}",CssClass:"admin-button")'/></div>
+@{ViewData["Title"]="قیمت‌های پلکانی";ViewData["ProductWorkspace"]=new ProductWorkspace(Model.Editor.ProductId,Model.Editor.ProductName,"variants");var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var now=DateTime.UtcNow;}
+<div class="admin-title-row"><h2>قیمت پلکانی</h2><partial name="_AdminButton" model='new ActionButton("بازگشت به تنوع‌ها",$"/admin/products/variants?scopeId={Model.Editor.ProductId}",CssClass:"admin-button")'/></div>
 <p>کد: <bdi>@Model.Editor.Sku</bdi> · قیمت خرده: <partial name="_PriceDisplay" model="Model.Editor.RetailIrr"/></p>
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 @if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}

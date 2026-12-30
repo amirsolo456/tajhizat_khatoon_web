@@ -1,0 +1,19 @@
+@model ProductWorkspace
+@{
+    var tabs = new[] {
+        ("info", "اطلاعات محصول", $"/admin/products/edit/{Model.ProductId}"),
+        ("media", "مدیریت تصاویر", $"/admin/media/product/{Model.ProductId}"),
+        ("variants", "مدیریت تنوع و قیمت", $"/admin/products/variants?scopeId={Model.ProductId}"),
+        ("specifications", "مدیریت مشخصات فنی", $"/admin/products/specifications?scopeId={Model.ProductId}"),
+        ("attributes", "ویژگی‌های تنوع", $"/admin/products/attributes?scopeId={Model.ProductId}")
+    };
+}
+<div class="product-tabs" role="tablist" aria-label="بخش‌های ویرایش محصول" aria-orientation="horizontal">
+    @foreach (var (key, label, url) in tabs)
+    {
+        var active = Model.ActiveTab == key;
+        <a id="product-tab-@key" class="product-tab" role="tab" href="@url"
+           data-product-tab="@key" aria-controls="product-editor-panel"
+           aria-selected="@(active ? "true" : "false")" tabindex="@(active ? 0 : -1)">@label</a>
+    }
+</div>

@@ -1,9 +1,9 @@
 @page
 @model Store.Pages.Admin.Products.AttributesModel
-@{ViewData["Title"]="ویژگی‌های تنوع";
+@{ViewData["Title"]="ویژگی‌های تنوع";ViewData["ProductWorkspace"]=new ProductWorkspace(Model.ScopeId,Model.Editor.ProductName,"attributes");
 var variants=Model.Editor.Variants.Select(v=>new AdminOption(v.Id.ToString(),v.Name+(v.Eligible?"":" (غیرفعال)"),v.Id==Model.VariantId)).ToList();
 var values=Model.Editor.Choices.Select(v=>new AdminOption(v.Id.ToString(),v.Label+(v.Eligible?"":" (غیرفعال؛ اتصال قبلی)"),Model.ValueIds.Contains(v.Id))).ToList();}
-<div class="admin-title-row"><h1>ویژگی‌های تنوع · @Model.Editor.ProductName</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به محصول",$"/admin/products/edit/{Model.ScopeId}",CssClass:"admin-button")'/></div>
+<h2 class="product-panel-title">ویژگی‌های تنوع</h2>
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 <form method="get" admin-filter-bar><input type="hidden" name="scopeId" value="@Model.ScopeId"/><partial name="_AdminSearchableSelect" model='new AdminSelectModel("variantId","تنوع (SKU)",variants)'/><partial name="_AdminButton" model='new ActionButton("انتخاب",CssClass:"admin-button")'/></form>
 <form method="post" asp-antiforgery="true" class="admin-form">
