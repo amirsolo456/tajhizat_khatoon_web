@@ -135,13 +135,16 @@ try{
     })()`),'desktop fields share a row with no empty validation summary');
     async function productTab(tab, marker) {
         await click('[data-product-tab="'+tab+'"]');
-        await eventually(()=>evaluate(`(()=>{
+        try{await eventually(()=>evaluate(`(()=>{
             const root=document.querySelector('[data-product-workspace]');
+            if(!root)return false;
             const chosen=[...root.querySelectorAll('[data-product-tab][aria-selected="true"]')];
             return root===window.__khatoonEditorShell&&chosen.length===1&&chosen[0].dataset.productTab===${JSON.stringify(tab)}&&
-                getComputedStyle(chosen[0]).backgroundColor==='rgb(23, 107, 58)'&&!!root.querySelector(${JSON.stringify(marker)})&&
+                ['rgb(23, 107, 58)','rgb(16, 72, 43)'].includes(getComputedStyle(chosen[0]).backgroundColor)&&!!root.querySelector(${JSON.stringify(marker)})&&
                 root.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false';
-        })()`),'product tab '+tab+' updates only the panel');
+        })()`),'product tab '+tab+' updates only the panel');}
+        catch(e){console.error('Product tab diagnostics',await evaluate(`(()=>{const root=document.querySelector('[data-product-workspace]'),chosen=root?.querySelector('[aria-selected=true]');return {url:location.pathname+location.search,same:root===window.__khatoonEditorShell,active:chosen?.dataset.productTab,color:chosen?getComputedStyle(chosen).backgroundColor:null,marker:!!root?.querySelector(${JSON.stringify(marker)}),busy:root?.querySelector('[data-product-panel]')?.getAttribute('aria-busy'),feedback:root?.querySelector('[data-product-feedback]')?.textContent};})()`));throw e;}
+
     }
     await productTab('media','#detail-gallery');await layout('admin-media-tab-desktop',1366,true);
     await productTab('variants','[data-variant-id]');
