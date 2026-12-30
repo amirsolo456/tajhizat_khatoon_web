@@ -35,3 +35,51 @@ jobs:
           git check-ignore -v .vs/test.tmp
           git check-ignore -v Microsoft/Windows/PowerShell/cache
           git check-ignore -v Store/bin/test.dll
+
+      - name: Run disposable SQL Server integration check
+        shell: bash
+        run: |
+          set -euo pipefail
+          db_password="Kht1!$(openssl rand -hex 20)"
+          admin_password="Kht1!$(openssl rand -hex 20)"
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$admin_password"
+          server_pid=""
+          cleanup() {
+            if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; fi
+            docker rm -f khatoon-ci-sql >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker run --detach --rm --name khatoon-ci-sql \
+            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$db_password" \
+            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e "SQLCMDPASSWORD=$db_password" khatoon-ci-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q "SELECT 1" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then docker logs khatoon-ci-sql; exit 1; fi
+          export ASPNETCORE_ENVIRONMENT=Development
+          export ConnectionStrings__KhatoonEquipmentDb="Server=127.0.0.1,1433;Database=KhatoonDisposableCi;User ID=sa;Password=$db_password;Encrypt=True;TrustServerCertificate=True"
+          export Catalog__SeedDemoData=true
+          export AdminBootstrap__Email=ci-admin@example.invalid
+          export AdminBootstrap__Password="$admin_password"
+          export KHATOON_INTEGRATION_TEST=disposable-ci
+          cd Store
+          dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187 > "$RUNNER_TEMP/khatoon-server.log" 2>&1 &
+          server_pid=$!
+          cd ..
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
+          if ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs; then
+            cat "$RUNNER_TEMP/khatoon-server.log"
+            exit 1
+          fi
