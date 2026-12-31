@@ -247,3 +247,54 @@ console.log(sql('late-payment'));assert.equal(physical(state()),beforePhysical);
 assert.match(await receipt(winner,latePath),/data-order-status="Expired"/);
 console.log(sql('invariants'));console.log(sql('history'));
 console.log('PASS: 008-G exact revision and displayed identity, stale/foreign address, same-token parallel retry, alternate-tab refill, competing inventory adjustment, dual cancellation, late payment and persisted conservation invariants');
+
+// A multi-SKU order must be all-or-nothing even if the second SKU is depleted
+// after review. Use the existing independent synthetic root variant and real
+// administrator adjustment form, then restore inventory by the same endpoint.
+const rootVariant=p.variants.find(v=>v.sku==='CI-C-ROOT');assert.ok(rootVariant);
+const available=async id=>(await(await fetch(base+'/api/catalog/ci-c-test')).json()).variants.find(v=>v.id===id).availableQuantity;
+const rootStock=await available(rootVariant.id),newStock=await available(variant.id);
+assert.ok(rootStock>=1&&newStock>=1);
+const defaultWarehouse=beforeHardening.balances[0].warehouse;
+const rootAdjust='/admin/inventory/adjust?variantId='+rootVariant.id+'&warehouseId='+defaultWarehouse;
+async function rootMovement(kind,quantity){
+    const html=await page(admin,rootAdjust);
+    return admin.request(rootAdjust,{VariantId:String(rootVariant.id),WarehouseId:String(defaultWarehouse),'Input.OperationId':field(html,'Input.OperationId'),'Input.ExpectedVersion':field(html,'Input.ExpectedVersion'),
+        'Input.Kind':kind,'Input.Quantity':String(quantity),'Input.Reason':'CI multi-SKU atomic checkout',__RequestVerificationToken:token(html)});
+}
+await add(winner,1);
+const rootPage=await page(winner,'/product/ci-c-test?variantId='+rootVariant.id);
+assert.equal((await winner.request('/cart?handler=Add',{variantId:String(rootVariant.id),quantity:'1',productSlug:p.slug,__RequestVerificationToken:token(rootPage)})).status,302);
+const multiOld=await checkout(winner),multiCount=state().orders.length;
+assert.equal((await rootMovement('Reduction',rootStock)).status,302);assert.equal(await available(rootVariant.id),0);
+try{
+    assert.equal(receiptPath(await place(winner,multiOld)),'/cart','shortage on second SKU rejects whole order');
+    assert.equal(state().orders.length,multiCount);assert.equal(held(state()),0);assert.equal(await available(variant.id),newStock);
+    assert.equal(await cartQuantity(winner),1,'first line survives rejected multi-line checkout');
+    assert.match(await page(winner,'/cart'),new RegExp('data-cart-variant="'+rootVariant.id+'" data-cart-quantity="1"'));
+}finally{
+    assert.equal((await rootMovement('Intake',rootStock)).status,302);
+}
+const multiFresh=await checkout(winner),multiCart=await page(winner,'/cart');
+const multiTotal=Number(multiCart.match(/data-cart-final-irr="(\d+)"/)[1]);
+const multiPath=receiptPath(await place(winner,multiFresh));assert.match(multiPath,/^\/cart\/order\/KH-/);
+const multiReceipt=await receipt(winner,multiPath);assert.match(multiReceipt,/CI-C-ROOT/);assert.match(multiReceipt,/CI-C-NEW/);
+assert.match(multiReceipt,new RegExp('data-order-total-irr="'+multiTotal+'"'));
+assert.equal(await available(rootVariant.id),rootStock-1);assert.equal(await available(variant.id),newStock-1);
+const multiCancel=await page(winner,multiPath+'?confirmCancel=true');
+assert.equal((await winner.request(multiPath+'?handler=Cancel',{__RequestVerificationToken:token(multiCancel)})).status,302);
+assert.equal(await available(rootVariant.id),rootStock);assert.equal(await available(variant.id),newStock);
+assert.equal(await cartQuantity(winner),0);
+console.log(sql('invariants'));console.log(sql('history'));
+console.log('PASS: multi-SKU checkout is atomic on second-SKU depletion; both actual lines, exact total and full release verified');
+
+// Real authenticated account without an address cannot obtain an attempt token
+// or create an order through forced POST, while its ordinary cart is preserved.
+const noAddress=session();await signIn(noAddress,'09120000024');await add(noAddress,1);
+await page(noAddress,'/cart');const noAddressReview=await page(noAddress,'/cart/checkout');
+assert.doesNotMatch(noAddressReview,/name="checkoutToken"/);
+const noAddressCount=state().orders.length;
+assert.equal(receiptPath(await place(noAddress,{checkoutToken:'forged',addressKey:'',__RequestVerificationToken:token(noAddressReview)})),'/cart');
+assert.equal(state().orders.length,noAddressCount);assert.equal(await cartQuantity(noAddress),1);
+await cartChange(noAddress,'Remove');
+console.log('PASS: authenticated customer without delivery address cannot create order; cart retained');
