@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {runInNewContext} from 'node:vm';
 import {spawn} from 'node:child_process';
 import {mkdtemp,readFile,mkdir,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -187,6 +188,19 @@ try{
         for(const icon of manifest.icons){const r=await fetch(base+icon.src);assert.equal(r.status,200);const data=Buffer.from(await r.arrayBuffer());assert.equal(data.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(data.readUInt32BE(20),Number(icon.sizes.split('x')[1]));}
         await eventually(()=>evaluate("navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')"),'actual secure-context worker controls app');
         assert.deepEqual(await evaluate('caches.keys()'),[],'worker keeps no cache storage');
+        const manifestInfo=await command('Page.getAppManifest');
+        assert.ok(manifestInfo.url.endsWith('/manifest.webmanifest')&&!manifestInfo.errors.some(x=>x.critical),'Chrome parses the native app manifest without critical errors');
+        const worker=await fetch(base+'/sw.js');assert.equal(worker.status,200);assert.match(worker.headers.get('cache-control'),/no-store/);
+        const handlers={};let fetched=0;
+        runInNewContext(await worker.text(),{self:{location:{origin:base},addEventListener:(name,fn)=>handlers[name]=fn},URL,Response,fetch:()=>{fetched++;return Promise.reject(new Error('offline'));}});
+        for(const [path,method,mode] of [['/cart','GET','navigate'],['/customer','GET','navigate'],['/customer/verify','POST','navigate'],['/admin','GET','navigate'],['/api/catalog','GET','cors'],['/payment','GET','navigate'],['/products','POST','navigate'],['/images/pwa/icon-192.png','GET','no-cors']]){
+            let intercepted=false;handlers.fetch({request:{url:base+path,method,mode},respondWith:()=>{intercepted=true;}});
+            assert.equal(intercepted,false,path+' worker never intercepts sensitive/mutation/subresource paths');
+        }
+        let offline;handlers.fetch({request:{url:base+'/products',method:'GET',mode:'navigate'},respondWith:r=>offline=r});
+        const offlineResponse=await offline;assert.equal(fetched,1);assert.equal(offlineResponse.status,503);assert.equal(offlineResponse.headers.get('cache-control'),'no-store');assert.match(await offlineResponse.text(),/اتصال اینترنت برقرار نیست/);
+        console.log('PASS: offline worker only public GET navigation fallback and never sensitive requests or mutations');
+
         assert.ok(await evaluate("isSecureContext&&document.querySelector('link[rel=manifest]').getAttribute('href')==='/manifest.webmanifest'"),'actual manifest and secure localhost');
         const mode=await appMode();
         for(const width of [320,390,430]){
@@ -634,6 +648,8 @@ try{
             // old document and verify its record after the browser commits.
             await evaluate(`(()=>{sessionStorage.removeItem('khatoon-skeleton-ci');const o=document.querySelector('[data-store-loading]');const record=()=>{if(!o.hidden&&getComputedStyle(o).visibility==='visible'&&getComputedStyle(o).display!=='none'){sessionStorage.setItem('khatoon-skeleton-ci',o.dataset.loadingKind);}};o.addEventListener('animationend',record);new MutationObserver(record).observe(document.querySelector('[data-store-main]'),{attributes:true,attributeFilter:['aria-busy']});return true;})()`);
             heldDocument=null;holdDocument=true;
+            // Inspect the network boundary rather than a service-worker initiated fetch.
+            await command('Network.setBypassServiceWorker',{bypass:true});
             await command('Fetch.enable',{patterns:[{urlPattern:base+path,resourceType:'Document',requestStage:'Request'}]});
             try{
                 await click(selector);
@@ -644,6 +660,7 @@ try{
                 holdDocument=false;
                 if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});
                 await command('Fetch.disable');heldDocument=null;
+                await command('Network.setBypassServiceWorker',{bypass:false});
             }
             await eventually(()=>evaluate("document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'destination loaded and placeholder cleared');
             const marker=await evaluate("sessionStorage.getItem('khatoon-skeleton-ci')");
