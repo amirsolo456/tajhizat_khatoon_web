@@ -19,7 +19,7 @@ public sealed class IndexModel(KhatoonDbContext db,CustomerDisplayNameService na
     [TempData] public string? Notice {get;set;}
     private long Id=>long.Parse(User.FindFirst(CustomerPhoneAuth.CustomerClaim)!.Value,System.Globalization.CultureInfo.InvariantCulture);
 
-    private void DisplayDetails(Customer customer)
+    private void DisplayDetails(Store.Data.Customer customer)
     {
         DisplayName=customer.DisplayName;
         DisplayRevision=customer.DisplayNameDecisionUtc?.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture)??"";
