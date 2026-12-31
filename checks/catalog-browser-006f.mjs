@@ -469,6 +469,7 @@ try{
             })()`),'auth controls stretch evenly and empty validation is hidden');
         }
         await authAlignment();
+        let desktopLoginHeight;
         async function authGlassCapture(step,width){
             await viewport(width,width<600?844:1000);
             await layout('customer-auth-'+step+'-'+width,width);
@@ -477,11 +478,15 @@ try{
                 const r=e=>e.getBoundingClientRect(),panel=document.querySelector('.customer-login-panel'),welcome=document.querySelector('.customer-auth-welcome'),img=document.querySelector('.customer-auth-background');
                 await img.decode();const pr=r(panel),wr=r(welcome);
                 return {glass:document.body.classList.contains('customer-auth-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),footer:!!document.querySelector('.home-footer'),
-                    image:img.naturalWidth,step:panel.dataset.authStep,panel:{left:pr.left,right:pr.right,width:pr.width},welcome:{left:wr.left,right:wr.right,display:getComputedStyle(welcome).display},
+                    image:img.naturalWidth,step:panel.dataset.authStep,panel:{left:pr.left,right:pr.right,width:pr.width,height:pr.height},welcome:{left:wr.left,right:wr.right,display:getComputedStyle(welcome).display},
                     viewport:document.documentElement.clientWidth,robots:document.querySelector('meta[name=robots]').content};
             })()`);
             assert.ok(state.glass&&state.header&&state.footer&&state.image>=1200&&state.step===step&&state.robots.includes('noindex'),'actual shared glass auth shell '+JSON.stringify(state));
-            if(width>900)assert.ok(state.welcome.display!=='none'&&state.welcome.right<=state.panel.left,'welcome left, panel right');
+            if(width>900){
+                assert.ok(state.welcome.display!=='none'&&state.welcome.right<=state.panel.left,'welcome left, panel right');
+                if(step==='login')desktopLoginHeight=state.panel.height;
+                else assert.ok(Math.abs(state.panel.height-desktopLoginHeight)<24,'consistent desktop auth panels '+JSON.stringify({login:desktopLoginHeight,verify:state.panel.height}));
+            }
             else assert.ok(state.welcome.display==='none'&&Math.abs(state.panel.left-(state.viewport-state.panel.right))<4,'centered mobile panel');
             const metrics=await command('Page.getLayoutMetrics');
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
