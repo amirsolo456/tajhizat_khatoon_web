@@ -57,8 +57,11 @@ internal static class B3b1Checks
             var other=new Customer{Phone="+989120000062"};
             var product=new Product{PersianName="Fixture",Slug="b3b1-fixture",IsPublished=true};
             var warehouse=new Warehouse{Name="Fixture",Code="B3B1"};
+            var category=new Category{DisplayName="Fixture",Slug="b3b1-category"};
             var admin=new AdminUser{UserName="B3B1-fixture"};
-            db.AddRange(user,other,product,warehouse,admin);await db.SaveChangesAsync();
+            db.AddRange(user,other,product,warehouse,admin,category);await db.SaveChangesAsync();
+            db.ProductCategories.Add(new ProductCategory{ProductId=product.Id,CategoryId=category.Id});
+            await db.SaveChangesAsync();
             var variant=new ProductVariant{ProductId=product.Id,Sku="B3B1",RetailPriceIrr=100000};
             var address=new CustomerAddress{CustomerId=user.Id,Title="fixture",RecipientName="fixture",RecipientPhone=user.Phone,
                 Province="زنجان",City="زنجان",AddressLine="fixture",PostalCode="1234567890"};
@@ -104,6 +107,7 @@ internal static class B3b1Checks
             {
                 await using var c=Open();var ctx=Context();var session=new CartSession(protection,env);
                 var view=await new CartService(c,session,new InventoryService(c),new PricingService()).ReadAsync(ctx,ct);
+                Check(view.Amounts?.TotalIrr==200000&&!view.NeedsReview,"fixture cart saleable through real catalog category and inventory");
                 new CartPriceReview(protection,env).Observe(ctx,view);
                 return ctx.Response.Headers.SetCookie.Single()!.Split(';')[0];
             }
