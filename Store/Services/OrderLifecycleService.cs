@@ -80,8 +80,9 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
             if(latePayment)return new(OrderOutcome.Conflict,"مهلت رزرو پایان یافته؛ پرداخت پذیرفته نشد.",order.Number);
             return new(OrderOutcome.Saved,target==OrderStatus.Expired?"رزرو منقضی و موجودی آزاد شد.":target==OrderStatus.Cancelled?"سفارش لغو و موجودی آزاد شد.":"گردش کسر موجودی ثبت شد.",order.Number);
         }
-        catch(DbUpdateException){db.ChangeTracker.Clear();return new(OrderOutcome.Conflict,"تغییر وضعیت انجام نشد؛ دوباره تلاش کنید.");}
-        catch(SqlException){db.ChangeTracker.Clear();return new(OrderOutcome.Conflict,"تغییر وضعیت انجام نشد؛ دوباره تلاش کنید.");}
+        catch(DbUpdateException){return new(OrderOutcome.Conflict,"تغییر وضعیت انجام نشد؛ دوباره تلاش کنید.");}
+        catch(SqlException){return new(OrderOutcome.Conflict,"تغییر وضعیت انجام نشد؛ دوباره تلاش کنید.");}
+        finally{db.ChangeTracker.Clear();}
     }
 }
 

@@ -35,14 +35,14 @@ public sealed class OrderService(KhatoonDbContext db,CartService cart,CartSessio
             var prior=await db.Orders.AsNoTracking().SingleOrDefaultAsync(o=>o.CustomerId==id&&o.OperationId==attempt.OperationId,ct);
             if(prior is not null)
             {
-                if(prior.SourceAddressId!=addressId)return new(OrderOutcome.Conflict,"این درخواست قبلاً با آدرس دیگری ثبت شده است.");
+                if(!prior.IsRehearsal||prior.SourceAddressId!=addressId)return new(OrderOutcome.Conflict,"این درخواست قبلاً با آدرس دیگری ثبت شده است.");
                 await tx.CommitAsync(ct);return new(OrderOutcome.Saved,"این درخواست قبلاً ثبت شده است.",prior.Number);
             }
             var view=await cart.ReadAsync(context,ct);
-            var snapshot=CartPriceReview.Snapshot(view,view.Amounts);
+            var snapshot=OrderCheckoutToken.Snapshot(view);
             if(!view.IsCustomer||view.CartId is not long cartId||view.Lines.Count==0||view.Lines.Count>CartService.MaximumLines
                 ||view.Amounts is not {} amounts||view.NeedsReview||view.MergePending||snapshot!=attempt.Snapshot||!prices.IsAcknowledged(context,view))
-                return new(OrderOutcome.Conflict,"قیمت، تعداد یا موجودی تغییر کرده است. سبد خرید را دوباره بررسی کنید.");
+                return new(OrderOutcome.Conflict,"اطلاعات سبد، قیمت یا موجودی تغییر کرده است. سبد خرید را دوباره بررسی کنید.");
             var address=await db.CustomerAddresses.AsNoTracking().SingleOrDefaultAsync(a=>a.Id==addressId&&a.CustomerId==id,ct);
             if(address is null)return new(OrderOutcome.NotFound,"آدرس تحویل پیدا نشد.");
             if(addressFields[1]!=Convert.ToBase64String(address.RowVersion))return new(OrderOutcome.Conflict,"آدرس تغییر کرده؛ دوباره آن را بررسی کنید.");
@@ -65,13 +65,14 @@ public sealed class OrderService(KhatoonDbContext db,CartService cart,CartSessio
             db.Orders.Add(order);await db.SaveChangesAsync(ct);
             if(!await inventory.ReserveOrderAsync(order,now,ct))return new(OrderOutcome.Conflict,"موجودی کافی نیست؛ سفارش ثبت نشد.");
             var ownedCart=await db.Carts.Include(c=>c.Items).SingleAsync(c=>c.Id==cartId&&c.CustomerId==id&&c.Status==CartStatus.Active,ct);
-            db.CartItems.RemoveRange(ownedCart.Items);ownedCart.ModifiedUtc=now;
+            db.CartItems.RemoveRange(ownedCart.Items);CartService.Touch(db,ownedCart,now);
             OrderHistoryWriter.Record(db,order,null,OrderHistoryIdentity.Customer(id,"سفارش آزمایشی ثبت و موجودی رزرو شد."),now);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
             return new(OrderOutcome.Saved,"سفارش آزمایشی ثبت و موجودی موقتاً رزرو شد.",order.Number);
         }
-        catch(DbUpdateException){db.ChangeTracker.Clear();return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}
-        catch(SqlException){db.ChangeTracker.Clear();return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}
-        catch(OverflowException){db.ChangeTracker.Clear();return new(OrderOutcome.Invalid,"مبلغ یا تعداد خارج از محدوده است.");}
+        catch(DbUpdateException){return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}
+        catch(SqlException){return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}
+        catch(OverflowException){return new(OrderOutcome.Invalid,"مبلغ یا تعداد خارج از محدوده است.");}
+        finally{db.ChangeTracker.Clear();}
     }
 }

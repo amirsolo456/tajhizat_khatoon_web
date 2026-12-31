@@ -13,7 +13,7 @@ public sealed record CartLine(long VariantId,string Slug,string Name,string Sku,
     public CartAmounts? Amounts=>Eligible?PricingService.CartLineAmounts(RetailIrr,UnitIrr,Quantity):null;
     public bool NeedsReview=>!Eligible||Quantity>AvailableQuantity;
 }
-public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool MergePending,long? CartId=null)
+public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool MergePending,long? CartId=null,string? Revision=null)
 {
     public long Count=>Lines.Sum(x=>(long)x.Quantity);
     public bool NeedsReview=>Lines.Any(x=>x.NeedsReview);
@@ -34,6 +34,14 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=5000;
         IF @result < 0 THROW 51002, 'Cart lock unavailable', 1;",ct);
     private static Cart NewCart(CartOwner owner,DateTime now)=>new(){CustomerId=owner.CustomerId,GuestTokenHash=owner.Guest?.Hash,ExpiresUtc=owner.Guest?.ExpiresUtc,CreatedUtc=now,ModifiedUtc=now};
+    // Force an UPDATE on an existing row even when the clock's resolution
+    // produces the same timestamp; SQL rowversion advances on every mutation.
+    internal static void Touch(KhatoonDbContext db,Cart cart,DateTime now)
+    {
+        cart.ModifiedUtc=now;
+        if(db.Entry(cart).State!=EntityState.Added)db.Entry(cart).Property(x=>x.ModifiedUtc).IsModified=true;
+    }
+
 
     public async Task<long> CountAsync(HttpContext context,CancellationToken ct)
     {
@@ -46,9 +54,11 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
         var owner=await session.OwnerAsync(context);if(owner is null)return new([],false,false);
         var now=DateTime.UtcNow;
         var pending=owner.CustomerId.HasValue&&session.ReadGuest(context) is {} guest&&await Active(new(null,guest),now).AsNoTracking().AnyAsync(c=>c.Items.Any(),ct);
-        var cartId=await Active(owner,now).AsNoTracking().Select(c=>(long?)c.Id).SingleOrDefaultAsync(ct);
-        if(cartId is null)return new([],owner.CustomerId.HasValue,pending);
-        var items=await db.CartItems.AsNoTracking().Where(i=>i.CartId==cartId)
+        // The rowversion identifies this exact cart generation. The checkout
+        // transaction re-reads both the generation and all displayed lines.
+        var cart=await Active(owner,now).AsNoTracking().Select(c=>new{c.Id,c.RowVersion}).SingleOrDefaultAsync(ct);
+        if(cart is null)return new([],owner.CustomerId.HasValue,pending);
+        var items=await db.CartItems.AsNoTracking().Where(i=>i.CartId==cart.Id)
             .Include(i=>i.Variant).ThenInclude(v=>v.Product).ThenInclude(p=>p.Images.Where(x=>x.IsFeatured&&x.IsActive&&!x.IsArchived).OrderBy(x=>x.Id).Take(1))
             .Include(i=>i.Variant).ThenInclude(v=>v.PriceTiers.Where(x=>x.IsActive&&!x.IsArchived))
             .Include(i=>i.Variant).ThenInclude(v=>v.AttributeValues).ThenInclude(a=>a.AttributeValue).ThenInclude(a=>a.Definition)
@@ -65,7 +75,7 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             return new CartLine(variant.Id,product.Slug,product.PersianName,variant.Sku,label,eligible&&image is not null?MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference):null,
                 string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible,eligible?variant.RetailPriceIrr:null);
         }).ToList();
-        return new(lines,owner.CustomerId.HasValue,pending,cartId);
+        return new(lines,owner.CustomerId.HasValue,pending,cart.Id,Convert.ToBase64String(cart.RowVersion));
     }
 
     public async Task<CartResult> ChangeAsync(HttpContext context,CartChange change,long variantId,int quantity,CancellationToken ct,string? productSlug=null)
@@ -109,7 +119,7 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             if(target==0&&item is not null)db.CartItems.Remove(item);
             else if(item is not null){item.Quantity=(int)target;item.ModifiedUtc=now;}
             else cart.Items.Add(new CartItem{Cart=cart,ProductVariantId=variantId,Quantity=(int)target,CreatedUtc=now,ModifiedUtc=now});
-            cart.ModifiedUtc=now;await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
+            Touch(db,cart,now);await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
             if(issueGuest&&owner.Guest is not null)session.WriteGuest(context,owner.Guest);
             return new(true,target==0?"کالا از سبد حذف شد.":change==CartChange.Add?"کالا به سبد خرید اضافه شد.":"تعداد به‌روز شد.");
         }
@@ -141,7 +151,7 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
                 if(existing is null)target.Items.Add(new CartItem{Cart=target,ProductVariantId=line.ProductVariantId,Quantity=line.Quantity,CreatedUtc=now,ModifiedUtc=now});
                 else{existing.Quantity+=line.Quantity;existing.ModifiedUtc=now;}
             }
-            target.ModifiedUtc=now;source.Status=CartStatus.Merged;source.ModifiedUtc=now;
+            Touch(db,target,now);source.Status=CartStatus.Merged;Touch(db,source,now);
             // No stock reservation. Retain stale/over-stock quantities and explicitly warn the customer.
             var stock=await inventory.AvailabilityAsync(target.Items.Select(i=>i.ProductVariantId),ct);
             var review=target.Items.Any(i=>!stock.TryGetValue(i.ProductVariantId,out var v)||!v.Eligible||i.Quantity>v.AvailableQuantity);

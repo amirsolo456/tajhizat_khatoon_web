@@ -161,3 +161,89 @@ console.log('PASS: 008-F customer orders owner isolation, status filters, curren
 
 console.log(sql('history'));
 console.log('PASS: 008-E admin orders list, filters, snapshot details, authorization/CSRF, reason validation, stale/concurrent cancellation, immutable audit and safe XSS rendering');
+
+// 008-G: exercise exact checkout generations, same-customer concurrency,
+// previously reviewed address/identity changes, manual stock races, and
+// aggregate reservation consistency on the real disposable SQL database.
+async function cartChange(s,handler){const h=await page(s,'/cart');const r=await s.request('/cart?handler='+handler,{variantId:String(variant.id),__RequestVerificationToken:token(h)});assert.equal(r.status,302);}
+const cartQuantity=async s=>Number((await page(s,'/cart')).match(new RegExp('data-cart-variant="'+variant.id+'" data-cart-quantity="(\\d+)"'))?.[1]??0);
+const beforeHardening=state(),beforeCount=beforeHardening.orders.length,beforePhysical=physical(beforeHardening),beforeSales=beforeHardening.sales;
+assert.equal(await cartQuantity(winner),0);
+await add(winner,1);
+const staleGeneration=await checkout(winner);
+await cartChange(winner,'Increase');await cartChange(winner,'Decrease');
+assert.equal(await cartQuantity(winner),1);
+assert.equal(receiptPath(await place(winner,staleGeneration)),'/cart','same quantities restored but old cart generation rejected');
+assert.equal(state().orders.length,beforeCount);
+const staleIdentity=await checkout(winner);
+sql('identity-change');
+try{assert.equal(receiptPath(await place(winner,staleIdentity)),'/cart','product identity changed without price change');}
+finally{sql('identity-restore');}
+assert.equal(await cartQuantity(winner),1);
+const staleAddress=await checkout(winner);
+book=await page(winner,'/customer/addresses');const ownerAddressId=book.match(/data-address-id="(\d+)"/)[1];
+const ownerEdit=await page(winner,'/customer/addresses?edit='+ownerAddressId);
+await address(winner,'CI-HARDENING-ADDRESS',ownerAddressId,field(ownerEdit,'Input.Revision'));
+assert.equal(receiptPath(await place(winner,staleAddress)),'/cart','address version changed before placement');
+const foreignBook=await page(loser,'/customer/addresses');const foreignId=foreignBook.match(/data-address-id="(\d+)"/)[1];
+const foreignEdit=await page(loser,'/customer/addresses?edit='+foreignId);
+const sameCartReview=await checkout(winner);
+assert.equal((await place(winner,{...sameCartReview,addressKey:foreignId+':'+field(foreignEdit,'Input.Revision')})).status,404,'foreign address rejected in checkout transaction');
+assert.equal(await cartQuantity(winner),1);
+assert.equal(state().orders.length,beforeCount);
+const alternateTab=await checkout(winner);
+const equalPosts=await Promise.all([place(winner,sameCartReview),place(winner,sameCartReview)]);
+const firstPath=receiptPath(equalPosts[0]);assert.match(firstPath,/^\/cart\/order\/KH-/);assert.equal(receiptPath(equalPosts[1]),firstPath);
+assert.equal(state().orders.length,beforeCount+1);assert.equal(held(state()),1);
+await add(winner,1);
+assert.equal(receiptPath(await place(winner,alternateTab)),'/cart','unused alternate-tab token cannot revive same refilled cart');
+assert.equal(receiptPath(await place(winner,sameCartReview)),firstPath,'committed retry returns old receipt');
+assert.equal(await cartQuantity(winner),1,'committed retry never clears refilled cart');
+const current=await checkout(winner);
+const secondPath=receiptPath(await place(winner,current));
+assert.match(secondPath,/^\/cart\/order\/KH-/);assert.notEqual(firstPath,secondPath);assert.equal(state().orders.length,beforeCount+2);assert.equal(held(state()),2);
+console.log(sql('inconsistent-hold'));
+assert.equal(held(state()),2);
+const pair=state().balances.find(b=>b.reserved===2);assert.ok(pair,'both orders hold same pair');
+const adjustPath='/admin/inventory/adjust?variantId='+variant.id+'&warehouseId='+pair.warehouse;
+async function adjustment(kind,quantity){
+    const html=await page(admin,adjustPath);
+    return {VariantId:String(variant.id),WarehouseId:String(pair.warehouse),'Input.OperationId':field(html,'Input.OperationId'),'Input.ExpectedVersion':field(html,'Input.ExpectedVersion'),
+        'Input.Kind':kind,'Input.Quantity':String(quantity),'Input.Reason':'CI check of order stock concurrency',__RequestVerificationToken:token(html)};
+}
+// Reduction below existing reservations must not touch stock.
+const unsafeReduction=await adjustment('Reduction',pair.physical-1);
+assert.equal((await admin.request(adjustPath,unsafeReduction)).status,200);
+assert.equal(physical(state()),beforePhysical);assert.equal(held(state()),2);
+const firstOrder=state().orders.find(o=>o.number===receiptNo(firstPath));
+const firstAdminPath=adminOrders+'/'+firstOrder.id;
+const firstAdminDetail=await page(admin,firstAdminPath),firstOwnerDetail=await page(winner,firstPath+'?confirmCancel=true');
+await Promise.all([winner.request(firstPath+'?handler=Cancel',{__RequestVerificationToken:token(firstOwnerDetail)}),
+    admin.request(firstAdminPath+'?handler=Cancel',{revision:field(firstAdminDetail,'revision'),reason:'CI simultaneous owner/admin cancellation',__RequestVerificationToken:token(firstAdminDetail)})]);
+assert.equal(state().orders.find(o=>o.id===firstOrder.id).status,2);assert.equal(historyOf(firstOrder.id).length,2);
+assert.equal((await winner.request(secondPath+'?handler=Cancel',{__RequestVerificationToken:token(await page(winner,secondPath+'?confirmCancel=true'))})).status,302);
+assert.equal(held(state()),0);assert.equal(physical(state()),beforePhysical);
+// A real admin reduction competes with a two-unit checkout. Both cannot win.
+await add(winner,2);
+const raceReview=await checkout(winner),raceReduction=await adjustment('Reduction',2);
+const raceCount=state().orders.length;
+const [raceOrder,raceStock]=await Promise.all([place(winner,raceReview),admin.request(adjustPath,raceReduction)]);
+const orderWon=receiptPath(raceOrder).includes('/cart/order/'),stockWon=raceStock.status===302;
+assert.ok(orderWon!==stockWon,'exactly one order or competing stock adjustment can commit');
+if(orderWon){
+    assert.equal(state().orders.length,raceCount+1);assert.equal(held(state()),2);
+    const racePath=receiptPath(raceOrder);
+    assert.equal((await winner.request(racePath+'?handler=Cancel',{__RequestVerificationToken:token(await page(winner,racePath+'?confirmCancel=true'))})).status,302);
+}else{
+    assert.equal(physical(state()),beforePhysical-2);assert.equal(held(state()),0);assert.equal(state().orders.length,raceCount);
+    assert.equal((await admin.request(adjustPath,await adjustment('Intake',2))).status,302,'restore disposable stock through actual adjustment');
+    await cartChange(winner,'Remove');
+}
+assert.equal(physical(state()),beforePhysical);assert.equal(held(state()),0);
+assert.equal(state().sales,beforeSales);
+// Retain an explicit test-only verification boundary. No payment endpoint/provider.
+await add(winner,1);const latePath=receiptPath(await place(winner,await checkout(winner)));assert.match(latePath,/^\/cart\/order\/KH-/);
+console.log(sql('late-payment'));assert.equal(physical(state()),beforePhysical);assert.equal(held(state()),0);assert.equal(state().sales,beforeSales);
+assert.match(await receipt(winner,latePath),/data-order-status="Expired"/);
+console.log(sql('invariants'));console.log(sql('history'));
+console.log('PASS: 008-G exact revision and displayed identity, stale/foreign address, same-token parallel retry, alternate-tab refill, competing inventory adjustment, dual cancellation, late payment and persisted conservation invariants');

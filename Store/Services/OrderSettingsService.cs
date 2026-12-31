@@ -11,7 +11,8 @@ public sealed class OrderSettingsService(KhatoonDbContext db)
     public const int DefaultMinutes=30;
     public const int MaximumMinutes=1440;
     internal const string LockKey="KhatoonOrder:reservation";
-    internal Task LockAsync(CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
+    internal Task LockAsync(CancellationToken ct)=>LockAsync(db,ct);
+    internal static Task LockAsync(KhatoonDbContext db,CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource={LockKey}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
         IF @result < 0 THROW 51004, 'Order lock unavailable', 1;",ct);
     public async Task<ReservationSetting> ReadAsync(CancellationToken ct)

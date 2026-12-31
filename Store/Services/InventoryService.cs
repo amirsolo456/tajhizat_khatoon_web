@@ -51,6 +51,17 @@ public sealed class InventoryService(KhatoonDbContext db)
         }
     }
 
+    // Existing legacy reserved stock may exceed order holds, but never consume or
+    // add to a balance whose recorded held orders already exceed its reservation.
+    private async Task<Dictionary<(long Variant,long Warehouse),long>> HeldTotalsAsync(IEnumerable<long> variants,CancellationToken ct)
+    {
+        var ids=variants.Distinct().ToArray();
+        var rows=await db.OrderReservations.AsNoTracking().Where(r=>ids.Contains(r.ProductVariantId)&&r.Status==OrderReservationStatus.Held)
+            .GroupBy(r=>new{r.ProductVariantId,r.WarehouseId})
+            .Select(g=>new{g.Key.ProductVariantId,g.Key.WarehouseId,Quantity=g.Sum(r=>(long)r.Quantity)}).ToListAsync(ct);
+        return rows.ToDictionary(r=>(r.ProductVariantId,r.WarehouseId),r=>r.Quantity);
+    }
+
     internal async Task<bool> ReserveOrderAsync(Order order,DateTime now,CancellationToken ct)
     {
         var ids=order.Items.Select(i=>i.ProductVariantId).ToArray();
@@ -60,6 +71,11 @@ public sealed class InventoryService(KhatoonDbContext db)
         var balances=await db.InventoryBalances.Where(b=>ids.Contains(b.ProductVariantId)&&b.IsActive&&!b.IsArchived
             &&b.Warehouse.IsActive&&!b.Warehouse.IsArchived).OrderBy(b=>b.ProductVariantId).ThenBy(b=>b.WarehouseId).ToListAsync(ct);
         var allowed=candidates.Select(b=>(b.ProductVariantId,b.WarehouseId)).ToHashSet();
+        var heldTotals=await HeldTotalsAsync(ids,ct);
+        // Build and validate every allocation before modifying tracked balances.
+        if(balances.Any(b=>allowed.Contains((b.ProductVariantId,b.WarehouseId))&&
+            b.ReservedQuantity<heldTotals.GetValueOrDefault((b.ProductVariantId,b.WarehouseId))))return false;
+        var plan=new List<(InventoryBalance Balance,int Quantity)>();
         foreach(var item in order.Items.OrderBy(i=>i.ProductVariantId))
         {
             var remaining=item.Quantity;
@@ -67,12 +83,15 @@ public sealed class InventoryService(KhatoonDbContext db)
             {
                 var take=(int)Math.Min(remaining,balance.OnHandQuantity-balance.ReservedQuantity);
                 if(take<=0)continue;
-                balance.ReservedQuantity=checked(balance.ReservedQuantity+take);
-                db.OrderReservations.Add(new OrderReservation{OrderId=order.Id,ProductVariantId=item.ProductVariantId,
-                    WarehouseId=balance.WarehouseId,Quantity=take,Status=OrderReservationStatus.Held,CreatedUtc=now});
-                remaining-=take;if(remaining==0)break;
+                plan.Add((balance,take));remaining-=take;if(remaining==0)break;
             }
-            if(remaining!=0)return false; // entire transaction rolls back, including previous lines.
+            if(remaining!=0)return false;
+        }
+        foreach(var (balance,take) in plan)
+        {
+            balance.ReservedQuantity=checked(balance.ReservedQuantity+take);
+            db.OrderReservations.Add(new OrderReservation{OrderId=order.Id,ProductVariantId=balance.ProductVariantId,
+                WarehouseId=balance.WarehouseId,Quantity=take,Status=OrderReservationStatus.Held,CreatedUtc=now});
         }
         return true;
     }
@@ -84,10 +103,17 @@ public sealed class InventoryService(KhatoonDbContext db)
             ||reservations.Select(r=>r.ProductVariantId).Distinct().Count()!=order.Items.Count
             ||order.Items.Any(i=>reservations.Where(r=>r.ProductVariantId==i.ProductVariantId).Sum(r=>(long)r.Quantity)!=i.Quantity))return false;
         await LockOrderPairsAsync(reservations.Select(r=>(r.ProductVariantId,r.WarehouseId)),ct);
+        var heldTotals=await HeldTotalsAsync(reservations.Select(r=>r.ProductVariantId),ct);
+        var plan=new List<(OrderReservation Reservation,InventoryBalance Balance)>();
         foreach(var r in reservations)
         {
             var balance=await db.InventoryBalances.SingleOrDefaultAsync(b=>b.ProductVariantId==r.ProductVariantId&&b.WarehouseId==r.WarehouseId,ct);
-            if(balance is null||balance.ReservedQuantity<r.Quantity||balance.OnHandQuantity<r.Quantity)return false;
+            if(balance is null||balance.ReservedQuantity<r.Quantity||balance.OnHandQuantity<r.Quantity||
+                balance.ReservedQuantity<heldTotals.GetValueOrDefault((r.ProductVariantId,r.WarehouseId)))return false;
+            plan.Add((r,balance));
+        }
+        foreach(var (r,balance) in plan)
+        {
             balance.ReservedQuantity-=r.Quantity;
             if(consume)
             {
@@ -132,6 +158,10 @@ public sealed class InventoryService(KhatoonDbContext db)
         try
         {
             await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+            // Match order placement/lifecycle lock order (global reservation,
+            // then exact pair). Otherwise a manual adjustment can hold a pair
+            // while checkout already holds serializable balance read locks.
+            await OrderSettingsService.LockAsync(db,ct);
             // Serialize adjustments to the exact variant/warehouse pair, including creation of the first row.
             // Database-scoped lock requires no schema migration and ends with the transaction.
             var resource=$"KhatoonInventory:{variantId}:{warehouseId}";
@@ -160,6 +190,9 @@ public sealed class InventoryService(KhatoonDbContext db)
             else
             {
                 if(expected is null||!expected.SequenceEqual(balance.RowVersion))return new(false,"موجودی همزمان تغییر کرده است. صفحه را دوباره باز کنید.");
+                var heldTotals=await HeldTotalsAsync([variantId],ct);
+                if(balance.ReservedQuantity<heldTotals.GetValueOrDefault((variantId,warehouseId)))
+                    return new(false,"مجموع رزرو سفارش‌ها با موجودی مطابقت ندارد؛ نیاز به بررسی دارد.");
                 if(delta>0&&(balance.IsArchived||!balance.IsActive))return new(false,"ورود به رکورد موجودی غیرفعال مجاز نیست.");
                 long next;try{next=checked(balance.OnHandQuantity+delta);}catch(OverflowException){return new(false,"تعداد خارج از محدوده مجاز است.");}
                 if(next<0||next<balance.ReservedQuantity)return new(false,"موجودی فیزیکی نمی‌تواند منفی یا کمتر از موجودی رزروشده شود.");
