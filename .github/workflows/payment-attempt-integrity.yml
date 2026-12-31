@@ -1,0 +1,26 @@
+name: payment-attempt-integrity
+on:
+  push:
+    paths:
+      - 'Store/Data/PaymentAttempt.cs'
+      - 'Store/Data/KhatoonDbContext.cs'
+      - 'Store/Migrations/**'
+      - 'checks/Store.PaymentAttempt.Checks/**'
+      - '.github/workflows/payment-attempt-integrity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  disposable-localdb:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Start isolated runner LocalDB
+        shell: pwsh
+        run: sqllocaldb start MSSQLLocalDB
+      - name: Test model, migration, SQL constraints, and synthetic state transitions
+        run: dotnet run --project checks/Store.PaymentAttempt.Checks/Store.PaymentAttempt.Checks.csproj --configuration Release
