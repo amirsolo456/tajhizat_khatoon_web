@@ -162,6 +162,22 @@ try{
         await layout('admin-order-cancelled',1440,true);
         await navigate(receiptUrl);await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'customer sees administrative cancellation');
         console.log('PASS: 008-E actual admin desktop/mobile list/detail, native confirmation dismiss/accept, audit and customer-visible cancellation');
+        assert.ok(await evaluate("!!document.querySelector('[data-customer-order-event=Cancelled]')&&!document.querySelector('#cancel-confirm-title')"));
+        assert.ok(await evaluate("!document.body.textContent.includes('CI browser administrator cancellation')"),'internal cancellation reason not displayed');
+        await navigate('/customer/orders?status=cancelled');await layout('customer-orders-cancelled',1440);
+        assert.equal(await evaluate("document.querySelector('[data-customer-order-status]').dataset.customerOrderStatus"),'Cancelled');
+        console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
+
+
+        await click('[data-store-account-menu] summary');await delay(280);
+        await click('.store-account-dropdown button[type=submit]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual header POST logout');
+        await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'customer logout preserves separate admin session');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:900);await navigate('/admin/settings/branding');await layout('admin-branding-'+width,width,true);
+            assert.ok(await evaluate("document.querySelectorAll('.branding-preview img').length===2&&!!document.querySelector('[name=Logo][type=file]')&&!!document.querySelector('.admin-logo .store-brand-logo')"),'real branding form and shared admin logo');
+        }
+        console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation, glass account menu and scoped POST logout');
         // Social hub uses admin-configured destinations, never synthetic public defaults.
         await viewport(1440,900);
         await navigate('/admin/settings/social');
@@ -182,22 +198,6 @@ try{
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
         await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
 
-        assert.ok(await evaluate("!!document.querySelector('[data-customer-order-event=Cancelled]')&&!document.querySelector('#cancel-confirm-title')"));
-        assert.ok(await evaluate("!document.body.textContent.includes('CI browser administrator cancellation')"),'internal cancellation reason not displayed');
-        await navigate('/customer/orders?status=cancelled');await layout('customer-orders-cancelled',1440);
-        assert.equal(await evaluate("document.querySelector('[data-customer-order-status]').dataset.customerOrderStatus"),'Cancelled');
-        console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
-
-
-        await click('[data-store-account-menu] summary');await delay(280);
-        await click('.store-account-dropdown button[type=submit]');
-        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual header POST logout');
-        await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'customer logout preserves separate admin session');
-        for(const width of [1440,390]){
-            await viewport(width,width<600?844:900);await navigate('/admin/settings/branding');await layout('admin-branding-'+width,width,true);
-            assert.ok(await evaluate("document.querySelectorAll('.branding-preview img').length===2&&!!document.querySelector('[name=Logo][type=file]')&&!!document.querySelector('.admin-logo .store-brand-logo')"),'real branding form and shared admin logo');
-        }
-        console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation, glass account menu and scoped POST logout');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
