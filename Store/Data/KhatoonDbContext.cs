@@ -19,6 +19,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<CartItem> CartItems => Set<CartItem>();
 
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
     public DbSet<OrderSettings> OrderSettings => Set<OrderSettings>();
@@ -117,6 +118,27 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Customers");
             e.HasOne(x=>x.Cart).WithMany().HasForeignKey(x=>x.CartId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Carts");
+        });
+        b.Entity<PaymentAttempt>(e =>
+        {
+            e.ToTable("PaymentAttempts", t =>
+            {
+                t.HasCheckConstraint("CK_PaymentAttempts_ModeAmount", "[Mode] IN (1, 2) AND [AmountIrr] BETWEEN 1 AND 1000000000");
+                t.HasCheckConstraint("CK_PaymentAttempts_State", "[State] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)");
+                t.HasCheckConstraint("CK_PaymentAttempts_Authority", "(([State] IN (1,2,3,9) AND [Authority] IS NULL) OR ([State] IN (4,5,6,7,8) AND [Authority] IS NOT NULL AND LEN([Authority]) = 36 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9]%' AND LEFT([Authority],1) = CASE [Mode] WHEN 1 THEN 'S' ELSE 'A' END))");
+                t.HasCheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
+                t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] IN (7,8) AND [Reference] IS NOT NULL AND [Reference] > 0 AND [VerifiedUtc] IS NOT NULL AND [VerifiedUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [VerifiedUtc] IS NULL))");
+                t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
+            });
+            e.HasKey(x=>x.Id);
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.Property(x=>x.Authority).HasMaxLength(36).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>x.OrderId).IsUnique();
+            e.HasIndex(x=>new {x.Mode,x.Authority}).IsUnique().HasFilter("[Authority] IS NOT NULL");
+            e.HasIndex(x=>new {x.Mode,x.Reference}).IsUnique().HasFilter("[Reference] IS NOT NULL");
+            e.HasOne<Order>().WithMany().HasForeignKey(x=>x.OrderId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentAttempts_Orders");
         });
         b.Entity<OrderItem>(e =>
         {
@@ -375,6 +397,16 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
         if (ChangeTracker.Entries<OrderHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
+        foreach (var attempt in ChangeTracker.Entries<PaymentAttempt>())
+        {
+            if (attempt.State == EntityState.Deleted ||
+                (attempt.State == EntityState.Modified &&
+                 (attempt.Property(x=>x.OrderId).IsModified || attempt.Property(x=>x.Mode).IsModified ||
+                  attempt.Property(x=>x.AmountIrr).IsModified || attempt.Property(x=>x.CreatedUtc).IsModified ||
+                  (attempt.Property(x=>x.Authority).OriginalValue is not null && attempt.Property(x=>x.Authority).IsModified) ||
+                  (attempt.Property(x=>x.Reference).OriginalValue is not null && attempt.Property(x=>x.Reference).IsModified))))
+                throw new InvalidOperationException("Payment evidence is immutable.");
+        }
         foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow;
     }
 }
