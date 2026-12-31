@@ -86,3 +86,6 @@ CartGlass and the shared ProductImage presentation model are Razor/CSS-only. Pro
 
 ## Customer auth presentation
 Login and Verify retain the existing OTP handlers and customer cookies. Verify reads only the current protected challenge timing state for display of the existing cooldown/hour window; read failure omits the timer without changing verification. The timer never sends a code or authorizes a request. No auth, rate-limiting or database model changes.
+
+## Approved glass reference refinement
+The homepage reveal wrapper extends the active existing decorative banner through the featured section, then restores the solid olive surface. Native links, media projections and PriceDisplay remain server-rendered; the featured product price uses the identical catalog DTO as its normal card. Local category-only fallback art does not override administrator-uploaded category media and cannot supply product photography. No data, catalog selection, pricing, review data, inventory, order or authentication changes.

@@ -141,6 +141,20 @@ try{
         for(const width of [1920,1440,1024,768,390]){
             await viewport(width,width<600?844:1000);await navigate('/');
             assert.ok(await evaluate("[...document.querySelectorAll('.home-featured-card')].every(c=>c.getAnimations().length===0&&getComputedStyle(c).opacity==='1')"),'reduced motion cards immediately visible');
+            const geometry=await evaluate(`(async()=>{
+                const scene=document.querySelector('[data-home-showcase]'),grid=document.querySelector('.home-products .product-card-grid'),featured=[...scene.querySelectorAll('.home-featured-card')],cards=[...grid.querySelectorAll('.home-product-card')];
+                const box=e=>e.getBoundingClientRect();const imageDecode=[...scene.querySelectorAll('.home-category-art')];for(const im of imageDecode){im.loading='eager';await im.decode();}
+                return {count:cards.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,rows:[...new Set(cards.map(c=>Math.round(box(c).top)))].length,
+                    noOverflow:document.documentElement.scrollWidth<=document.documentElement.clientWidth+3,sceneImage:getComputedStyle(scene,'::before').backgroundImage,sceneBottom:box(scene).bottom,
+                    lastFeaturedBottom:box(featured.at(-1)).bottom,productTop:box(grid).top,featured:featured.map(c=>({price:c.querySelector('.home-featured-price strong')?.innerText,alpha:getComputedStyle(c).backgroundColor,alignment:getComputedStyle(c.querySelector('.home-featured-copy')).textAlign,photo:[box(c.querySelector('.media')).width,box(c.querySelector('.media')).height],bag:!!c.querySelector('.home-featured-bag')})),
+                    shape:getComputedStyle(cards[0],'::before').backgroundImage,iconCount:imageDecode.length,reviewsEmpty:!!document.querySelector('.home-review-empty')&&document.querySelector('[data-home-reviews]').hidden&&!document.querySelector('.home-reviews .home-review-card'),footer:!!document.querySelector('.home-footer'),header:!!document.querySelector('.home-header')};
+            })()`);
+            assert.equal(geometry.count,6,'six real catalog cards');assert.equal(geometry.columns,width>850?3:2);assert.equal(geometry.rows,width>850?2:3);
+            assert.ok(geometry.noOverflow&&geometry.header&&geometry.footer&&geometry.reviewsEmpty&&geometry.iconCount>=9,'fixed layout, real fallback artwork and no invented reviews '+JSON.stringify(geometry));
+            assert.ok(geometry.sceneImage.includes('housing.webp')&&Math.abs(geometry.sceneBottom-geometry.lastFeaturedBottom)<2&&geometry.productTop>geometry.sceneBottom,'background ends after featured pair');
+            assert.ok(geometry.featured.length===2&&geometry.featured.every(f=>f.price&&f.alpha.includes('0.05')&&f.alignment==='start'&&f.bag&&Math.abs(f.photo[0]-f.photo[1])<2),'balanced transparent featured panels with actual price '+JSON.stringify(geometry));
+            assert.ok(geometry.shape.includes('glass-card.svg'),'shared concave glass silhouette');
+            console.log('PASS: refined glass homepage '+width+'px, six cards, scene, price, category artwork and truthful reviews');
             const metrics=await command('Page.getLayoutMetrics');
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
             await writeFile(join(screenshots,'home-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
@@ -342,7 +356,7 @@ try{
         })()`);
         assert.ok(state.body&&state.headerCart&&state.count>=2&&state.visibleSlides===1,JSON.stringify(state));
         assert.ok(state.overflow<=3&&Math.abs(state.hero-state.viewport)<3,'home full-width and no overflow '+JSON.stringify(state));
-        assert.equal(state.columns,width>1024?3:2);assert.equal(state.categoryColumns,width>700?4:2);
+        assert.equal(state.columns,width>850?3:2);assert.equal(state.categoryColumns,width>700?4:2);
         for(const c of state.cards){
             assert.ok(Math.abs(c.imageW-c.imageH)<2&&c.fit==='contain','square photo');
             for(const other of state.cards.filter(o=>Math.abs(o.top-c.top)<4)){
@@ -358,6 +372,7 @@ try{
     await click('[data-hero-dot="1"]');
     assert.equal(await evaluate("document.querySelector('[data-hero-dot=\"1\"]').getAttribute('aria-current')"),'true');
     assert.equal(await evaluate("document.querySelectorAll('[data-hero-slide]:not([hidden])').length"),1);
+    assert.ok(await evaluate("document.querySelector('[data-home-showcase]').dataset.bannerIndex==='1'&&getComputedStyle(document.querySelector('[data-home-showcase]'),'::before').backgroundImage.includes('equipment.webp')"),'shared backdrop follows actual banner selection');
     await click('[data-category-next]');
     await eventually(()=>evaluate("Math.abs(document.querySelector('[data-category-track]').scrollLeft)>5"),'category carousel next');
     await click('[data-category-prev]');

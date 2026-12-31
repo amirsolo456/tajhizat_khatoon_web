@@ -1,6 +1,7 @@
 @model Category
 <a class="category" href="/category/@Uri.EscapeDataString(Model.Slug)">
     @if(Model.ImageUrl is not null){<partial name="_ProductImage" model='new ProductImageView(Model.ImageUrl,"",ProductImageMode.Category)'/>}
+    else if(ViewData["HomeGlass"] is true){<partial name="_CategoryArtwork" model="Model"/>}
     else {<partial name="_Icon" model="Model"/>}
     @Model.Name
 </a>

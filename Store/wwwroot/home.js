@@ -2,6 +2,7 @@
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const visible = () => document.visibilityState === 'visible';
 const hero = document.querySelector('[data-hero-carousel]');
+const showcase = document.querySelector('[data-home-showcase]');
 if (hero) {
     const slides = [...hero.querySelectorAll('[data-hero-slide]')];
     const dots = [...hero.querySelectorAll('[data-hero-dot]')];
@@ -10,6 +11,7 @@ if (hero) {
     let index = 0, paused = false, interacting = false;
     function show(i) {
         index = (i + slides.length) % slides.length;
+        if (showcase) showcase.dataset.bannerIndex = String(index);
         slides.forEach((s, n) => { s.hidden = n !== index; });
         dots.forEach((d, n) => d.setAttribute('aria-current', String(n === index)));
     }

@@ -14,6 +14,7 @@
 {
     <div class="cart-notice" role="status">@notice <a href="/cart">مشاهده سبد خرید</a></div>
 }
+<div class="home-showcase" data-home-showcase data-banner-index="0">
 <partial name="_Banner"/>
 <section class="home-section home-categories" aria-labelledby="categories">
     <h2 class="home-section-title" id="categories">دسته‌بندی محصولات</h2>
@@ -42,13 +43,21 @@
                     <div class="home-featured-copy">
                         <h3>@product.Name</h3>
                         <p>@product.Description</p>
-                        <span class="home-pill">مشاهده محصول <span aria-hidden="true">←</span></span>
+                        <div class="home-featured-price">
+                            @if(product.VariantCount > 1){<small>از</small>}
+                            <partial name="_PriceDisplay" model="product.Irr"/>
+                        </div>
+                        <div class="home-featured-actions">
+                            <span class="home-featured-action purchase-cta">مشاهده محصول <span aria-hidden="true">←</span></span>
+                            <span class="home-featured-bag" aria-hidden="true"><partial name="_HomeIcon" model='("bag")'/></span>
+                        </div>
                     </div>
                 </a>
             </article>
         }
     </section>
 }
+</div>
 <section class="home-section home-products" aria-labelledby="home-products-title">
     <h2 class="home-section-title" id="home-products-title">محصولات فروشگاه</h2>
     @if(grid.Count > 0)

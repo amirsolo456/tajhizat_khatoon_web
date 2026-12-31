@@ -1,0 +1,22 @@
+@model Category
+@* Local category artwork is decorative fallback only. An administrator's uploaded
+   category image always wins; products never source images from this mapping. *@
+@{
+    var file = Model.Slug switch {
+        "syringes" => "syringes.webp",
+        "shears" => "shears.webp",
+        "waterers" => "waterers.webp",
+        "tags" => "tags.webp",
+        "lamps" => "lamps.svg",
+        "hooves" => "hooves.svg",
+        "flooring" => "flooring.svg",
+        "heaters" => "heaters.svg",
+        "parts" => "parts.svg",
+        _ => null
+    };
+}
+@if(file is string artwork)
+{
+    <partial name="_ProductImage" model='new ProductImageView("/images/category-art/"+artwork,"",ProductImageMode.Category,Size:320,ExtraClass:"home-category-art")'/>
+}
+else {<partial name="_Icon" model="Model"/>}
