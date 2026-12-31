@@ -248,7 +248,10 @@ h3{font-size:.92rem;min-height:3.6em}
 .home-hero-controls button{position:relative;width:28px;height:36px;padding:0;background:transparent;color:var(--home-muted)}
 .home-hero-controls button[data-hero-dot]::after{content:"";position:absolute;width:10px;height:10px;inset:50% auto auto 50%;transform:translate(-50%,-50%);border-radius:50%;background:#a2a99c}
 .home-hero-controls button[aria-current="true"]::after{background:var(--home-gold);box-shadow:0 0 12px #d4af3744}
-.home-hero-controls .home-pause{font-size:.84rem;width:36px}
+/* The photographed pause glyph is removed from the visual dot row.
+   Keep the same pause operation accessible to keyboard/screen-reader users. */
+.home-hero-controls .home-pause{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;inset:auto 50% 100% auto;pointer-events:none}
+.home-hero-controls .home-pause:focus-visible{clip-path:none;width:auto;height:auto;min-height:44px;padding:5px 12px;inset:auto 50% calc(100% + 6px) auto;transform:translateX(50%);background:var(--home-deep);border:1px solid var(--home-gold);border-radius:8px;color:#fff;pointer-events:auto;font-size:.86rem}
 @keyframes home-fade{from{opacity:.55}to{opacity:1}}
 
 .home-section{margin-block:var(--home-section-space) 0;min-width:0}

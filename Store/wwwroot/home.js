@@ -9,7 +9,7 @@ if (hero) {
     const controls = hero.querySelector('[data-hero-controls]');
     const pause = hero.querySelector('[data-hero-pause]');
     const scenes = showcase ? [...showcase.querySelectorAll('[data-showcase-image]')] : [];
-    let index = 0, desired = 0, paused = false, interacting = false, switching = false;
+    let index = 0, desired = 0, paused = false, interacting = false, switching = false, manualUntil = 0;
     function render(i) {
         index = i;
         if (showcase) showcase.dataset.bannerIndex = String(index);
@@ -57,17 +57,17 @@ if (hero) {
         void advance();
     }
     controls.hidden = slides.length < 2;
-    dots.forEach((d, i) => d.addEventListener('click', () => { show(i); paused=true; updatePause(); }));
+    dots.forEach((d, i) => d.addEventListener('click', () => { show(i); manualUntil=Date.now()+15000; }));
     function updatePause() {
         pause.setAttribute('aria-pressed', String(paused));
         pause.setAttribute('aria-label', paused ? 'پخش اسلایدر' : 'توقف اسلایدر');
-        pause.textContent = paused ? '▶' : 'Ⅱ';
+        pause.textContent = paused ? 'پخش اسلایدر' : 'توقف اسلایدر';
     }
     pause.addEventListener('click', () => { paused = !paused; updatePause(); });
     hero.addEventListener('pointerenter', () => interacting = true);
     hero.addEventListener('pointerleave', () => interacting = false);
     setInterval(() => {
-        if (!paused && !interacting && !switching && !reduced.matches && visible() && !hero.contains(document.activeElement)) show(index+1);
+        if (!paused && Date.now()>manualUntil && !interacting && !switching && !reduced.matches && visible() && !hero.contains(document.activeElement)) show(index+1);
     }, 5000);
 }
 const categories = document.querySelector('[data-category-carousel]');
