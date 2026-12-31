@@ -37,7 +37,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
         {
             var c=new SqlConnectionStringBuilder(db.Database.GetConnectionString()??"");
             const string prefix="KhatoonPayableChecks_";
-            return c.DataSource.Equals(@"(localdb)\\MSSQLLocalDB",StringComparison.OrdinalIgnoreCase)&&
+            return c.DataSource.Equals(@"(localdb)\MSSQLLocalDB",StringComparison.OrdinalIgnoreCase)&&
                 c.IntegratedSecurity&&c.AttachDBFilename.Length==0&&c.InitialCatalog.StartsWith(prefix,StringComparison.Ordinal)&&
                 Guid.TryParseExact(c.InitialCatalog[prefix.Length..],"N",out var id)&&id!=Guid.Empty;
         }
