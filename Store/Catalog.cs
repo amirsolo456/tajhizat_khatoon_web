@@ -4,7 +4,7 @@ public record Category(string Slug, string Name,string? ImageUrl=null);
 public record CatalogBrand(string Name,string? LogoUrl=null);
 public record CatalogImage(string Url,string ThumbnailUrl,string AlternativeText,int DisplayOrder=0);
 public record CatalogVideo(string Url,string PosterUrl,string Title,int DisplayOrder,int DurationSeconds);
-public record ProductMedia(Product Product,bool Detail=false);
+public record ProductMedia(Product Product,bool Detail=false,bool Featured=false);
 public record ProductSpecificationInfo(string Name,string Value,string? Unit);
 public record PriceTierInfo(int MinimumQuantity,int? MaximumQuantity,long Irr);
 public record CatalogVariantInfo(long Id,string Sku,string? Model,string? Color,string? Capacity,string? Power,string? Size,long RetailIrr,long AvailableQuantity,IReadOnlyList<string> Attributes,IReadOnlyList<PriceTierInfo> Tiers);

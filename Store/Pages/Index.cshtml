@@ -38,7 +38,7 @@
         {
             <article class="home-featured-card">
                 <a href="/product/@Uri.EscapeDataString(product.Slug)" class="home-featured-link">
-                    <div class="home-featured-media"><partial name="_Media" model="new ProductMedia(product)"/></div>
+                    <div class="home-featured-media"><partial name="_Media" model="new ProductMedia(product,Featured:true)"/></div>
                     <div class="home-featured-copy">
                         <h3>@product.Name</h3>
                         <p>@product.Description</p>

@@ -13,7 +13,7 @@ document.querySelectorAll('[data-product-gallery="true"]').forEach(gallery=>{
             media.setAttribute('aria-label',title);
         }else{
             media=document.createElement('img');
-            media.src=button.dataset.galleryImage;media.alt=title;media.width=640;media.height=640;media.decoding='async';
+            media.src=button.dataset.galleryImage;media.alt=title;media.className='product-image product-image--detail';media.width=640;media.height=640;media.decoding='async';
         }
         const previous=stage.querySelector('video');
         if(previous){previous.pause();previous.removeAttribute('src');previous.load();}

@@ -11,7 +11,7 @@
 <h1>@ViewData["Title"]</h1>
 @if (c is not null && result is not null)
 {
-    @if(c.ImageUrl is not null){<img src="@c.ImageUrl" alt="" width="128" height="128" loading="lazy" decoding="async" class="category-detail-image"/>}
+    @if(c.ImageUrl is not null){<partial name="_ProductImage" model='new ProductImageView(c.ImageUrl,"",ProductImageMode.Category,Size:128,ExtraClass:"category-detail-image")'/>}
     <partial name="_ProductGrid" model="result.Items"/>
     <partial name="_Pagination" model='new Pagination(result.Page, result.TotalPages, "/category/" + Uri.EscapeDataString(c.Slug))'/>
 }

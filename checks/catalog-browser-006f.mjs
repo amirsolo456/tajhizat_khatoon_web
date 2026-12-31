@@ -89,7 +89,7 @@ async function layout(name,width,admin=false){
     await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
 }
 try{
-    const port=await eventually(async()=>{const text=await readFile(join(profile,'DevToolsActivePort'),'utf8');return Number(text.split('\n')[0]);},'Chrome debugging port');
+    const port=await eventually(async()=>{const text=await readFile(join(profile,'DevToolsActivePort'),'utf8');return Number(text.split('\n')[0]);},'Chrome debugging port',45000);
     const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();
     const target=pages.find(p=>p.type==='page');assert.ok(target?.webSocketDebuggerUrl);
     socket=new WebSocket(target.webSocketDebuggerUrl);
@@ -113,7 +113,45 @@ try{
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
             await writeFile(join(screenshots,'detail-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
         }
-
+        // Real empty and three-line cart, using only existing disposable seed and native handlers.
+        await viewport(1440,1000);await navigate('/cart');
+        assert.ok(await evaluate("document.body.classList.contains('cart-glass')&&!!document.querySelector('.cart-empty')&&!document.querySelector('.cart-price-summary')&&!document.querySelector('.cart-list')"),'empty cart no summary or purchase action');
+        await screenshot('cart-empty-glass');
+        for(const slug of ['shears-500','waterer-steel','lamp-250']){
+            await navigate('/product/'+slug);await click('#add-to-cart');
+            await eventually(()=>evaluate("location.pathname==='/cart'&&document.readyState==='complete'"),'actual preview cart add');
+        }
+        assert.equal(await evaluate("document.querySelectorAll('.cart-line').length"),3);
+        if(await evaluate("!!document.querySelector('.cart-review-form button')")){
+            await click('.cart-review-form button');
+            await eventually(()=>evaluate("document.querySelector('.cart-price-summary')?.dataset.cartPriceChanged==='false'"),'quote reviewed');
+        }
+        // Clear only the status notice by rendering the same cart again.
+        for(const width of [1920,1440,1024,768,390]){
+            await viewport(width,width<600?844:1000);await navigate('/cart');
+            const state=await evaluate(`(()=>{
+                const r=e=>e.getBoundingClientRect(),root=document.documentElement;
+                const list=document.querySelector('.cart-products-panel'),sum=document.querySelector('.cart-price-summary'),lr=r(list),sr=r(sum);
+                const rows=[...document.querySelectorAll('.cart-line')];
+                return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('cart-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),
+                    list:{left:lr.left,top:lr.top,width:lr.width,bottom:lr.bottom},summary:{left:sr.left,top:sr.top,width:sr.width},
+                    rows:rows.map(c=>{const mr=r(c.querySelector('.cart-line-media')),q=[...c.querySelectorAll('.cart-quantity-control button')].map(r);return {height:r(c).height,width:r(c).width,photo:[mr.width,mr.height],qty:[q[0].width,q[1].width],total:Number(c.dataset.cartTotalIrr),remove:!!c.querySelector('button[formaction*="Remove"]')};}),
+                    final:Number(sum.dataset.cartFinalIrr),checkout:document.querySelector('.cart-checkout-button')?.disabled,checkoutType:document.querySelector('.cart-checkout-button')?.type};
+            })()`);
+            assert.ok(state.glass&&state.header&&state.overflow<=3&&state.rows.length===3&&state.checkout&&state.checkoutType==='button','cart glass/no overflow/no fake checkout '+JSON.stringify(state));
+            assert.equal(state.final,state.rows.reduce((n,x)=>n+x.total,0),'actual server row amounts sum');
+            if(width>1180){assert.ok(state.list.left>state.summary.left&&Math.abs(state.list.top-state.summary.top)<2&&state.list.width>state.summary.width*1.9,'desktop aligned two panels');}
+            else {assert.ok(state.summary.top>=state.list.bottom&&Math.abs(state.list.width-state.summary.width)<2,'stacked panels');}
+            for(const row of state.rows){assert.ok(Math.abs(row.photo[0]-row.photo[1])<2&&Math.abs(row.qty[0]-row.qty[1])<2&&row.remove,'square image, symmetric quantity and removal');if(width>740)assert.ok(Math.abs(row.height-state.rows[0].height)<2,'uniform desktop rows');}
+            const metrics=await command('Page.getLayoutMetrics');
+            const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+            await writeFile(join(screenshots,'cart-glass-full-'+width+'.png'),Buffer.from(full.data,'base64'));
+            console.log('PASS: cart glass '+width+'px');
+        }
+        // Remove an actual line; no checkout flow or stock reservation is created.
+        await click('.cart-remove-icon');
+        await eventually(()=>evaluate("document.querySelectorAll('.cart-line').length===2"),'actual removable line');
+        console.log('PASS: clean empty, three real lines, disabled checkout and native removal');
     } else {
 
     await viewport(1366,900);
@@ -204,16 +242,16 @@ try{
             const img=real.querySelector('.product-gallery img'),source=img.getAttribute('src');img.loading='eager';await img.decode();
             const rect=e=>e.getBoundingClientRect();
             const placements=()=>cards.map(c=>({row:rect(c).top,frameW:rect(c.querySelector('.product-gallery>.media')).width,frameH:rect(c.querySelector('.product-gallery>.media')).height,height:rect(c).height,title:rect(c.querySelector('.product-card-title')).top-rect(c).top,price:rect(c.querySelector('.product-card-pricing')).top-rect(c).top,cta:rect(c.querySelector('.product-card-details')).top-rect(c).top,priceRight:rect(c.querySelector('.product-card-price-value')).right,ctaLeft:rect(c.querySelector('.product-card-details')).left,cardLeft:rect(c).left,cardRight:rect(c).right,linkWidth:rect(c.querySelector('.product-card-link')).width,linkHeight:rect(c.querySelector('.product-card-link')).height,cardWidth:rect(c).width,shadow:getComputedStyle(c).boxShadow}));
-            const initial=placements();const natural=[img.naturalWidth,img.naturalHeight];const fit=getComputedStyle(img).objectFit;
+            const initial=placements();const natural=[img.naturalWidth,img.naturalHeight];const fit=getComputedStyle(img).objectFit;const standard=img.classList.contains('product-image--card')&&getComputedStyle(img).filter.includes('drop-shadow');
             const variations=[];
             for(const [w,h] of [[16,12],[720,80],[80,720]]){
                 img.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="100%" height="100%" fill="green"/></svg>');await img.decode();
                 variations.push({size:[img.naturalWidth,img.naturalHeight],placement:placements()[cards.indexOf(real)]});
             }
             img.src=source;await img.decode();
-            return {initial,natural,fit,variations,index:cards.indexOf(real)};
+            return {initial,natural,fit,standard,variations,index:cards.indexOf(real)};
         })()`);
-        assert.ok(!state.error,state.error);assert.ok(state.natural.every(n=>n>0),'uploaded photo decoded');assert.equal(state.fit,'contain');
+        assert.ok(!state.error,state.error);assert.ok(state.natural.every(n=>n>0),'uploaded photo decoded');assert.equal(state.fit,'contain');assert.ok(state.standard,'shared card image and natural drop-shadow');
         for(const p of state.initial){assert.ok(Math.abs(p.frameW-p.frameH)<2,'square frame '+JSON.stringify(p));assert.ok(p.priceRight>p.ctaLeft,'RTL price right, CTA left');assert.ok(p.priceRight<=p.cardRight+1&&p.ctaLeft>=p.cardLeft-1,'footer within card');assert.ok(Math.abs(p.linkWidth-p.cardWidth)<1&&Math.abs(p.linkHeight-p.height)<1,'entire card is a link');}
         for(const p of state.initial)for(const other of state.initial.filter(o=>Math.abs(o.row-p.row)<4))for(const property of ['frameW','frameH','height','title','price','cta'])assert.ok(Math.abs(p[property]-other[property])<2,'equal row '+property+' '+JSON.stringify(state.initial));
         const original=state.initial[state.index];
@@ -338,11 +376,11 @@ try{
             const buttons=[...document.querySelectorAll('[data-detail-tab]')].map(b=>r(b).width);
             return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('product-detail-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),
                 gallery:{left:gr.left,top:gr.top,width:gr.width,height:gr.height,bottom:gr.bottom},purchase:{left:pr.left,top:pr.top,width:pr.width,height:pr.height},
-                square:[sr.width,sr.height],fit:getComputedStyle(img).objectFit,buttons,tabCount:document.querySelectorAll('[data-detail-tab][aria-selected="true"]').length,
+                square:[sr.width,sr.height],fit:getComputedStyle(img).objectFit,standard:img.classList.contains('product-image--detail')&&getComputedStyle(img).filter.includes('drop-shadow'),buttons,tabCount:document.querySelectorAll('[data-detail-tab][aria-selected="true"]').length,
                 visiblePanels:document.querySelectorAll('[data-detail-panel]:not([hidden])').length,related:[...document.querySelectorAll('.detail-related .product-card-link')].map(a=>a.getAttribute('href'))};
         })()`);
         assert.ok(state.glass&&state.header&&state.overflow<=3,'detail glass scoped/no overflow '+JSON.stringify(state));
-        assert.ok(Math.abs(state.square[0]-state.square[1])<2&&state.fit==='contain','fixed square gallery');
+        assert.ok(Math.abs(state.square[0]-state.square[1])<2&&state.fit==='contain'&&state.standard,'fixed square gallery with shared reflection-free shadow');
         assert.equal(state.tabCount,1);assert.equal(state.visiblePanels,1);
         assert.ok(state.buttons.every(n=>Math.abs(n-state.buttons[0])<2),'equal tabs');
         if(width>740){assert.ok(state.gallery.left<state.purchase.left&&Math.abs(state.gallery.top-state.purchase.top)<2&&Math.abs(state.gallery.height-state.purchase.height)<2,'equal gallery/purchase panels');}
@@ -371,9 +409,23 @@ try{
     const qres=await fetch(base+'/api/catalog/ci-c-test/quote?variantId='+changedVariant+'&quantity=1');assert.equal(qres.status,200);const qexpected=await qres.json();
     assert.equal(await evaluate("Number(document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr)"),qexpected.unitIrr);
     await navigate('/product/injector-5');
+    await evaluate("window.__quoteDocument=document.querySelector('.detail-purchase-panel');window.__quoteOrigin=performance.timeOrigin;true");
     await click('[data-detail-step="1"]');
-    await eventually(()=>evaluate("new URLSearchParams(location.search).get('quantity')==='2'&&document.readyState==='complete'"),'quantity step recalculates through existing server quote');
+    await eventually(()=>evaluate("new URLSearchParams(location.search).get('quantity')==='2'&&document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='2'&&!document.querySelector('#add-to-cart').disabled"),'quantity step recalculates without navigation');
+    assert.equal(await evaluate("window.__quoteDocument===document.querySelector('.detail-purchase-panel')&&window.__quoteOrigin===performance.timeOrigin"),true,'same DOM and navigation epoch');
     assert.equal(await evaluate("Number(document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr)"),2*Number(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr")));
+    // Click rapidly and type a later quantity: the latest server fragment wins, no hidden stale-price add.
+    await evaluate("(()=>{const q=document.querySelector('#quantity');q.value='3';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='4';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+    await eventually(()=>evaluate("document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='4'&&!document.querySelector('#add-to-cart').disabled"),'latest typed quantity quote');
+    assert.equal(await evaluate("window.__quoteDocument===document.querySelector('.detail-purchase-panel')&&window.__quoteOrigin===performance.timeOrigin"),true);
+    assert.equal(await evaluate("Number(document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr)"),4*Number(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr")));
+    const realTier=(await(await fetch(base+'/api/catalog/ci-c-test')).json()).variants.find(v=>v.sku==='CI-C-NEW');
+    await navigate('/product/ci-c-test?variantId='+realTier.id+'&quantity=1');
+    await evaluate("window.__quoteDocument=document.querySelector('.detail-purchase-panel');const q=document.querySelector('#quantity');q.value='5';q.dispatchEvent(new Event('input',{bubbles:true}));true");
+    await eventually(()=>evaluate("document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='5'"),'real tier updates without reload');
+    assert.equal(await evaluate("window.__quoteDocument===document.querySelector('.detail-purchase-panel')&&document.querySelector('#add-to-cart').disabled"),true,'unavailable variant remains disabled');
+    assert.equal(await evaluate("document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr"),'4000');
+    console.log('PASS: live detail quantity, in-place exact server fragment, latest request, real tier and stock guard');
     await command('Emulation.setEmulatedMedia',{features:[]});
     console.log('PASS: product details tabs, keyboard, real variant/quantity quote and responsive panels');
     await navigate('/admin/products?q=CI-VIDEO-SKU');
@@ -388,7 +440,9 @@ try{
     console.log('PASS: 006-F real Chrome desktop/mobile RTL, responsive forms/tables, actual video playback, keyboard selection, confirmation cancel/accept');
     // 008-A: actual browser guest add, responsive cart and quantity controls before OTP.
     await viewport(390,844);await navigate('/product/injector-5');
-    await evaluate("document.querySelector('#quantity').value='2';true");await click('#add-to-cart');
+    await click('[data-detail-step="1"]');
+    await eventually(()=>evaluate("document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='2'&&!document.querySelector('#add-to-cart').disabled"),'current quote before cart add');
+    await click('#add-to-cart');
     await eventually(()=>evaluate("location.pathname.toLowerCase()==='/cart'&&document.readyState==='complete'"),'add selected variant to cart');
     for(const width of [320,390,1366]){
         await viewport(width,width<600?844:900);await navigate('/cart');await layout('cart-price-summary-'+width,width);
@@ -397,7 +451,7 @@ try{
     await viewport(390,844);
 
     await layout('cart-guest-mobile',390);
-    assert.ok(await evaluate("(()=>{const b=[...document.querySelectorAll('.cart-actions-row button')].map(e=>e.getBoundingClientRect());return b.length===2&&Math.abs(b[0].width-b[1].width)<1&&Math.abs(b[0].top-b[1].top)<1;})()"),'cart actions aligned on one row');
+    assert.ok(await evaluate("(()=>{const b=[...document.querySelectorAll('.cart-quantity-control button')].map(e=>e.getBoundingClientRect());return b.length===2&&Math.abs(b[0].width-b[1].width)<1&&Math.abs(b[0].top-b[1].top)<1&&!!document.querySelector('.cart-update')&&!!document.querySelector('.cart-remove-icon');})()"),'symmetric cart stepper with native update/remove');
     assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'2');
     const increase='.cart-quantity-row button[formaction*="Increase"]';await click(increase);
     await eventually(()=>evaluate("document.querySelector('[data-cart-quantity]')?.dataset.cartQuantity==='3'"),'cart increase');

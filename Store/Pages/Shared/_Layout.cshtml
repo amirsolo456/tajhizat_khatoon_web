@@ -13,7 +13,7 @@
 @if (noIndex) { <meta name="robots" content="noindex"> }
 @if (canonical is not null) { <link rel="canonical" href="@canonical"> }
 <link rel="stylesheet" href="~/theme.css" asp-append-version="true">
-</head><body class="@(ViewData["DetailGlass"] is true ? "home-glass product-detail-glass" : ViewData["HomeGlass"] is true ? "home-glass" : null)">
+</head><body class="@(ViewData["CartGlass"] is true ? "home-glass cart-glass" : ViewData["DetailGlass"] is true ? "home-glass product-detail-glass" : ViewData["HomeGlass"] is true ? "home-glass" : null)">
 <partial name="_Header"/>
 <main>@RenderBody()</main>
 <partial name="_Footer"/>

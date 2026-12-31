@@ -23,6 +23,14 @@
     if(error is not null&&p is not null)Response.StatusCode=400;
     if(p is not null) ViewData["DetailGlass"]=true;
 }
+@if(Request.Query["quoteFragment"]=="1")
+{
+    Layout=null;
+    ViewData["NoIndex"]=true;
+    if(p is null||selected is null){Response.StatusCode=404;return;}
+    <partial name="_ProductQuotePrice" model="new ProductQuotePresentation(selected,quote,error,quantity)"/>
+    return;
+}
 @if (p is not null)
 {
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -66,7 +74,7 @@
                 @{
                     var stock=selected?.AvailableQuantity??p.AvailableQuantity;
                 }
-                <div class="detail-stock @(stock>0?"detail-in-stock":"detail-out-of-stock")"><span aria-hidden="true"></span>@(stock>0?"موجود در انبار":"ناموجود")</div>
+                <div class="detail-stock @(stock>0?"detail-in-stock":"detail-out-of-stock")"><span aria-hidden="true" class="detail-stock-dot"></span><span data-detail-stock-label>@(stock>0?"موجود در انبار":"ناموجود")</span></div>
                 @if(!string.IsNullOrWhiteSpace(p.Description)){<p class="detail-short-description">@p.Description</p>}
                 @if(p.Brand is not null){<div class="detail-brand"><partial name="_BrandCard" model="p.Brand"/></div>}
                 @if(selected is not null)
@@ -89,17 +97,8 @@
                             </div>
                         }
                         else {<input type="hidden" id="variantId" name="variantId" value="@selected.Id"/>}
-                        @if(error is not null){<p class="detail-error" role="alert">@error</p>}
-                        @if(quote is not null)
-                        {
-                            <div class="detail-price" data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr">
-                                @if(quote.UnitIrr<selected.RetailIrr){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="selected.RetailIrr"/></del><small>قیمت عادی هر واحد</small></div>}
-                                <small>قیمت هر واحد</small>
-                                <partial name="_PriceDisplay" model="quote.UnitIrr"/>
-                                <div class="detail-price-total"><span>مبلغ کل</span><partial name="_PriceDisplay" model="quote.TotalIrr"/></div>
-                            </div>
-                            <p class="detail-stock-copy @(quote.AvailableQuantity<quote.Quantity?"detail-error":null)">@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
-                        }
+                        <partial name="_ProductQuotePrice" model="new ProductQuotePresentation(selected,quote,error,quantity)"/>
+                        <p class="detail-live-status" data-detail-quote-status role="status" aria-live="polite"></p>
                         <div class="detail-quantity">
                             <label for="quantity">تعداد</label>
                             <div class="detail-quantity-pill">
@@ -107,7 +106,7 @@
                                 <input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
                                 <button type="button" data-detail-step="1" aria-label="افزایش تعداد" hidden disabled="@(quantity==int.MaxValue||quantity>=stock)">+</button>
                             </div>
-                            <small>موجودی قابل فروش: @Number(stock)</small>
+                            <small>موجودی قابل فروش: <span data-detail-available>@Number(stock)</span></small>
                         </div>
                         <div class="product-cart-actions detail-cart-actions">
                             <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary" data-detail-quote-button>محاسبۀ قیمت</button>

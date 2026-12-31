@@ -80,3 +80,6 @@ The homepage reads only existing ICatalog methods and the existing cart header c
 
 ## 008-B cart quote
 PricingService owns checked per-line and aggregate integer IRR calculations for current eligible retail/tier pricing. Real retail vs effective tier delta is separated into discount and premium. Any unpriced or overflowing line invalidates the aggregate, and insufficient stock/pending merge prevents a final amount. CartPriceReview protects a browser-local comparison digest tied to the server-owned cart; the time-limited acknowledgement token is a separate purpose and POST re-reads current data with antiforgery. No persisted quote, order authorization, inventory change or schema change; a future checkout must transactionally revalidate.
+
+## Cart and live quote presentation
+CartGlass and the shared ProductImage presentation model are Razor/CSS-only. Product quantity uses an optional small HTML quote fragment on the existing product route, calculated with the same server PricingService and rendered using the same UI partial; no new API, pricing rules, database changes or checkout routes. Native forms remain the fallback.

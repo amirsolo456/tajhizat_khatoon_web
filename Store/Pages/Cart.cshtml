@@ -4,10 +4,14 @@
 @{
     ViewData["Title"]="سبد خرید";
     ViewData["NoIndex"]=true;
+    ViewData["CartGlass"]=true;
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
 <section class="cart-page" aria-labelledby="cart-title">
-    <div class="cart-heading"><h1 id="cart-title">سبد خرید</h1><a href="/products">ادامه خرید ←</a></div>
+    <nav class="detail-breadcrumb cart-breadcrumb" aria-label="مسیر پیمایش">
+        <a href="/">خانه</a><span aria-hidden="true">/</span><span aria-current="page">سبد خرید</span>
+    </nav>
+    <div class="cart-heading"><h1 id="cart-title">سبد خرید</h1><p>@Number(Model.Cart.Count) محصول در سبد خرید</p></div>
     @if(Model.CartNotice is string notice){<div class="cart-notice" role="status">@notice</div>}
     @if(Model.Cart.MergePending)
     {
@@ -17,75 +21,95 @@
     }
     @if(Model.Cart.Lines.Count==0)
     {
-        <article class="cart-empty"><h2>سبد خرید شما خالی است.</h2><p>محصول مورد نظر را انتخاب کنید و به سبد خرید اضافه کنید.</p><a class="button" href="/products">مشاهده محصولات</a></article>
+        <article class="cart-empty cart-glass-panel"><div class="cart-empty-icon"><partial name="_HomeIcon" model='("bag")'/></div><h2>سبد خرید شما خالی است.</h2><p>محصول مورد نظر را انتخاب کنید و به سبد خرید اضافه کنید.</p><a class="button cart-empty-action" href="/products">مشاهده محصولات <span aria-hidden="true">←</span></a></article>
     }
     else
     {
         @if(Model.Cart.NeedsReview){<div class="cart-notice cart-warning" role="status">برخی اقلام دیگر قابل فروش نیستند یا تعدادشان بیشتر از موجودی فعلی است. تعداد را اصلاح یا آن‌ها را حذف کنید.</div>}
+        <div class="cart-layout">
+        <div class="cart-list-column">
+        <section class="cart-glass-panel cart-products-panel" aria-label="محصولات سبد خرید">
+        <div class="cart-list-heading" aria-hidden="true"><span>محصول</span><span>تعداد</span><span>قیمت کل</span><span></span></div>
         <div class="cart-list">
         @foreach(var line in Model.Cart.Lines)
         {
             <article class="cart-line" data-cart-variant="@line.VariantId" data-cart-quantity="@line.Quantity" data-cart-eligible="@(line.Eligible?"true":"false")" data-cart-unit-irr="@line.UnitIrr" data-cart-available="@line.AvailableQuantity" data-cart-review="@(line.NeedsReview?"true":"false")" data-cart-retail-irr="@line.RetailIrr" data-cart-total-irr="@line.Amounts?.TotalIrr" data-cart-discount-irr="@line.Amounts?.DiscountIrr" data-cart-premium-irr="@line.Amounts?.PremiumIrr">
-                <div class="cart-line-media">
-                    @if(line.ImageUrl is string image){<img src="@image" alt="@line.ImageAlt" width="120" height="120" loading="lazy" decoding="async"/>}
-                    else{<span class="cart-image-placeholder">بدون تصویر</span>}
-                </div>
-                <div class="cart-line-info">
-                    <h2>@if(line.Eligible){<a href="/product/@Uri.EscapeDataString(line.Slug)">@line.Name</a>}else{<text>@line.Name</text>}</h2>
-                    @if(!string.IsNullOrWhiteSpace(line.VariantLabel)){<p>@line.VariantLabel</p>}
-                    <small>کد تنوع: <bdi>@line.Sku</bdi></small>
-                    @if(line.UnitIrr is long price)
-                    {
-                        <div class="cart-unit-price">
-                            <small>قیمت فعلی هر واحد</small>
-                            @if(line.RetailIrr is long retail&&price<retail)
-                            {
-                                <del class="cart-retail-price"><partial name="_PriceDisplay" model="retail"/></del>
-                            }
-                            <partial name="_PriceDisplay" model="price"/>
-                        </div>
-                        @if(line.Amounts is {} lineAmounts)
-                        {
-                            <div class="cart-line-total"><span>مبلغ این کالا</span><partial name="_PriceDisplay" model="lineAmounts.TotalIrr"/></div>
-                            @if(lineAmounts.DiscountIrr>0){<div class="cart-line-discount"><span>تخفیف تعدادی</span><partial name="_PriceDisplay" model="lineAmounts.DiscountIrr"/></div>}
-                            @if(lineAmounts.PremiumIrr>0){<div class="cart-line-premium"><span>افزایش قیمت پلکانی</span><partial name="_PriceDisplay" model="lineAmounts.PremiumIrr"/></div>}
-                        }
-                        else{<small class="cart-warning-text">مبلغ این تعداد در محدوده مجاز قیمت‌گذاری نیست.</small>}
+                <form method="post" class="cart-quantity-form cart-line-form" asp-page-handler="Set">
+                    <input type="hidden" name="variantId" value="@line.VariantId"/>
+                    @{
+                        var productUrl="/product/"+Uri.EscapeDataString(line.Slug)+"?variantId="+line.VariantId.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     }
-                    else{<small class="cart-warning-text">این تنوع دیگر قابل فروش نیست.</small>}
-                    @if(line.Eligible&&line.Quantity>line.AvailableQuantity){<small class="cart-warning-text">موجودی قابل فروش فعلی: @Number(line.AvailableQuantity)</small>}
-                </div>
-                <div class="cart-line-controls">
-                    <form method="post" class="cart-quantity-form" asp-page-handler="Set">
-                        <input type="hidden" name="variantId" value="@line.VariantId"/>
-                        <label for="qty-@line.VariantId">تعداد</label>
-                        <div class="cart-quantity-row">
+                    @if(line.Eligible)
+                    {
+                        <a class="cart-line-media" href="@productUrl" aria-label="مشاهده @line.Name">
+                            @if(line.ImageUrl is string image){<partial name="_ProductImage" model="new ProductImageView(image,line.ImageAlt,ProductImageMode.Cart)"/>}
+                            else{<span class="cart-image-placeholder">بدون تصویر</span>}
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="cart-line-media"><span class="cart-image-placeholder">بدون تصویر</span></div>
+                    }
+                    <div class="cart-line-info">
+                        <h2 title="@line.Name">@if(line.Eligible){<a href="@productUrl">@line.Name</a>}else{<text>@line.Name</text>}</h2>
+                        @if(!string.IsNullOrWhiteSpace(line.VariantLabel)){<p class="cart-variant-label" title="@line.VariantLabel">مدل منتخب: @line.VariantLabel</p>}
+                        <small class="cart-sku" title="@line.Sku">کد تنوع: <bdi>@line.Sku</bdi></small>
+                        @if(!line.Eligible){<small class="cart-warning-text">این تنوع دیگر قابل فروش نیست.</small>}
+                        @if(line.Eligible&&line.Quantity>line.AvailableQuantity){<small class="cart-warning-text">موجودی قابل فروش فعلی: @Number(line.AvailableQuantity)</small>}
+                    </div>
+                    <div class="cart-line-controls">
+                        <label class="cart-mobile-quantity-label" for="qty-@line.VariantId">تعداد</label>
+                        <div class="cart-quantity-row cart-quantity-control">
                             <button type="submit" asp-page-handler="Decrease" formnovalidate="formnovalidate" aria-label="کاهش تعداد @line.Name" disabled="@(line.Quantity<=1)">−</button>
                             <input id="qty-@line.VariantId" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@line.Quantity" required/>
                             <button type="submit" asp-page-handler="Increase" formnovalidate="formnovalidate" aria-label="افزایش تعداد @line.Name" disabled="@(!line.Eligible||line.Quantity>=line.AvailableQuantity||line.Quantity==int.MaxValue)">+</button>
                         </div>
-                        <div class="cart-actions-row">
-                            <button type="submit" class="cart-secondary">به‌روزرسانی</button>
-                            <button type="submit" asp-page-handler="Remove" formnovalidate="formnovalidate" class="cart-remove">حذف کالا</button>
-                        </div>
-                    </form>
-                </div>
+                        <button type="submit" class="cart-secondary cart-update">به‌روزرسانی</button>
+                    </div>
+                    <div class="cart-line-price">
+                        @if(line.Amounts is {} lineAmounts)
+                        {
+                            <div class="cart-line-total"><span class="cart-mobile-price-label">قیمت کل</span><partial name="_PriceDisplay" model="lineAmounts.TotalIrr"/></div>
+                            @if(line.UnitIrr is long price)
+                            {
+                                <div class="cart-unit-price"><small>هر واحد</small>
+                                    @if(line.RetailIrr is long retail&&price<retail){<del class="cart-retail-price"><partial name="_PriceDisplay" model="retail"/></del>}
+                                    <partial name="_PriceDisplay" model="price"/>
+                                </div>
+                            }
+                            @if(lineAmounts.DiscountIrr>0){<div class="cart-line-discount"><span>تخفیف تعدادی</span><partial name="_PriceDisplay" model="lineAmounts.DiscountIrr"/></div>}
+                            @if(lineAmounts.PremiumIrr>0){<div class="cart-line-premium"><span>افزایش قیمت پلکانی</span><partial name="_PriceDisplay" model="lineAmounts.PremiumIrr"/></div>}
+                        }
+                        else if(line.UnitIrr is long currentPrice)
+                        {
+                            <div class="cart-unit-price"><small>هر واحد</small><partial name="_PriceDisplay" model="currentPrice"/></div>
+                            <small class="cart-warning-text">مبلغ این تعداد در محدوده مجاز قیمت‌گذاری نیست.</small>
+                        }
+                        else{<small class="cart-warning-text">قیمت در دسترس نیست.</small>}
+                    </div>
+                    <button type="submit" asp-page-handler="Remove" formnovalidate="formnovalidate" class="cart-remove cart-remove-icon" aria-label="حذف @line.Name" title="حذف کالا"><partial name="_HomeIcon" model='("trash")'/></button>
+                    <span class="home-visually-hidden" data-cart-progress role="status"></span>
+                </form>
             </article>
         }
         </div>
-        <section class="cart-price-summary" aria-labelledby="cart-price-title" data-cart-pricing-valid="@(Model.PriceState.CanReview?"true":"false")" data-cart-price-changed="@(Model.PriceState.Changed?"true":"false")"
+        </section>
+        <a class="home-pill cart-continue-shopping" href="/products">ادامه خرید <span aria-hidden="true">←</span></a>
+        </div>
+        <section class="cart-price-summary cart-glass-panel" aria-labelledby="cart-price-title" data-cart-pricing-valid="@(Model.PriceState.CanReview?"true":"false")" data-cart-price-changed="@(Model.PriceState.Changed?"true":"false")"
                  data-cart-retail-sum-irr="@Model.PriceState.Amounts?.RetailIrr" data-cart-discount-sum-irr="@Model.PriceState.Amounts?.DiscountIrr" data-cart-premium-sum-irr="@Model.PriceState.Amounts?.PremiumIrr" data-cart-final-irr="@(Model.PriceState.CanReview?Model.PriceState.Amounts?.TotalIrr:null)">
-            <h2 id="cart-price-title">خلاصه سبد خرید</h2>
+            <h2 id="cart-price-title">خلاصه سفارش</h2>
             <dl class="cart-totals">
                 <div><dt>تعداد کل کالاها</dt><dd>@Number(Model.Cart.Count)</dd></div>
                 @if(Model.PriceState.Amounts is {} amounts)
                 {
                     <div><dt>جمع قیمت عادی کالاها</dt><dd><partial name="_PriceDisplay" model="amounts.RetailIrr"/></dd></div>
-                    <div class="cart-total-discount"><dt>تخفیف تعدادی واقعی</dt><dd><partial name="_PriceDisplay" model="amounts.DiscountIrr"/></dd></div>
+                    @if(amounts.DiscountIrr>0){<div class="cart-total-discount"><dt>تخفیف تعدادی واقعی</dt><dd><partial name="_PriceDisplay" model="amounts.DiscountIrr"/></dd></div>}
                     @if(amounts.PremiumIrr>0){<div><dt>افزایش قیمت پلکانی</dt><dd><partial name="_PriceDisplay" model="amounts.PremiumIrr"/></dd></div>}
-                    <div class="cart-total-final"><dt>@(Model.PriceState.CanReview?"مبلغ نهایی کالاها":"جمع موقت کالاها")</dt><dd><partial name="_PriceDisplay" model="amounts.TotalIrr"/></dd></div>
+                    <div class="cart-shipping"><dt>هزینه ارسال</dt><dd>هنوز محاسبه نشده</dd></div>
+                    <div class="cart-total-final"><dt>@(Model.PriceState.CanReview?"مبلغ کالاها":"جمع موقت کالاها")</dt><dd><partial name="_PriceDisplay" model="amounts.TotalIrr"/></dd></div>
                 }
-                else{<div class="cart-total-final"><dt>مبلغ نهایی کالاها</dt><dd>قابل محاسبه نیست</dd></div>}
+                else{<div class="cart-shipping"><dt>هزینه ارسال</dt><dd>هنوز محاسبه نشده</dd></div><div class="cart-total-final"><dt>مبلغ نهایی کالاها</dt><dd>قابل محاسبه نیست</dd></div>}
             </dl>
             @if(!Model.PriceState.CanReview)
             {
@@ -101,8 +125,14 @@
                     </form>
                 </div>
             }
-            <p class="cart-summary-note">این مبلغ فقط برای کالاهاست؛ هزینه ارسال هنوز محاسبه نشده است. سبد خرید موجودی را رزرو نمی‌کند. قیمت‌ها و موجودی در زمان ثبت سفارش دوباره بررسی می‌شوند؛ ثبت سفارش و پرداخت هنوز فعال نیست.</p>
+            @* No checkout route exists in 008-B: this is explicitly disabled, not a fake purchase flow. *@
+            <button type="button" class="cart-checkout-button" disabled aria-describedby="cart-checkout-note">ادامه ثبت سفارش <span aria-hidden="true">←</span></button>
+            <p id="cart-checkout-note" class="cart-checkout-note">ثبت سفارش و پرداخت هنوز فعال نیست.</p>
+            <p class="cart-summary-note">این مبلغ فقط برای کالاهاست. سبد خرید موجودی را رزرو نمی‌کند. قیمت‌ها و موجودی در زمان ثبت سفارش دوباره بررسی می‌شوند.</p>
         </section>
+        </div>
     }
     @if(!Model.Cart.IsCustomer){<p class="cart-guest-note">سبد مهمان تا ۳۰ روز در این مرورگر حفظ می‌شود. <a href="/customer/login">ورود / ثبت‌نام</a> برای نگهداری در حساب کاربری.</p>}
 </section>
+
+<script src="~/cart-ui.js" asp-append-version="true" defer></script>

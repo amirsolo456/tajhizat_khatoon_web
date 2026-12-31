@@ -1,0 +1,21 @@
+@model ProductQuotePresentation
+@using Store.Services
+@{
+    var selected=Model.Selected;
+    var quote=Model.Quote;
+    var stock=selected.AvailableQuantity;
+    var stockText=CatalogRules.PersianDigits(stock.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
+<div data-detail-live-quote data-detail-variant-id="@selected.Id" data-detail-quantity="@Model.Quantity" data-detail-stock="@stock" data-detail-stock-text="@stockText" data-detail-stock-label="@(stock>0?"موجود در انبار":"ناموجود")" data-detail-quote-valid="@(quote is not null?"true":"false")">
+    @if(Model.Error is string error){<p class="detail-error" role="alert">@error</p>}
+    @if(quote is not null)
+    {
+        <div class="detail-price" data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr">
+            @if(quote.UnitIrr<selected.RetailIrr){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="selected.RetailIrr"/></del><small>قیمت عادی هر واحد</small></div>}
+            <small>قیمت هر واحد</small>
+            <partial name="_PriceDisplay" model="quote.UnitIrr"/>
+            <div class="detail-price-total"><span>مبلغ کل</span><partial name="_PriceDisplay" model="quote.TotalIrr"/></div>
+        </div>
+        <p class="detail-stock-copy @(quote.AvailableQuantity<quote.Quantity?"detail-error":null)">@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
+    }
+</div>

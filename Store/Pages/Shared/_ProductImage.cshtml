@@ -1,0 +1,6 @@
+@model ProductImageView
+@{
+    var edge=Model.Size??(Model.Mode switch {ProductImageMode.Featured=>640,ProductImageMode.Detail=>640,ProductImageMode.Cart=>160,ProductImageMode.Category=>64,ProductImageMode.Thumbnail=>100,_=>400});
+    var mode=Model.Mode.ToString().ToLowerInvariant();
+}
+<img class="product-image product-image--@mode @Model.ExtraClass" src="@Model.Url" alt="@Model.Alt" width="@edge" height="@edge" loading="@(Model.Lazy?"lazy":"eager")" decoding="async" fetchpriority="@(Model.Mode==ProductImageMode.Detail&&!Model.Lazy?"high":null)"/>
