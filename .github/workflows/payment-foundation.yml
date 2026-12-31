@@ -1,0 +1,31 @@
+name: payment-foundation
+
+on:
+  push:
+    paths:
+      - 'Store/Services/Payments/**'
+      - 'checks/Store.Payment.Checks/**'
+      - 'Store/Store.csproj'
+      - '.github/workflows/payment-foundation.yml'
+  pull_request:
+    paths:
+      - 'Store/Services/Payments/**'
+      - 'checks/Store.Payment.Checks/**'
+      - 'Store/Store.csproj'
+      - '.github/workflows/payment-foundation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-zarinpal-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore and run offline gateway contract tests
+        run: dotnet run --project checks/Store.Payment.Checks/Store.Payment.Checks.csproj --configuration Release
