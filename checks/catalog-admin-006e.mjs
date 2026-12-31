@@ -72,7 +72,7 @@ const publicList=await (await fetch(base+'/products?q=CI-E-SKU')).text();assert.
 const home=await (await fetch(base+'/')).text();assert.ok(home.includes(api.category.imageUrl));assert.ok(home.includes(api.brand.logoUrl));
 // The real uploaded fixture is used wherever it appears in the bounded home selection.
 const homeImages=[...home.matchAll(/<img\b[^>]*>/g)].map(m=>m[0]).filter(tag=>tag.includes(api.cardImage.url)||tag.includes(api.cardImage.thumbnailUrl));
-for(const tag of homeImages){assert.match(tag,/loading="eager"/);assert.match(tag,/fetchpriority="low"/);}
+for(const tag of homeImages){assert.match(tag,/loading="lazy"/);assert.match(tag,/fetchpriority="low"/);}
 assert.equal((await fetch(base+'/media/not-an-image.exe')).status,404);
 assert.equal((await mediaForm(path,{imageId:original.id,handler:'Remove'})).status,302);
 assert.equal((await fetch(base+api.images[0].url)).status,404);assert.equal(rows(await page(path)).length,2);const afterCard=await (await fetch(base+'/api/catalog/ci-e-product')).json();assert.equal(afterCard.cardImage,null);assert.equal(afterCard.galleryImages.length,2,'no gallery photo promoted after card removal');

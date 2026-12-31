@@ -82,6 +82,7 @@
         document.addEventListener('khatoon:home-ready', () => {
             if (initialHome) clearNavigation();
         }, {once:true});
+        window.addEventListener('scroll',()=>{if(initialHome&&scrollY>innerHeight*.45)clearNavigation();},{passive:true});
     }
 
     // Only visible, genuinely unfinished catalog media gets a delayed placeholder.

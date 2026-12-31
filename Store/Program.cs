@@ -191,7 +191,17 @@ app.UseStatusCodePages(async status=>
 });
 app.UseRouting();
 app.UseRateLimiter();
-app.UseStaticFiles();
+var storeContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+storeContentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+app.UseStaticFiles(new StaticFileOptions
+{
+    ContentTypeProvider = storeContentTypes,
+    OnPrepareResponse = context =>
+    {
+        if(context.Context.Request.Path == "/sw.js")
+            context.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+    }
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();

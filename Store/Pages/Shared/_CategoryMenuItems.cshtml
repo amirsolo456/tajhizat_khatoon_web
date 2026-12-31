@@ -12,7 +12,7 @@
     var c=entry.Category;
     var url="/category/"+Uri.EscapeDataString(c.Slug);
     var active=string.Equals(current,"/category/"+c.Slug,StringComparison.OrdinalIgnoreCase);
-    <a class="glass-dropdown-item category-menu-link @(entry.IsGroup?"category-menu-group":"category-menu-item")" href="@url" data-category-menu-slug="@c.Slug" data-category-depth="@Math.Min(entry.Depth,3)" data-category-group="@(entry.IsGroup?"true":"false")" aria-current="@(active?"page":null)">
+    <a class="glass-dropdown-item category-menu-link @(entry.IsGroup?"category-menu-group":"category-menu-item")" href="@url" data-category-menu-slug="@c.Slug" data-category-depth="@Math.Min(entry.Depth,3)" data-category-tree-depth="@entry.Depth" data-category-group="@(entry.IsGroup?"true":"false")" aria-current="@(active?"page":null)">
         <span class="glass-dropdown-icon category-menu-icon">
             @if(c.ImageUrl is string image)
             {

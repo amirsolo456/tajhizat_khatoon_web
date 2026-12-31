@@ -3,8 +3,8 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const visible = () => document.visibilityState === 'visible';
 const hero = document.querySelector('[data-hero-carousel]');
 const showcase = document.querySelector('[data-home-showcase]');
-// Decode only the first viewport for the initial gate. The eight homepage product
-// images are requested eagerly at low priority in the markup, not on scroll.
+// Decode only the first viewport for the initial gate; near cards are primed
+// separately. Far-offscreen product images stay lazy and low priority.
 // No wait for below-fold images, videos, external seals, or subsequent banners.
 function decodeWithin(images, limit) {
     if (!images.length) return Promise.resolve();
@@ -26,7 +26,18 @@ const firstScene = showcase?.querySelector('.home-showcase-image.is-current');
 const criticalImages = [firstScene, ...document.querySelectorAll(
     '.home-categories img, .home-featured-card img, .home-products .product-card img'
 )].filter(image => image && image.getAttribute('src') && (image === firstScene || inViewport(image)));
-for (const image of criticalImages) image.loading = 'eager';
+const primeImage=image=>{
+    image.loading='eager';
+    image.dataset.homeImagePrimed='true';
+    if(typeof image.decode==='function')void image.decode().then(()=>{image.dataset.homeImageDecoded='true';}).catch(()=>{});
+};
+for(const image of criticalImages)primeImage(image);
+if('IntersectionObserver' in window){
+    const prewarm=new IntersectionObserver(entries=>{
+        for(const entry of entries)if(entry.isIntersecting){prewarm.unobserve(entry.target);primeImage(entry.target);}
+    },{rootMargin:'360px 0px'});
+    document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image').forEach(image=>prewarm.observe(image));
+}
 document.documentElement.dataset.homeReady = 'pending';
 const homeReady = decodeWithin(criticalImages, 1400).then(() => {
     document.documentElement.dataset.homeReady = 'true';
@@ -131,9 +142,8 @@ if (categories) {
     }, 6000);
 }
 
-// One-time entrance: prefetch happens at parse time, and motion starts only
-// after the image is decoded (or a short deadline). Neither JS nor a failed
-// network request may leave content permanently invisible.
+// One-time entrance starts on actual viewport intersection, never waiting on
+// offscreen media. A slow image keeps its own skeleton; the surrounding card is visible.
 function revealCards(selector, featured) {
     if (!('IntersectionObserver' in window) || typeof Element.prototype.animate !== 'function' || reduced.matches) return;
     const cards = [...document.querySelectorAll(selector)];
@@ -142,8 +152,9 @@ function revealCards(selector, featured) {
         if (pending.has(card)) return;
         pending.add(card);
         const image = card.querySelector('img.product-image');
-        const ready = image ? decodeWithin([image], 650) : Promise.resolve();
-        void Promise.all([homeReady,ready]).then(() => {
+        const slow=image&&!image.dataset.homeImageDecoded&&!image.complete;
+        const ready=initial?homeReady:Promise.resolve();
+        void ready.then(() => {
             if (!pending.delete(card) || reduced.matches || !visible() ||
                 !inViewport(card) || card.contains(document.activeElement)) return;
             let animation;
@@ -152,17 +163,18 @@ function revealCards(selector, featured) {
                 const gutter=Math.max(0,Math.min(rect.left,document.documentElement.clientWidth-rect.right)-2);
                 const x=Math.min(64,gutter)*(cards.indexOf(card)%2===0?1:-1);
                 animation=card.animate([
-                    {transform: `translate(${x}px, 16px)`,opacity:initial ? .85 : .18},
+                    {transform: `translate(${x}px, 16px)`,opacity:initial||slow ? .85 : .18},
                     {transform:'translate(0px, 0px)',opacity:1}
                 ],{duration:580,easing:'cubic-bezier(.18,.72,.24,1)'});
             } else {
                 const cols=getComputedStyle(card.parentElement).gridTemplateColumns.split(' ').length;
                 const delay=(cards.indexOf(card)%Math.max(1,cols))*85;
                 animation=card.animate([
-                    {transform:'translateY(28px)',opacity:initial ? .85 : .2},
+                    {transform:'translateY(28px)',opacity:initial||slow ? .85 : .2},
                     {transform:'translateY(0px)',opacity:1}
                 ],{duration:480,delay,easing:'cubic-bezier(.18,.72,.24,1)',fill:'backwards'});
             }
+            card.dataset.homeEntered='true';
             running.set(card,animation);
             const clear=()=>running.delete(card);
             animation.onfinish=clear;animation.oncancel=clear;

@@ -103,6 +103,39 @@ try{
     await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.method==='Fetch.requestPaused'){if(holdDocument){heldDocument=message.params.requestId;}else void command('Fetch.continueRequest',{requestId:message.params.requestId});return;}const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
+    // Native app mode is emulated via iOS' actual standalone API only for the
+    // test document; normal browser and native installability are tested separately.
+    async function appMode(){
+        return (await command('Page.addScriptToEvaluateOnNewDocument',{source:"Object.defineProperty(navigator,'standalone',{configurable:true,value:true})"})).identifier;
+    }
+    async function closeAppSheet(id){
+        await click('#'+id+' [data-mobile-close]');
+        await eventually(()=>evaluate("!document.getElementById("+JSON.stringify(id)+").open"),'smooth app modal close');
+    }
+    async function openAppSheet(id,trigger){
+        await click(trigger||'.mobile-bottom-nav [data-mobile-open='+id+']');
+        await eventually(()=>evaluate("document.getElementById("+JSON.stringify(id)+").open"),'native app modal '+id);
+        await delay(350);
+    }
+    async function checkAppSocial(configured,width){
+        await openAppSheet('mobile-contact');
+        const state=await evaluate(`(()=>{const p=document.querySelector('#mobile-contact'),cards=[...p.querySelectorAll('[data-mobile-social]')],r=cards.map(x=>x.getBoundingClientRect()),q=p.getBoundingClientRect();return {links:cards.map(x=>[x.dataset.mobileSocial,x.getAttribute('href'),x.getAttribute('aria-disabled')]),rtl:r[0].left>=r[1].right-1&&r[2].left>=r[3].right-1&&Math.abs(r[0].top-r[1].top)<2&&Math.abs(r[2].top-r[3].top)<2&&r.every(x=>Math.abs(x.width-r[0].width)<2),inside:q.left>=0&&q.right<=innerWidth&&q.bottom<=innerHeight,focus:p.contains(document.activeElement),scroll:document.documentElement.style.overflow,blur:getComputedStyle(p).backdropFilter,about:p.querySelector('a[href="#store-about"]')!=null,seal:p.querySelector('a[href*="trustseal.enamad.ir"]')?.referrerPolicy};})()`);
+        assert.deepEqual(state.links.map(x=>x[0]),['instagram','whatsapp','youtube','rubika']);
+        assert.ok(state.rtl&&state.inside&&state.focus&&state.scroll==='hidden'&&state.blur.includes('blur(20px)')&&state.about&&state.seal==='origin','native contact sheet RTL geometry '+JSON.stringify(state));
+        assert.ok(state.links.every(x=>configured?x[1]?.startsWith('https://')&&!x[2]:!x[1]&&x[2]==='true'),'real saved links or explicitly inert placeholders');
+        await screenshot('pwa-contact-'+(configured?'configured-':'missing-')+width);
+        await closeAppSheet('mobile-contact');
+        assert.equal(await evaluate("document.activeElement?.dataset.mobileOpen"),'mobile-contact','returns focus');
+        await openAppSheet('mobile-drawer','.mobile-header-action[data-mobile-open=mobile-drawer]');
+        const drawer=await evaluate(`(()=>{const p=document.querySelector('#mobile-drawer'),r=p.getBoundingClientRect();return {right:r.right,left:r.left,top:r.top,scroll:p.querySelector('.mobile-dialog-scroll').scrollHeight,links:[...p.querySelectorAll('[data-mobile-social]')].map(x=>[x.dataset.mobileSocial,x.getAttribute('href'),x.getAttribute('aria-disabled')])};})()`);
+        assert.deepEqual(drawer.links,state.links,'one same DB social component in both surfaces');
+        assert.ok(Math.abs(drawer.right-width)<2&&drawer.left>0&&drawer.top===0,'right modal drawer in RTL '+JSON.stringify(drawer));
+        await evaluate("document.querySelector('#mobile-drawer .mobile-social-grid').scrollIntoView({block:'end'});true");await delay(400);
+        await screenshot('pwa-drawer-'+(configured?'configured-':'missing-')+width);
+        await key('#mobile-drawer [data-mobile-close]','Escape','Escape',27);
+        await eventually(()=>evaluate("!document.querySelector('#mobile-drawer').open"),'Escape dismisses drawer');
+        assert.equal(await evaluate("document.documentElement.style.overflow"),'','document scrolling restored');
+    }
     if(process.argv.includes('--category-menu-preview')){
         const summary='[data-store-dropdown=category] summary',panel='[data-store-dropdown=category] [data-glass-dropdown-panel]';
         for(const width of [1440,390,320]){
@@ -143,6 +176,83 @@ try{
         await evaluate("document.querySelector('[data-category-menu-slug=ci-e-category] img').scrollIntoView({block:'nearest'});true");
         await eventually(()=>evaluate("(()=>{const img=document.querySelector('[data-category-menu-slug=ci-e-category] img');return img.complete&&img.naturalWidth>0&&!img.hidden&&img.getAttribute('src').startsWith('/media/');})()"),'real uploaded category thumbnail visible in menu');
         console.log('PASS: Chrome category menus 1440/390/320, glass RTL, focus and Escape/outside, no overflow or white scrollbar, real DB image and category links');
+        // Browser mobile stays unchanged. Native browser install surface is
+        // offered by the browser alone; no page-level notification or CTA.
+        await viewport(390,844);await navigate('/');
+        assert.ok(await evaluate("!document.documentElement.hasAttribute('data-pwa-standalone')&&getComputedStyle(document.querySelector('.mobile-bottom-nav')).display==='none'&&getComputedStyle(document.querySelector('.home-header-row')).display!=='none'"),'ordinary mobile browser stays unchanged');
+        const manifestResponse=await fetch(base+'/manifest.webmanifest'),manifest=await manifestResponse.json();
+        assert.equal(manifestResponse.status,200);assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
+        assert.equal(manifest.display,'standalone');assert.equal(manifest.id,'/');assert.equal(manifest.scope,'/');assert.equal(manifest.start_url,'/');assert.equal(manifest.lang,'fa');assert.equal(manifest.dir,'rtl');
+        assert.deepEqual(manifest.icons.map(x=>x.sizes),['192x192','512x512','512x512']);
+        for(const icon of manifest.icons){const r=await fetch(base+icon.src);assert.equal(r.status,200);const data=Buffer.from(await r.arrayBuffer());assert.equal(data.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(data.readUInt32BE(20),Number(icon.sizes.split('x')[1]));}
+        await eventually(()=>evaluate("navigator.serviceWorker.controller?.scriptURL.endsWith('/sw.js')"),'actual secure-context worker controls app');
+        assert.deepEqual(await evaluate('caches.keys()'),[],'worker keeps no cache storage');
+        assert.ok(await evaluate("isSecureContext&&document.querySelector('link[rel=manifest]').getAttribute('href')==='/manifest.webmanifest'"),'actual manifest and secure localhost');
+        const mode=await appMode();
+        for(const width of [320,390,430]){
+            await viewport(width,844);await navigate('/');await delay(400);
+            const state=await evaluate(`(()=>{const h=document.querySelector('.mobile-header-bar'),n=document.querySelector('.mobile-bottom-nav'),r=n.getBoundingClientRect(),a=[...n.querySelectorAll('a')],q=h.getBoundingClientRect();return {standalone:document.documentElement.hasAttribute('data-pwa-standalone'),nav:a.map(x=>x.textContent.trim()),fixed:getComputedStyle(n).position,blur:getComputedStyle(h).backdropFilter,inside:r.left>=0&&r.right<=innerWidth&&q.left>=0&&q.right<=innerWidth,rtl:a[0].getBoundingClientRect().left>a[4].getBoundingClientRect().left,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,cart:h.querySelector('[data-cart-count]').dataset.cartCount};})()`);
+            assert.deepEqual(state.nav,['خانه','دسته‌بندی','سبد خرید','ارتباط','حساب من']);assert.ok(state.standalone&&state.fixed==='fixed'&&state.blur.includes('blur(20px)')&&state.inside&&state.rtl&&state.overflow<=1&&/^\\d+$/.test(state.cart),'standalone five-tab RTL geometry '+JSON.stringify(state));
+            await screenshot('pwa-home-'+width);
+            await checkAppSocial(false,width);
+            await openAppSheet('mobile-categories');
+            const slugs=await evaluate("Array.from(document.querySelectorAll('#mobile-categories [data-category-menu-slug]')).map(x=>x.dataset.categoryMenuSlug).filter(x=>x.startsWith('ci-menu-'))");
+            assert.deepEqual(slugs,['ci-menu-parent','ci-menu-first','ci-menu-nested','ci-menu-last']);
+            await evaluate("(()=>{const x=document.querySelector('#mobile-category-filter');if(!x)return false;x.value='جدید';x.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+            if(await evaluate("!!document.querySelector('#mobile-category-filter')"))assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('#mobile-categories [data-category-menu-slug]:not([hidden])')).map(x=>x.dataset.categoryMenuSlug).filter(x=>x.startsWith('ci-menu-'))"),['ci-menu-parent','ci-menu-first','ci-menu-nested']);
+            await screenshot('pwa-categories-'+width);
+            await closeAppSheet('mobile-categories');
+            await openAppSheet('mobile-account');
+            assert.ok(await evaluate("document.querySelector('#mobile-account a.mobile-login-cta').getAttribute('href')==='/customer'"));
+            await closeAppSheet('mobile-account');
+            await click('.mobile-bottom-nav a[href="/cart"]');
+            await eventually(()=>evaluate("location.pathname==='/cart'&&document.readyState==='complete'"),'real standalone cart route');
+        }
+        // Hold one real media request on a cold 390px document and throttle the
+        // network. The injected fixture only selects a known public image in
+        // a real card; it does not change the DB or service worker.
+        async function coldFirstScroll(installed){
+            await command('Network.enable');
+            await command('Network.setCacheDisabled',{cacheDisabled:true});
+            await command('Network.emulateNetworkConditions',{offline:false,latency:120,downloadThroughput:240*1024,uploadThroughput:100*1024,connectionType:'cellular3g'});
+            heldDocument=null;holdDocument=true;
+            const fixture=(await command('Page.addScriptToEvaluateOnNewDocument',{source:`(()=>{const add=()=>{const cards=document.querySelectorAll('.home-products .product-card');if(cards.length<2)return false;const card=cards[cards.length-1],m=card.querySelector('.media');if(!m)return false;card.dataset.coldFixture='true';const i=document.createElement('img');i.className='product-image product-image--card';i.width=400;i.height=400;i.loading='lazy';i.decoding='async';i.fetchPriority='low';i.src='/images/home/continuous-barn.webp?mobile-cold=1';m.classList.add('real-media');m.replaceChildren(i);return true;};const obs=new MutationObserver(()=>{if(add())obs.disconnect()});obs.observe(document,{subtree:true,childList:true});})();`})).identifier;
+            await command('Fetch.enable',{patterns:[{urlPattern:'*mobile-cold=1*',resourceType:'Image',requestStage:'Request'}]});
+            try{
+                await command('Page.navigate',{url:base+'/?cold-first-scroll='+Date.now()});
+                await eventually(()=>evaluate("document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden&&!!document.querySelector('[data-cold-fixture]')"),'cold initial section releases');
+                if(installed){await openAppSheet('mobile-drawer','.mobile-header-action[data-mobile-open=mobile-drawer]');await closeAppSheet('mobile-drawer');}
+                else assert.ok(await evaluate("getComputedStyle(document.querySelector('.home-header-row')).display!=='none'"),'browser still interactive');
+                const before=await evaluate(`(()=>{const c=document.querySelector('[data-cold-fixture]'),r=c.getBoundingClientRect();return {size:[c.offsetWidth,c.offsetHeight],top:r.top,viewport:innerHeight};})()`);
+                assert.ok(before.top>before.viewport,'fixture initially offscreen');
+                await evaluate("(()=>{const c=document.querySelector('[data-cold-fixture]');scrollTo(0,scrollY+c.getBoundingClientRect().top-innerHeight-150);return true;})()");
+                await eventually(()=>evaluate("document.querySelector('[data-cold-fixture] img').dataset.homeImagePrimed==='true'"),'near viewport image primed before entry');
+                await eventually(()=>heldDocument,'real media network request held');
+                const start=Date.now();
+                await evaluate("document.querySelector('[data-cold-fixture]').scrollIntoView({block:'center',behavior:'instant'});true");
+                await eventually(()=>evaluate("document.querySelector('[data-cold-fixture]').dataset.homeEntered==='true'"),'first card entry without waiting on held network');
+                const revealMs=Date.now()-start;
+                await eventually(()=>evaluate("document.querySelector('[data-cold-fixture] img').dataset.storeImageLoading==='true'"),'only affected media skeleton');
+                assert.ok(await evaluate("!document.querySelector('[data-cold-fixture] img').complete&&document.querySelector('[data-store-loading]').hidden"),'no entire page overlay for unfinished card');
+                await screenshot('pwa-cold-media-'+(installed?'app':'browser'));
+                holdDocument=false;await command('Fetch.continueRequest',{requestId:heldDocument});heldDocument=null;
+                await eventually(()=>evaluate("(()=>{const i=document.querySelector('[data-cold-fixture] img');return i.complete&&i.naturalWidth>0&&!i.hasAttribute('data-store-image-loading')})()"),'real image decoded and skeleton clears',25000);
+                const after=await evaluate("(()=>{const c=document.querySelector('[data-cold-fixture]');return [c.offsetWidth,c.offsetHeight]})()");
+                assert.deepEqual(after,before.size,'no card layout shift from loading');
+                await evaluate("scrollTo(0,0);true");await delay(600);await evaluate("document.querySelector('[data-cold-fixture]').scrollIntoView({block:'center',behavior:'instant'});true");await delay(200);
+                assert.ok(await evaluate("document.querySelector('[data-cold-fixture]').getAnimations().length===0"),'one-time entrance not replayed');
+                console.log('PASS: cold throttled 390 '+(installed?'standalone':'browser')+' first-card reveal '+revealMs+'ms, stable '+after.join('x')+', media-only skeleton and no replay');
+            }finally{
+                holdDocument=false;if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});heldDocument=null;await command('Fetch.disable');await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:fixture});await command('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});await command('Network.setCacheDisabled',{cacheDisabled:false});
+            }
+        }
+        await viewport(390,844);await coldFirstScroll(true);
+        await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:mode});
+        await coldFirstScroll(false);
+        await viewport(390,844);await navigate('/');
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.mobile-bottom-nav')).display"),'none','return to unchanged mobile browser');
+        console.log('PASS: native PWA manifest, verified icon sizes and worker, no cache; standalone 320/390/430 five tabs, real cart and category data, guest account, shared contact/drawer, browser appearance preserved');
+
     } else if(process.argv.includes('--order-preview')){
         assert.equal(process.env.Orders__EnableRehearsal,'true');
         await viewport(1440,900);await navigate('/customer/login');
@@ -168,6 +278,12 @@ try{
         const receiptUrl=await evaluate("location.pathname"),orderNumber=await evaluate("document.querySelector('[data-order-number]').dataset.orderNumber");
         const clockBefore=await evaluate("document.querySelector('[data-reservation-remaining]').textContent");
         await eventually(()=>evaluate("document.querySelector('[data-reservation-remaining]').textContent!=="+JSON.stringify(clockBefore)),'real server expiry countdown ticks');
+        const pwaAccountMode=await appMode();
+        await viewport(390,844);await navigate('/');
+        await openAppSheet('mobile-account');
+        assert.ok(await evaluate("!!document.querySelector('#mobile-account a[href=\"/customer/orders\"]')&&!!document.querySelector('#mobile-account a[href=\"/customer/addresses\"]')&&!!document.querySelector('#mobile-account form[method=post] input[name=__RequestVerificationToken]')"),'standalone authenticated account uses real routes and POST CSRF');
+        await screenshot('pwa-account-authenticated-390');
+        await closeAppSheet('mobile-account');await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:pwaAccountMode});await viewport(1440,900);
         await navigate('/');await click('[data-store-dropdown=account] summary');await delay(280);
         await click('.store-account-dropdown a[href="/customer/orders"]');
         await eventually(()=>evaluate("location.pathname==='/customer/orders'&&!!document.querySelector('[data-customer-order-number]')"),'profile link to actual order history');
@@ -233,6 +349,9 @@ try{
         await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
         assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="saved"]').length`),4);
+        const pwaConfigured=await appMode();
+        await viewport(390,844);await navigate('/');await checkAppSocial(true,390);
+        await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:pwaConfigured});
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
         async function socialHover(configured){
             for(const platform of ['instagram','whatsapp','youtube','rubika']){
@@ -327,7 +446,7 @@ try{
             await eventually(()=>heldDocument,'cold banner request held');
             await eventually(()=>evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return document.documentElement.dataset.homeReady==='pending'&&o&&!o.hidden&&getComputedStyle(o).visibility==='visible'&&o.dataset.loadingKind==='home';})()`),'initial home skeleton',5000);
             await eventually(()=>evaluate(`document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden&&!document.querySelector('.home-showcase-image.is-current').complete`),'bounded initial gate releases before unfinished image',3000);
-            assert.ok(await evaluate(`(()=>{const images=[...document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image')];return images.every(i=>i.loading==='eager'&&i.fetchPriority==='low');})()`),'homepage product images requested at parse time');
+            assert.ok(await evaluate(`(()=>{const images=[...document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image')];return images.every(i=>i.fetchPriority==='low'&&(i.loading==='lazy'||i.dataset.homeImagePrimed==='true'));})()`),'homepage product images lazy until near viewport');
         } finally {
             holdDocument=false;
             if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});
@@ -335,7 +454,7 @@ try{
             await command('Network.setCacheDisabled',{cacheDisabled:false});
         }
         await eventually(()=>evaluate("document.querySelector('.home-showcase-image.is-current').complete"),'hero finally loaded');
-        console.log('PASS: bounded cold-home skeleton, eager low priority product images and no full-page wait');
+        console.log('PASS: bounded cold-home skeleton, near-viewport lazy low priority product images and no full-page wait');
         for (const width of [1440,390]) {
             await viewport(width,width<600?844:900);await navigate('/');
             await eventually(()=>evaluate("document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden"),'initial gate released');

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/category-glass-menu, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/persistent-session-010b, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui, feature/shared-glass-menus-social-009, feature/social-motion-header-icons, feature/session-social-integration-010b]
+    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/category-glass-menu, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/persistent-session-010b, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui, feature/shared-glass-menus-social-009, feature/social-motion-header-icons, feature/session-social-integration-010b, feature/mobile-glass-navigation-009]
   workflow_dispatch:
 permissions:
   contents: read

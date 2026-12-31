@@ -10,6 +10,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@ViewData["Title"] | تجهیزات خاتون</title>
 <partial name="_Favicon"/>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/images/pwa/icon-180.png">
+<meta name="theme-color" content="#1B2316">
+<script src="~/pwa-mode.js" asp-append-version="true"></script>
 <meta name="description" content="@(ViewData["Description"] ?? ViewData["Title"]) | فروشگاه تجهیزات دامداری خاتون">
 @if (noIndex) { <meta name="robots" content="@(ViewData["AuthGlass"] is true?"noindex,nofollow":"noindex")"> }
 @if (canonical is not null) { <link rel="canonical" href="@canonical"> }
@@ -22,5 +26,7 @@
 <partial name="_Footer"/>
 @if(ViewData["HomeGlass"] is true || ViewData["CatalogGlass"] is true){<script src="~/store-search.js" asp-append-version="true" defer></script>}
 <script src="~/store-header.js" asp-append-version="true" defer></script>
+<script src="~/pwa-install.js" asp-append-version="true" defer></script>
+<script src="~/mobile-navigation.js" asp-append-version="true" defer></script>
 <script src="~/store-loading.js" asp-append-version="true" defer></script>
 </body></html>
