@@ -341,3 +341,63 @@ jobs:
           & .\scripts\Start-LocalRehearsal.ps1 -Database $rehearsalName -VerifyOnly -Port 22227
           if ($env:ConnectionStrings__KhatoonEquipmentDb -ne $beforeConnection -or $env:CustomerAuth__Provider -ne $beforeProvider) { throw 'Launcher leaked environment changes' }
           Write-Host 'PASS: actual Windows rehearsal login launcher, original DB rejected, scoped environment restored.'
+
+  package-first-deployment:
+    # Produce application binaries only, never attach database backups, media or credentials.
+    # Require both actual SQL/browser verification and Windows upgrade verification.
+    needs: [verify, windows-localdb-upgrade]
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish framework-dependent Release
+        shell: bash
+        env:
+          RELEASE_RID: ${{ matrix.rid }}
+        run: |
+          set -euo pipefail
+          dotnet publish Store/Store.csproj --configuration Release --runtime "$RELEASE_RID" --self-contained false -p:UseAppHost=false --output release/app
+          rm -f release/app/appsettings.Development.json
+          test -f release/app/Store.dll
+          test -f release/app/Store.runtimeconfig.json
+          test -f release/app/wwwroot/theme.css
+          test -f release/app/wwwroot/images/branding/khatoon-logo.webp
+          if [ "$RELEASE_RID" = win-x64 ]; then
+            test -f release/app/web.config
+          fi
+          python - <<'PY'
+          import json, pathlib
+          root = pathlib.Path('release/app')
+          data = json.loads((root / 'appsettings.json').read_text(encoding='utf-8-sig'))
+          assert data['Storefront']['IndexingEnabled'] is False
+          assert data['CustomerAuth']['Provider'] == 'Disabled'
+          assert data['Orders']['EnableRehearsal'] is False
+          assert data['Catalog']['SeedDemoData'] is False
+          assert not data.get('ConnectionStrings')
+          assert not data.get('AdminBootstrap')
+          for path in root.rglob('*'):
+              if path.is_file():
+                  assert path.suffix.lower() not in {'.bak', '.mdf', '.ldf', '.pfx', '.pem', '.user', '.key'}, path
+                  assert path.name.lower() not in {'secrets.json', 'appsettings.development.json', 'launchsettings.json'}, path
+          PY
+          printf '%s\n' "$GITHUB_SHA" > release/BUILD_COMMIT.txt
+          cp docs/deployment/FIRST_PUBLIC_DEPLOYMENT.md release/DEPLOY_FIRST.md
+      - name: Save versioned application-only bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: khatoon-store-${{ matrix.rid }}-${{ github.sha }}
+          path: release/
+          if-no-files-found: error
+          retention-days: 30

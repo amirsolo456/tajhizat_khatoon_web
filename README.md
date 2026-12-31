@@ -22,6 +22,7 @@ Persian RTL livestock equipment storefront and administration portal. ASP.NET Co
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Design system](docs/architecture/DESIGN_SYSTEM.md)
 - [Deployment](docs/deployment/DEPLOYMENT.md)
+- [First public deployment and release bundles (Persian)](docs/deployment/FIRST_PUBLIC_DEPLOYMENT.md)
 - [Stabilization checks](docs/deployment/STABILIZATION_CHECKS.md)
 
 Edit shared design tokens, then run `node design/generate.mjs` (do not hand-edit generated CSS).
