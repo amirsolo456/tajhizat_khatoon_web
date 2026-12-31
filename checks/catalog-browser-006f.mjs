@@ -855,14 +855,10 @@ try{
             await key(trigger,'Escape','Escape',27);
             assert.equal(await evaluate("document.querySelector('[data-store-account-menu]').open"),false);
             await click(trigger);await delay(280);
-            // Click the page edge, outside the floating menu and without navigation.
-            if(width<600){
-                await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:2,y:2}]});
-                await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-            }else{
-                await command('Input.dispatchMouseEvent',{type:'mousePressed',x:2,y:2,button:'left',clickCount:1});
-                await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:2,y:2,button:'left',clickCount:1});
-            }
+            // Real click/tap a visible, outside header control; suppress its navigation
+            // only in the test so the disclosure's actual dismissal is observable.
+            await evaluate("document.querySelector('.home-header .logo').addEventListener('click',e=>e.preventDefault(),{once:true});true");
+            await click('.home-header .logo');
             await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-account-menu]').open"),'outside closes account menu');
             await click(trigger);await delay(280);
         }

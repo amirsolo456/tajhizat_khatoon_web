@@ -13,9 +13,11 @@ if(sharedHeader){
 const accountMenu=document.querySelector('[data-store-account-menu]');
 if(accountMenu){
     const summary=accountMenu.querySelector('summary');
-    document.addEventListener('pointerdown',event=>{
+    const closeOutside=event=>{
         if(accountMenu.open&&!accountMenu.contains(event.target))accountMenu.open=false;
-    });
+    };
+    document.addEventListener('pointerdown',closeOutside,true);
+    document.addEventListener('click',closeOutside,true);
     document.addEventListener('focusin',event=>{
         if(accountMenu.open&&!accountMenu.contains(event.target))accountMenu.open=false;
     });
