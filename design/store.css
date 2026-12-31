@@ -1106,16 +1106,22 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .social-unavailable-label{color:#e6c46a;font-size:.75rem;line-height:1.4}
 /* Decorative motion also applies to inert placeholder cards; only real links
    receive pointer/activation behavior. The grid geometry never changes. */
-@media(hover:hover){
-    .social-instagram-card:hover{z-index:2;transform:translateY(-4px) scale(1.008);border-color:#d4af37;box-shadow:0 14px 32px rgb(0 0 0/.25)}
-    .social-hub-link:hover{z-index:2;transform:translateY(-5px) scale(1.02);border-color:#d4af37;box-shadow:0 14px 32px rgb(0 0 0/.28)}
-    .social-instagram-card:hover::before{opacity:.94}
-    .social-hub-link:hover::before{opacity:.76}
-    .social-instagram-card:hover .social-app-icon,.social-hub-link:hover .social-app-icon{transform:scale(1.04)}
-    .social-hub-link:hover .social-link-copy,.social-instagram-card:hover .social-instagram-copy h3,.social-instagram-card:hover .social-instagram-copy p,.social-instagram-card:hover .social-instagram-cta{transform:scale(1.03)}
-    .social-hub-link:hover .social-link-arrow{transform:translateX(-4px)}
+.social-instagram-card:hover{z-index:2;transform:translateY(-4px) scale(1.008);border-color:#d4af37;box-shadow:0 14px 32px rgb(0 0 0/.25)}
+.social-hub-link:hover{z-index:2;transform:translateY(-5px) scale(1.02);border-color:#d4af37;box-shadow:0 14px 32px rgb(0 0 0/.28)}
+.social-instagram-card:hover::before{opacity:.94}
+.social-hub-link:hover::before{opacity:.76}
+.social-instagram-card:hover .social-app-icon,.social-hub-link:hover .social-app-icon{transform:scale(1.04)}
+.social-hub-link:hover .social-link-copy,.social-instagram-card:hover .social-instagram-copy h3,.social-instagram-card:hover .social-instagram-copy p,.social-instagram-card:hover .social-instagram-cta{transform:scale(1.03)}
+.social-hub-link:hover .social-link-arrow{transform:translateX(-4px)}
+/* Some desktop engines (including headless Chrome) report no primary hover;
+   use real :hover and suppress sticky synthetic hover only on coarse touch. */
+@media(hover:none) and (pointer:coarse){
+    .social-instagram-card:hover{z-index:auto;transform:none;border-color:rgba(213,222,193,.3);box-shadow:0 12px 32px rgb(0 0 0/.15)}
+    .social-hub-link:hover{z-index:auto;transform:none;border-color:rgba(213,222,193,.3);box-shadow:none}
+    .social-instagram-card:hover::before,.social-hub-link:hover::before{opacity:1}
+    .social-instagram-card:hover .social-app-icon,.social-hub-link:hover .social-app-icon,.social-hub-link:hover .social-link-copy,.social-instagram-card:hover .social-instagram-copy h3,.social-instagram-card:hover .social-instagram-copy p,.social-instagram-card:hover .social-instagram-cta,.social-hub-link:hover .social-link-arrow{transform:none}
+    a.social-instagram-card:active,a.social-hub-link:active{transform:scale(.985)}
 }
-@media(hover:none) and (pointer:coarse){a.social-instagram-card:active,a.social-hub-link:active{transform:scale(.985)}}
 .social-instagram-card:focus-visible,.social-hub-link:focus-visible,.footer-social-links a:focus-visible{outline:2px solid #d4af37;outline-offset:3px}
 .footer-social-links{display:flex;justify-content:space-between;align-items:center;gap:18px 24px;padding:18px clamp(14px,2.4vw,28px);margin-block:0 24px;border:1px solid #dfe9e2;border-radius:20px;background:rgba(23,107,58,.045);box-shadow:none}
 .footer-social-heading{min-width:0}
