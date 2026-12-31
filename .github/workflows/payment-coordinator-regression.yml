@@ -1,0 +1,213 @@
+name: payment-coordinator-regression
+on:
+  push:
+    branches: [feature/payment-coordinator-011b2]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Restore
+        run: dotnet restore checks/Store.Checks/Store.Checks.csproj
+      - name: Build storefront and verification checks
+        run: dotnet build checks/Store.Checks/Store.Checks.csproj --configuration Release --no-restore
+      - name: Verify EF snapshot and generate reviewed deployment SQL
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__KhatoonEquipmentDb: 'Server=localhost;Database=DesignOnly;Integrated Security=True;TrustServerCertificate=True'
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/ef" dotnet-ef --version 10.0.16
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations has-pending-model-changes --project Store --startup-project Store --configuration Release --no-build
+          "$RUNNER_TEMP/ef/dotnet-ef" migrations script --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/khatoon-migrations.sql"
+      - name: Execute regression checks
+        run: dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build
+      - name: Check generated design assets
+        run: |
+          node --check design/smoke.mjs
+          node design/generate.mjs
+          git diff --exit-code -- Store/wwwroot/theme.css lib/design/theme.dart
+      - name: Check ignored IDE artifacts
+        run: |
+          git check-ignore -v .vs/test.tmp
+          git check-ignore -v Microsoft/Windows/PowerShell/cache
+          git check-ignore -v Store/bin/test.dll
+
+      - name: Provision approved FFmpeg and FFprobe for video tests
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            # Try the runner's existing package lists first, then refresh with bounded network retries.
+            if ! timeout --kill-after=5s 90s sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg; then
+              timeout --kill-after=5s 90s sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+              timeout --kill-after=5s 90s sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg
+            fi
+          fi
+          ffmpeg -version | head -n 1
+          ffprobe -version | head -n 1
+
+      - name: Run disposable SQL Server integration check
+        shell: bash
+        run: |
+          set -euo pipefail
+          db_password="Kht1!$(openssl rand -hex 20)"
+          admin_password="Kht1!$(openssl rand -hex 20)"
+          nonadmin_password="Kht1!$(openssl rand -hex 20)"
+          echo "::add-mask::$db_password"
+          echo "::add-mask::$admin_password"
+          echo "::add-mask::$nonadmin_password"
+          server_pid=""
+          cleanup() {
+            if [ -n "$server_pid" ]; then kill "$server_pid" 2>/dev/null || true; fi
+            docker rm -f khatoon-ci-sql >/dev/null 2>&1 || true
+            if [ -n "${CustomerAuth__DevelopmentOtpFile:-}" ]; then rm -f "$CustomerAuth__DevelopmentOtpFile"; fi
+          }
+          trap cleanup EXIT
+          docker run --detach --rm --name khatoon-ci-sql \
+            -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$db_password" \
+            -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+          ready=0
+          for i in $(seq 1 60); do
+            if docker exec -e "SQLCMDPASSWORD=$db_password" khatoon-ci-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -Q "SELECT 1" >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then docker logs khatoon-ci-sql; exit 1; fi
+          export ASPNETCORE_ENVIRONMENT=Development
+          export ConnectionStrings__KhatoonEquipmentDb="Server=127.0.0.1,1433;Database=KhatoonDisposableCi;User ID=sa;Password=$db_password;Encrypt=True;TrustServerCertificate=True"
+          export Catalog__SeedDemoData=true
+          export AdminBootstrap__Email=ci-admin@example.invalid
+          export AdminBootstrap__Password="$admin_password"
+          export KHATOON_INTEGRATION_TEST=disposable-ci
+          export CustomerAuth__Provider=Development
+          export CustomerAuth__OtpSecret="$(openssl rand -base64 32)"
+          echo "::add-mask::$CustomerAuth__OtpSecret"
+          export CustomerAuth__DevelopmentOtpFile="$(mktemp /tmp/khatoon-007-otp-XXXXXX)"
+          export KHATOON_CI_NONADMIN_PASSWORD="$nonadmin_password"
+          export KHATOON_BROWSER_SCREENSHOTS="$RUNNER_TEMP/rtl-ui"
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          export Media__StoragePath="$RUNNER_TEMP/khatoon-catalog-media"
+          export Media__FfmpegPath="$(command -v ffmpeg)"
+          export Media__FfprobePath="$(command -v ffprobe)"
+          cd Store
+          dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187 > "$RUNNER_TEMP/khatoon-server.log" 2>&1 &
+          server_pid=$!
+          cd ..
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then cat "$RUNNER_TEMP/khatoon-server.log"; exit 1; fi
+          if ! node checks/catalog-browser-006f.mjs --home-preview || ! node design/smoke.mjs http://127.0.0.1:5187 || ! node checks/catalog-integration.mjs || ! node checks/catalog-admin-006a.mjs || ! node checks/catalog-admin-006b.mjs || ! node checks/catalog-admin-006c.mjs || ! node checks/catalog-admin-006d.mjs || ! node checks/catalog-admin-006e.mjs || ! node checks/catalog-video-006e.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --inventory-sql --security-sql || ! node checks/catalog-security-006f.mjs || ! node checks/customer-auth-007.mjs || ! node checks/catalog-browser-006f.mjs; then
+            cat "$RUNNER_TEMP/khatoon-server.log"
+            exit 1
+          fi
+
+          # A fresh app process isolates 008 auth tests from the earlier 007 rate-limit window.
+          # Same disposable SQL database, no changes to application rate limits or auth logic.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/khatoon-cart-server.log" 2>&1 &
+          server_pid=$!
+          cart_ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then cart_ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$cart_ready" != 1 ] || ! node checks/cart-008a.mjs; then cat "$RUNNER_TEMP/khatoon-cart-server.log"; exit 1; fi
+
+          # Isolate real order tests from prior browser/cart scenarios. Explicit
+          # test-only flag on the disposable SQL database, never on a real DB.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          export Orders__EnableRehearsal=true
+          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/khatoon-order-server.log" 2>&1 &
+          server_pid=$!
+          order_ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then order_ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
+          export Orders__EnableRehearsal=false
+
+          # Rehearse an upgrade with data produced by the exact prior branch revision.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          git fetch --no-tags --depth=1 origin 6135b268f2fee6320a8e9c22c2b00353838240b1
+          git worktree add --detach "$RUNNER_TEMP/khatoon-legacy" FETCH_HEAD
+          dotnet build "$RUNNER_TEMP/khatoon-legacy/Store" --configuration Release
+          export ConnectionStrings__KhatoonEquipmentDb="Server=127.0.0.1,1433;Database=KhatoonDisposableUpgradeCi;User ID=sa;Password=$db_password;Encrypt=True;TrustServerCertificate=True"
+          start_store() {
+            local dir="$1" log="$2"
+            (cd "$dir"; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$log" 2>&1 &
+            server_pid=$!
+            for i in $(seq 1 60); do
+              if curl -fsS http://127.0.0.1:5187/ >/dev/null; then return 0; fi
+              if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            cat "$log"
+            return 1
+          }
+          sql_upgrade() {
+            docker exec -e "SQLCMDPASSWORD=$db_password" khatoon-ci-sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -d KhatoonDisposableUpgradeCi -b -h -1 -W -Q "$1"
+          }
+          start_store "$RUNNER_TEMP/khatoon-legacy/Store" "$RUNNER_TEMP/legacy.log"
+          node checks/catalog-integration.mjs
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 2 THROW 51000, 'Expected legacy history', 1; INSERT dbo.PriceTiers (ProductVariantId, PriceIrr, MinimumQuantity, MaximumQuantity, CreatedUtc, ModifiedUtc, IsActive, IsArchived) SELECT TOP (1) Id, 1000000, 10, 20, SYSUTCDATETIME(), SYSUTCDATETIME(), 1, 0 FROM dbo.ProductVariants ORDER BY Id;"
+          # Fingerprint actual isolated test rows (including IDs, prices, stock, roles).
+          fingerprint() {
+            sql_upgrade "SET NOCOUNT ON; SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.Products ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.ProductVariants ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.Categories ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.ProductCategories ORDER BY ProductId, CategoryId FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.ProductImages ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.InventoryBalances ORDER BY ProductVariantId, WarehouseId FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.PriceTiers ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminUsers ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminRoles ORDER BY Id FOR JSON PATH, INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64), HASHBYTES('SHA2_256', (SELECT * FROM dbo.AdminUserRoles ORDER BY UserId, RoleId FOR JSON PATH, INCLUDE_NULL_VALUES)),2);"
+          }
+          fingerprint > "$RUNNER_TEMP/upgrade-before.txt"
+          # The existing database cannot be silently migrated by a normal startup.
+          export Catalog__SeedDemoData=false
+          if (cd Store; timeout 30s dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/guard.log" 2>&1; then
+            echo "Expected migration guard to refuse startup"; exit 1
+          fi
+          grep -q 'Pending migrations on an existing database' "$RUNNER_TEMP/guard.log"
+          # Allow the explicit migration only in this isolated rehearsal.
+          export Database__ApplyPendingMigrations=true
+          export CustomerAuth__Provider=Disabled
+          start_store "$PWD/Store" "$RUNNER_TEMP/upgrade.log"
+          fingerprint > "$RUNNER_TEMP/upgrade-after.txt"
+          cmp "$RUNNER_TEMP/upgrade-before.txt" "$RUNNER_TEMP/upgrade-after.txt"
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 13 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231174500_AddStoreSocialLinks') OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Customers','U') IS NULL OR OBJECT_ID('dbo.CustomerOtps','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230190500_AddCustomerPhoneAuth') THROW 51000, 'Missing additive customer auth migration', 1; IF EXISTS (SELECT 1 FROM dbo.Customers) OR EXISTS (SELECT 1 FROM dbo.CustomerOtps) THROW 51000, 'Unexpected customer records on legacy upgrade', 1; IF OBJECT_ID('dbo.Carts','U') IS NULL OR OBJECT_ID('dbo.CartItems','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230203500_AddShoppingCart') THROW 51000, 'Missing additive cart migration', 1; IF EXISTS (SELECT 1 FROM dbo.Carts) OR EXISTS (SELECT 1 FROM dbo.CartItems) THROW 51000, 'Unexpected cart rows on legacy upgrade', 1; IF OBJECT_ID('dbo.CustomerAddresses','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231113000_AddCustomerAddresses') THROW 51000, 'Missing additive address migration', 1; IF EXISTS (SELECT 1 FROM dbo.CustomerAddresses) THROW 51000, 'Unexpected address rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Orders','U') IS NULL OR OBJECT_ID('dbo.OrderItems','U') IS NULL OR OBJECT_ID('dbo.OrderReservations','U') IS NULL OR OBJECT_ID('dbo.OrderSettings','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231120000_AddOrderReservations') THROW 51000, 'Missing additive order migration', 1; IF EXISTS (SELECT 1 FROM dbo.Orders) OR EXISTS (SELECT 1 FROM dbo.OrderItems) OR EXISTS (SELECT 1 FROM dbo.OrderReservations) OR EXISTS (SELECT 1 FROM dbo.OrderSettings) THROW 51000, 'Unexpected order rows on legacy upgrade', 1; IF OBJECT_ID('dbo.OrderStatusHistory','U') IS NULL OR EXISTS (SELECT 1 FROM dbo.OrderStatusHistory) OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231123500_AddOrderStatusHistory') THROW 51000, 'Missing or unexpected order history baseline', 1; IF OBJECT_ID('dbo.StoreBranding','U') IS NULL OR (SELECT COUNT(*) FROM dbo.StoreBranding)<>1 OR NOT EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE Id=1 AND LogoReference=N'/images/branding/khatoon-logo.webp' AND ModifiedBy IS NULL) OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231132000_AddStoreBranding') THROW 51000, 'Missing default branding', 1; IF OBJECT_ID('dbo.PaymentAttempts','U') IS NULL OR EXISTS (SELECT 1 FROM dbo.PaymentAttempts) OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231200000_AddPaymentAttempts') OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231210000_AddPaymentApplicationEvidence') THROW 51000, 'Missing additive payment migrations or unexpected records', 1; IF EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE InstagramUrl IS NOT NULL OR WhatsAppUrl IS NOT NULL OR YouTubeUrl IS NOT NULL OR RubikaUrl IS NOT NULL) THROW 51000, 'Social links baseline not empty', 1;"
+          node design/smoke.mjs http://127.0.0.1:5187
+          KHATOON_VERIFY_EXISTING_DRAFT=true node checks/catalog-integration.mjs
+          node checks/customer-auth-disabled.mjs
+          echo "PASS: legacy database upgrade preserved existing rows and admin access"
+
+      - name: Save reviewed migration script and browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: khatoon-006-verification
+          path: |
+            ${{ runner.temp }}/khatoon-migrations.sql
+            ${{ runner.temp }}/rtl-ui/*.png
+          if-no-files-found: warn
+          retention-days: 7

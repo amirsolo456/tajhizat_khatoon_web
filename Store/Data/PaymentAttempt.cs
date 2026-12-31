@@ -11,6 +11,13 @@ public enum PaymentAttemptState : byte
     ReceiptVerified=8, RequestRejected=9
 }
 
+public enum PaymentApplicationOutcome : byte { Applied=1, ManualReview=2 }
+public enum PaymentReviewReason : byte
+{
+    RequestUncertain=1, MerchantBinding=2, DuplicateAuthority=3, DuplicateReference=4,
+    AlreadyVerified=5, LateOrInactiveOrder=6, AmountMismatch=7, InvalidReservation=8
+}
+
 public sealed class PaymentAttempt
 {
     private PaymentAttempt() { }
@@ -26,6 +33,11 @@ public sealed class PaymentAttempt
     public DateTime? EvidenceUtc { get; private set; }
     public Guid? LeaseToken { get; private set; }
     public DateTime? LeaseUntilUtc { get; private set; }
+    // This is a version identity assigned to the transport configuration, never a merchant secret.
+    public Guid? MerchantVersion { get; private set; }
+    public PaymentApplicationOutcome? ApplicationOutcome { get; private set; }
+    public PaymentReviewReason? ReviewReason { get; private set; }
+    public DateTime? ApplicationUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     // A caller must load the owned Order in a transaction. No customer-facing
@@ -45,6 +57,33 @@ public sealed class PaymentAttempt
         };
     }
 
+    internal static PaymentAttempt CreateBoundRehearsal(Order order,long customerId,Guid operationId,
+        Guid merchantVersion,DateTime nowUtc)
+    {
+        if(merchantVersion==Guid.Empty)throw new ArgumentException("Version required.",nameof(merchantVersion));
+        var attempt=Create(order,customerId,operationId,ZarinpalMode.Sandbox,nowUtc);
+        attempt.MerchantVersion=merchantVersion;
+        return attempt;
+    }
+
+    internal void RecordApplication(DateTime nowUtc)
+    {
+        CheckTime(nowUtc);
+        if(ApplicationOutcome is not null || MerchantVersion is null ||
+           State!=PaymentAttemptState.ReceiptVerified || Reference is not >0)
+            throw new InvalidOperationException("Receipt cannot be applied.");
+        ApplicationOutcome=PaymentApplicationOutcome.Applied; ApplicationUtc=nowUtc;
+    }
+
+    internal void RecordReview(PaymentReviewReason reason,DateTime nowUtc)
+    {
+        CheckTime(nowUtc);
+        if(ApplicationOutcome is not null || !Enum.IsDefined(reason) ||
+           State is PaymentAttemptState.Requesting or PaymentAttemptState.Verifying)
+            throw new InvalidOperationException("Attempt cannot be quarantined.");
+        ApplicationOutcome=PaymentApplicationOutcome.ManualReview; ReviewReason=reason; ApplicationUtc=nowUtc;
+    }
+
     // Save and commit the rowversion-protected lease BEFORE external I/O.
     // RequestUnknown is never eligible for a repeat request.
     public Guid BeginRequest(DateTime nowUtc) => Begin(PaymentAttemptState.Created, PaymentAttemptState.Requesting, nowUtc);
@@ -58,7 +97,7 @@ public sealed class PaymentAttempt
     private Guid Begin(PaymentAttemptState expected, PaymentAttemptState next, DateTime nowUtc)
     {
         CheckTime(nowUtc);
-        if (State != expected) throw new InvalidOperationException("Payment attempt is not available.");
+        if (ApplicationOutcome is not null || State != expected) throw new InvalidOperationException("Payment attempt is not available.");
         var token=Guid.NewGuid();
         LeaseToken=token;
         LeaseUntilUtc=nowUtc.AddMinutes(2);
@@ -115,7 +154,7 @@ public sealed class PaymentAttempt
     public bool RecoverExpiredLease(DateTime nowUtc)
     {
         CheckTime(nowUtc);
-        if (LeaseUntilUtc is not DateTime until || nowUtc < until) return false;
+        if (ApplicationOutcome is not null || LeaseUntilUtc is not DateTime until || nowUtc < until) return false;
         if (State == PaymentAttemptState.Requesting) End(PaymentAttemptState.RequestUnknown, nowUtc);
         else if (State == PaymentAttemptState.Verifying) End(PaymentAttemptState.VerifyUnknown, nowUtc);
         else return false;
@@ -125,7 +164,7 @@ public sealed class PaymentAttempt
     private bool OwnsLease(Guid token, PaymentAttemptState expected, DateTime nowUtc)
     {
         CheckTime(nowUtc);
-        return State == expected && token != Guid.Empty && LeaseToken == token &&
+        return ApplicationOutcome is null && State == expected && token != Guid.Empty && LeaseToken == token &&
             LeaseUntilUtc is DateTime until && nowUtc < until;
     }
 

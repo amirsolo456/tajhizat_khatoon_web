@@ -129,6 +129,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 t.HasCheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
                 t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                 t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
+                t.HasCheckConstraint("CK_PaymentAttempts_MerchantVersion", "[MerchantVersion] IS NULL OR [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");
+                t.HasCheckConstraint("CK_PaymentAttempts_Application", "(([ApplicationOutcome] IS NULL AND [ApplicationUtc] IS NULL AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 1 AND [State] = 8 AND [Reference] IS NOT NULL AND [MerchantVersion] IS NOT NULL AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 2 AND [State] NOT IN (2,5) AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NOT NULL AND [ReviewReason] IN (1,2,3,4,5,6,7,8)))");
             });
             e.HasKey(x=>x.Id);
             e.Property(x=>x.Id).ValueGeneratedNever();
@@ -405,7 +407,11 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                   attempt.Property(x=>x.AmountIrr).IsModified || attempt.Property(x=>x.CreatedUtc).IsModified ||
                   (attempt.Property(x=>x.Authority).OriginalValue is not null && attempt.Property(x=>x.Authority).IsModified) ||
                   (attempt.Property(x=>x.Reference).OriginalValue is not null && attempt.Property(x=>x.Reference).IsModified) ||
-                  (attempt.Property(x=>x.EvidenceUtc).OriginalValue is not null && attempt.Property(x=>x.EvidenceUtc).IsModified))))
+                  (attempt.Property(x=>x.EvidenceUtc).OriginalValue is not null && attempt.Property(x=>x.EvidenceUtc).IsModified) ||
+                  attempt.Property(x=>x.MerchantVersion).IsModified ||
+                  (attempt.Property(x=>x.ApplicationOutcome).OriginalValue is not null && attempt.Property(x=>x.ApplicationOutcome).IsModified) ||
+                  (attempt.Property(x=>x.ApplicationUtc).OriginalValue is not null && attempt.Property(x=>x.ApplicationUtc).IsModified) ||
+                  (attempt.Property(x=>x.ReviewReason).OriginalValue is not null && attempt.Property(x=>x.ReviewReason).IsModified))))
                 throw new InvalidOperationException("Payment evidence is immutable.");
         }
         foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow;

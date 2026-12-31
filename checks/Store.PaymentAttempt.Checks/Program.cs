@@ -32,9 +32,9 @@ try
     // Populate predecessor schema first: the new table must be additive.
     var migrator=setup.GetService<IMigrator>();
     var migrations=setup.Database.GetMigrations().ToArray();
-    Check(migrations.Last()=="20261231200000_AddPaymentAttempts","payment migration is latest");
-    await migrator.MigrateAsync(migrations[^2]);
-    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20261231200000_AddPaymentAttempts"}),"predecessor schema has only intended migration pending");
+    Check(migrations.Last()=="20261231210000_AddPaymentApplicationEvidence","payment application migration is latest");
+    await migrator.MigrateAsync(migrations[^3]);
+    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20261231200000_AddPaymentAttempts","20261231210000_AddPaymentApplicationEvidence"}),"predecessor schema has only intended payment migrations pending");
     var customer=new Customer {Phone="+989120000001"};
     setup.Customers.Add(customer);
     await setup.SaveChangesAsync();
@@ -192,6 +192,8 @@ try
     Console.WriteLine("All 011-B1 disposable database checks passed; no order paid, no gateway called.");
 }
 finally { await setup.Database.EnsureDeletedAsync(); }
+
+await B2Checks.RunAsync();
 
 sealed class FakeHandler(Func<HttpRequestMessage,CancellationToken,Task<string>> respond):HttpMessageHandler
 {

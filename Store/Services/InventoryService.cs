@@ -96,12 +96,12 @@ public sealed class InventoryService(KhatoonDbContext db)
         return true;
     }
 
-    internal async Task<bool> CompleteOrderReservationsAsync(Order order,bool consume,DateTime now,CancellationToken ct)
+    private async Task<List<(OrderReservation Reservation,InventoryBalance Balance)>?> ReservationPlanAsync(Order order,CancellationToken ct)
     {
         var reservations=await db.OrderReservations.Where(r=>r.OrderId==order.Id).OrderBy(r=>r.ProductVariantId).ThenBy(r=>r.WarehouseId).ToListAsync(ct);
         if(reservations.Count==0||reservations.Any(r=>r.Status!=OrderReservationStatus.Held||r.Quantity<=0)
             ||reservations.Select(r=>r.ProductVariantId).Distinct().Count()!=order.Items.Count
-            ||order.Items.Any(i=>reservations.Where(r=>r.ProductVariantId==i.ProductVariantId).Sum(r=>(long)r.Quantity)!=i.Quantity))return false;
+            ||order.Items.Any(i=>reservations.Where(r=>r.ProductVariantId==i.ProductVariantId).Sum(r=>(long)r.Quantity)!=i.Quantity))return null;
         await LockOrderPairsAsync(reservations.Select(r=>(r.ProductVariantId,r.WarehouseId)),ct);
         var heldTotals=await HeldTotalsAsync(reservations.Select(r=>r.ProductVariantId),ct);
         var plan=new List<(OrderReservation Reservation,InventoryBalance Balance)>();
@@ -109,9 +109,19 @@ public sealed class InventoryService(KhatoonDbContext db)
         {
             var balance=await db.InventoryBalances.SingleOrDefaultAsync(b=>b.ProductVariantId==r.ProductVariantId&&b.WarehouseId==r.WarehouseId,ct);
             if(balance is null||balance.ReservedQuantity<r.Quantity||balance.OnHandQuantity<r.Quantity||
-                balance.ReservedQuantity<heldTotals.GetValueOrDefault((r.ProductVariantId,r.WarehouseId)))return false;
+                balance.ReservedQuantity<heldTotals.GetValueOrDefault((r.ProductVariantId,r.WarehouseId)))return null;
             plan.Add((r,balance));
         }
+        return plan;
+    }
+
+    internal async Task<bool> ValidateOrderReservationsAsync(Order order,CancellationToken ct)
+        =>await ReservationPlanAsync(order,ct) is not null;
+
+    internal async Task<bool> CompleteOrderReservationsAsync(Order order,bool consume,DateTime now,CancellationToken ct)
+    {
+        var plan=await ReservationPlanAsync(order,ct);
+        if(plan is null)return false;
         foreach(var (r,balance) in plan)
         {
             balance.ReservedQuantity-=r.Quantity;

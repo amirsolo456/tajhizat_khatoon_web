@@ -26,11 +26,18 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
     public Task<OrderResult> CompleteVerifiedRehearsalPaymentAsync(string number,long verifiedAmountIrr,string reference,CancellationToken ct)
         =>TransitionAsync(number,null,OrderStatus.Paid,verifiedAmountIrr,reference,OrderHistoryIdentity.VerifiedRehearsal(),null,ct);
 
+    // A provider may have accepted money even when a request/verify reply was lost.
+    // The global reservation lock serializes this guard with coordinator claims.
+    internal static IQueryable<PaymentAttempt> BlockingAttempts(KhatoonDbContext db)=>db.PaymentAttempts.Where(p=>
+        p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview ||
+        (p.State!=PaymentAttemptState.Created&&p.State!=PaymentAttemptState.RequestRejected&&p.ApplicationOutcome!=PaymentApplicationOutcome.Applied));
+
     public async Task<int> ExpireDueAsync(CancellationToken ct)
     {
         if(!policy.IsRehearsalDatabase)return 0;
         var now=DateTime.UtcNow;
-        var numbers=await db.Orders.AsNoTracking().Where(o=>o.IsRehearsal&&o.Status==OrderStatus.Reserved&&o.ExpiresUtc<=now)
+        var blocked=BlockingAttempts(db);
+        var numbers=await db.Orders.AsNoTracking().Where(o=>o.IsRehearsal&&o.Status==OrderStatus.Reserved&&o.ExpiresUtc<=now&&!blocked.Any(p=>p.OrderId==o.Id))
             .OrderBy(o=>o.ExpiresUtc).ThenBy(o=>o.Id).Select(o=>o.Number).Take(100).ToListAsync(ct);
         var count=0;
         foreach(var number in numbers)
@@ -64,6 +71,8 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
                 {await tx.CommitAsync(ct);return new(OrderOutcome.Saved,"وضعیت قبلاً ثبت شده است.",order.Number);}
                 return new(OrderOutcome.Conflict,"این سفارش دیگر رزرو فعال ندارد.");
             }
+            if(await BlockingAttempts(db).AnyAsync(p=>p.OrderId==order.Id,ct))
+                return new(OrderOutcome.Conflict,"پرداخت نیاز به بررسی دارد؛ تغییر وضعیت رزرو فعلاً مجاز نیست.");
             var now=DateTime.UtcNow;
             if(target==OrderStatus.Expired&&order.ExpiresUtc>now)return new(OrderOutcome.Conflict,"رزرو هنوز منقضی نشده است.");
             var latePayment=target==OrderStatus.Paid&&order.ExpiresUtc<=now;
