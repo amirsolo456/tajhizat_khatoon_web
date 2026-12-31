@@ -110,7 +110,7 @@
                         </div>
                         <div class="product-cart-actions detail-cart-actions">
                             <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary" data-detail-quote-button>محاسبۀ قیمت</button>
-                            <button id="add-to-cart" type="submit" disabled="@(stock<quantity||stock<=0)"><partial name="_HomeIcon" model='("bag")'/> افزودن به سبد خرید</button>
+                            <button id="add-to-cart" class="purchase-cta" type="submit" disabled="@(stock<quantity||stock<=0)"><partial name="_HomeIcon" model='("bag")'/> افزودن به سبد خرید</button>
                         </div>
                     </form>
                     @if(selected.Tiers.Count>0)

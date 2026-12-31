@@ -57,3 +57,42 @@ if (categories) {
         if (visible()&&!reduced.matches&&!interacting&&Date.now()>manualUntil&&!categories.contains(document.activeElement)) step(1);
     }, 6000);
 }
+
+// Reveal the large featured cards once as they enter the viewport. No hidden
+// markup or scroll listeners: if JS/animation is unavailable all cards stay visible.
+if ('IntersectionObserver' in window && typeof Element.prototype.animate === 'function' && !reduced.matches) {
+    const cards = [...document.querySelectorAll('.home-featured-card')];
+    const running = new Map();
+    const observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const card = entry.target;
+            observer.unobserve(card);
+            if (reduced.matches || card.contains(document.activeElement)) continue;
+            const rect = card.getBoundingClientRect();
+            // Keep the entire moving card within the page, including at 320px.
+            const gutter = Math.max(0, Math.min(rect.left, document.documentElement.clientWidth - rect.right) - 2);
+            const distance = Math.min(64, gutter);
+            const x = cards.indexOf(card) % 2 === 0 ? distance : -distance;
+            const animation = card.animate([
+                {transform: `translate(${x}px, 16px)`, opacity: .18},
+                {transform: 'translate(0px, 0px)', opacity: 1}
+            ], {duration: 580, easing: 'cubic-bezier(.18,.72,.24,1)'});
+            running.set(card, animation);
+            const clear = () => running.delete(card);
+            animation.onfinish = clear;
+            animation.oncancel = clear;
+        }
+    }, {threshold: .12});
+    for (const card of cards) {
+        // Already visible content should never disappear on initial load.
+        if (card.getBoundingClientRect().top >= document.documentElement.clientHeight) observer.observe(card);
+        card.addEventListener('focusin', () => { observer.unobserve(card); running.get(card)?.cancel(); });
+    }
+    reduced.addEventListener('change', () => {
+        if (!reduced.matches) return;
+        observer.disconnect();
+        for (const animation of running.values()) animation.cancel();
+        running.clear();
+    });
+}

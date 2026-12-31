@@ -97,10 +97,49 @@ try{
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
     if(process.argv.includes('--home-preview')){
+        // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
+        await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+        for (const width of [1440,390]) {
+            await viewport(width,width<600?844:900);await navigate('/');
+            for (const i of [0,1]) {
+                await evaluate(`document.querySelectorAll('.home-featured-card')[${i}].scrollIntoView({block:'end',behavior:'instant'})`);
+                const motion=await eventually(()=>evaluate(`(()=>{
+                    const c=document.querySelectorAll('.home-featured-card')[${i}];
+                    const a=c.getAnimations().find(a=>Number(a.effect.getKeyframes()[0]?.opacity)===0.18);
+                    if(!a)return null;
+                    a.pause();a.currentTime=140;
+                    return {x:new DOMMatrix(a.effect.getKeyframes()[0].transform).m41,width:c.offsetWidth,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+                })()`),'featured entrance '+i+' at '+width);
+                assert.ok(i===0?motion.x>0:motion.x<0,'alternating RTL entry');
+                assert.ok(motion.overflow<=3,'motion stays within viewport');
+                if(width===1440)await screenshot('featured-entrance-'+i);
+                await evaluate(`document.querySelectorAll('.home-featured-card')[${i}].getAnimations().forEach(a=>a.finish())`);
+                await eventually(()=>evaluate(`document.querySelectorAll('.home-featured-card')[${i}].getAnimations().length===0`),'featured entrance settles');
+                assert.equal(await evaluate(`document.querySelectorAll('.home-featured-card')[${i}].offsetWidth`),motion.width,'same card dimensions');
+            }
+            console.log('PASS: alternating one-time featured entrance '+width+'px, no horizontal overflow');
+            await navigate('/product/shears-500');
+        }
+        await viewport(1440,900);await navigate('/product/shears-500');
+        const button=await evaluate(`(()=>{const b=document.querySelector('#add-to-cart');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,w:r.width,h:r.height};})()`);
+        await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await delay(400);
+        assert.match(await evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize"),/^0% 100%$/,'initial fill empty');
+        await screenshot('purchase-gradient-rest');
+        await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});
+        const mid=await eventually(()=>evaluate(`(()=>{const size=parseFloat(getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize);return size>0&&size<100?size:null;})()`),'animated intermediate gradient');
+        assert.ok(mid>0&&mid<100);await screenshot('purchase-gradient-motion');
+        await eventually(()=>evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize==='100% 100%'"),'gradient fills');
+        const end=await evaluate(`(()=>{const b=document.querySelector('#add-to-cart'),r=b.getBoundingClientRect();return {w:r.width,h:r.height,color:getComputedStyle(b).color};})()`);
+        assert.equal(end.w,button.w);assert.equal(end.h,button.h);assert.equal(end.color,'rgb(255, 255, 255)');
+        await screenshot('purchase-gradient-hover');
+        await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+        await eventually(()=>evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize==='0% 100%'"),'gradient reverses');
+        console.log('PASS: CTA gradient hover fills and reverses without size or text-color change');
         // Capture the untouched development seed, before regression cases insert unusual fixtures.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
         for(const width of [1920,1440,1024,768,390]){
             await viewport(width,width<600?844:1000);await navigate('/');
+            assert.ok(await evaluate("[...document.querySelectorAll('.home-featured-card')].every(c=>c.getAnimations().length===0&&getComputedStyle(c).opacity==='1')"),'reduced motion cards immediately visible');
             const metrics=await command('Page.getLayoutMetrics');
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
             await writeFile(join(screenshots,'home-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
