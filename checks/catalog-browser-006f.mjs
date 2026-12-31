@@ -395,6 +395,37 @@ try{
         await layout('glass-search-empty-mobile',390);
         await viewport(1440,1000);
         console.log('PASS: empty cart opens actual glass catalog; real category/search, no results and responsive shared cards');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:1000);await navigate('/');
+            const search='[data-hero-slide]:not([hidden]) input[name=q]';
+            const scope='[data-hero-slide]:not([hidden])';
+            await click(search);
+            await evaluate(`(()=>{const i=document.querySelector(${JSON.stringify(search)});i.value='NO-KHATOON-RESULT-9F3';i.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+            await eventually(()=>evaluate(`document.querySelector(${JSON.stringify(scope+' [data-search-status]')}).textContent.includes('پیدا نشد')`),'actual empty suggestions');
+            await evaluate(`(()=>{const i=document.querySelector(${JSON.stringify(search)});for(const q of ['س','سر','سرنگ']){i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}));}return true;})()`);
+            await eventually(()=>evaluate(`document.querySelectorAll(${JSON.stringify(scope+' .store-search-option[href^="/product/"]')}).length>0`),'latest real Persian product suggestions');
+            await delay(240);
+            const state=await evaluate(`(()=>{const f=document.querySelector(${JSON.stringify(scope+' [data-store-search]')}),p=f.querySelector('[data-search-suggestions]'),r=p.getBoundingClientRect(),i=f.querySelector('input'),o=[...p.querySelectorAll('.store-search-option[href^="/product/"]')];return {expanded:i.getAttribute('aria-expanded'),count:o.length,href:o[0].getAttribute('href'),blur:getComputedStyle(p).backdropFilter,inside:r.left>=0&&r.right<=document.documentElement.clientWidth+1,visible:!p.hidden,term:i.value};})()`);
+            assert.ok(state.expanded==='true'&&state.count<=5&&state.inside&&state.visible&&state.blur.includes('blur(20px)')&&state.term==='سرنگ',JSON.stringify(state));
+            await screenshot('live-search-suggestions-'+width);
+            await key(search,'Escape','Escape',27);
+            assert.equal(await evaluate(`document.querySelector(${JSON.stringify(scope+' [data-search-suggestions]')}).hidden`),true);
+            await evaluate(`(()=>{const i=document.querySelector(${JSON.stringify(search)});i.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+            await eventually(()=>evaluate(`!!document.querySelector(${JSON.stringify(scope+' .store-search-all')})`),'suggestions reopen');
+            await delay(240);
+            if(width===1440){
+                await key(search,'ArrowDown','ArrowDown',40);
+                assert.ok(await evaluate(`!!document.querySelector(${JSON.stringify(search)}).getAttribute('aria-activedescendant')`));
+                await key(search,'Enter','Enter',13);
+                await eventually(()=>evaluate("location.pathname==="+JSON.stringify(state.href)+"&&document.readyState==='complete'"),'keyboard suggestion navigates to real product');
+            }else{
+                await click(scope+' .store-search-all');
+                await eventually(()=>evaluate("location.pathname==='/products'&&document.body.classList.contains('catalog-glass')&&!!document.querySelector('.catalog-results')"),'tap all results reaches new glass catalog');
+                assert.equal(await evaluate("new URLSearchParams(location.search).get('q')"),'سرنگ');
+            }
+        }
+        console.log('PASS: real Persian autocomplete desktop/mobile, latest query, no-results status, keyboard selection and all-results glass destination');
+        await viewport(1440,1000);
         for(const slug of ['shears-500','waterer-steel','lamp-250']){
             await navigate('/product/'+slug);await click('#add-to-cart');
             await eventually(()=>evaluate("location.pathname==='/cart'&&document.readyState==='complete'"),'actual preview cart add');
@@ -824,7 +855,14 @@ try{
             await key(trigger,'Escape','Escape',27);
             assert.equal(await evaluate("document.querySelector('[data-store-account-menu]').open"),false);
             await click(trigger);await delay(280);
-            await click('.home-hero h1');
+            // Click the page edge, outside the floating menu and without navigation.
+            if(width<600){
+                await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:2,y:2}]});
+                await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+            }else{
+                await command('Input.dispatchMouseEvent',{type:'mousePressed',x:2,y:2,button:'left',clickCount:1});
+                await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:2,y:2,button:'left',clickCount:1});
+            }
             await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-account-menu]').open"),'outside closes account menu');
             await click(trigger);await delay(280);
         }

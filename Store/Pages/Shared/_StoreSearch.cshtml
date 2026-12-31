@@ -1,0 +1,9 @@
+@model StoreSearchView
+<form action="/products" role="search" class="home-search @Model.ExtraClass" data-store-search>
+    <input type="search" name="q" id="@Model.Id" autocomplete="off" placeholder="@Model.Placeholder" aria-label="@Model.Placeholder" value="@Model.Term" maxlength="200"/>
+    <button type="submit" aria-label="جستجو"><partial name="_HomeIcon" model='("search")'/></button>
+    <div class="store-search-suggestions" data-search-suggestions hidden>
+        <p data-search-status role="status" aria-live="polite"></p>
+        <div id="@(Model.Id+"-suggestions")" data-search-options role="listbox" aria-label="پیشنهادهای جستجو"></div>
+    </div>
+</form>

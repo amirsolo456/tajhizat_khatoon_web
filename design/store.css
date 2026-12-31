@@ -1015,3 +1015,17 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .store-account-dropdown form{display:block;max-width:none;padding:5px 0 0;margin:5px 0 0;background:none;border-radius:0;border-block-start:1px solid #ffffff20}
 .store-account-dropdown form button{color:#f3c7b9}
 @media(prefers-reduced-motion:reduce){.store-account-menu[open] .store-account-dropdown{animation:none}}
+
+/* Live public product suggestions, shared by every hero slide and the catalog. */
+.home-search[data-store-search]{position:relative}
+.home-hero:has([data-search-suggestions]:not([hidden])){z-index:3}
+.catalog-heading:has([data-search-suggestions]:not([hidden])){position:relative;z-index:3}
+.store-search-suggestions{position:absolute;inset-block-start:calc(100% + 9px);inset-inline:0;z-index:5;max-height:min(350px,48vh);overflow-y:auto;overscroll-behavior:contain;border:1px solid #d4af3770;border-radius:20px;padding:8px;background:linear-gradient(145deg,rgba(42,57,33,.93),rgba(22,34,17,.91));backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 12px 30px #0006;text-align:start;animation:store-account-enter 200ms ease both}
+.home-glass .store-search-suggestions [data-search-status]{font-size:.82rem;line-height:1.55;color:#e3c56d;margin:0;padding:7px 10px 8px;overflow-wrap:anywhere}
+.store-search-option{display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 10px;border-radius:10px;font-size:.94rem;line-height:1.4;min-width:0;color:white}
+.store-search-option:hover,.store-search-option[aria-selected="true"]{background:#ffffff16;color:#f1d778}
+.store-search-option img{width:42px;height:42px;object-fit:contain;flex:none;filter:drop-shadow(0 3px 4px #0005)}
+.store-search-option-text{display:grid;min-width:0;gap:3px;overflow-wrap:anywhere}
+.store-search-option-text small{color:var(--home-muted);font-size:.75rem}
+.store-search-all{color:#e3c56d!important;border-block-start:1px solid #ffffff20;border-radius:0 0 10px 10px;margin-block-start:4px}
+@media(prefers-reduced-motion:reduce){.store-search-suggestions{animation:none}}

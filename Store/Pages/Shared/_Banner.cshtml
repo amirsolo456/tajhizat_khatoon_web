@@ -9,10 +9,7 @@
                 @if(i == 0){<h1>@b.Title</h1>}
                 else {<h2>@b.Title</h2>}
                 <p>@b.Description</p>
-                <form action="/products" role="search" class="home-search">
-                    <input type="search" name="q" autocomplete="off" placeholder="جستجوی محصول" aria-label="جستجوی محصول" value="@Context.Request.Query["q"]"/>
-                    <button type="submit" aria-label="جستجو"><partial name="_HomeIcon" model='("search")'/></button>
-                </form>
+                <partial name="_StoreSearch" model='new StoreSearchView("hero-search-"+i,Context.Request.Query["q"].ToString(),"جستجوی محصول")'/>
                 <a class="home-pill" href="@b.Link">@b.Action <span aria-hidden="true">←</span></a>
             </div>
         </div>

@@ -16,10 +16,7 @@
             @if(result is not null){<p class="catalog-result-count">@Store.Services.CatalogRules.PersianDigits(result.TotalCount.ToString(System.Globalization.CultureInfo.InvariantCulture)) محصول</p>}
             </div>
         </div>
-        <form action="/products" role="search" class="home-search catalog-search">
-            <input type="search" name="q" value="@Model.Term" autocomplete="off" placeholder="جستجوی محصولات فروشگاه" aria-label="جستجوی محصولات فروشگاه"/>
-            <button type="submit" aria-label="جستجو"><partial name="_HomeIcon" model='("search")'/></button>
-        </form>
+        <partial name="_StoreSearch" model='new StoreSearchView("catalog-search",Model.Term,"جستجوی محصولات فروشگاه","catalog-search")'/>
     </div>
     <nav class="catalog-categories" aria-label="دسته‌بندی محصولات">
         <a href="/products" aria-current="@(!Model.IsCategory && Model.Term.Length==0?"page":null)">همه محصولات</a>
