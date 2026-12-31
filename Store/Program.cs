@@ -64,6 +64,7 @@ builder.Services.AddScoped<InventoryQueryService>();
 builder.Services.AddSingleton<MediaStorage>();
 builder.Services.AddScoped<CatalogMediaService>();
 builder.Services.AddScoped<StoreBrandingService>();
+builder.Services.AddScoped<PublicInformationService>();
 builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
 builder.Services.AddScoped<ProductVideoService>();
 builder.Services.AddSingleton<ICustomerOtpSender>(services=>

@@ -28,6 +28,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
     public DbSet<OrderSettings> OrderSettings => Set<OrderSettings>();
     public DbSet<StoreBranding> StoreBranding => Set<StoreBranding>();
+    public DbSet<PublicInformationPage> PublicInformationPages => Set<PublicInformationPage>();
     public DbSet<OrderHistory> OrderStatusHistory => Set<OrderHistory>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -248,6 +249,24 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_OrderItems");
             e.HasOne<InventoryBalance>().WithMany().HasForeignKey(x=>new {x.ProductVariantId,x.WarehouseId})
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_InventoryBalances");
+        });
+        b.Entity<PublicInformationPage>(e =>
+        {
+            e.ToTable("PublicInformationPages", t =>
+            {
+                t.HasCheckConstraint("CK_PublicInformationPages_Kind", "[Kind] BETWEEN 1 AND 7");
+                t.HasCheckConstraint("CK_PublicInformationPages_Publication", "(([IsPublished] = 0 AND [PublishedUtc] IS NULL) OR ([IsPublished] = 1 AND [PublishedUtc] IS NOT NULL))");
+                t.HasCheckConstraint("CK_PublicInformationPages_PublishedContent", "[IsPublished] = 0 OR (LEN(LTRIM(RTRIM([Title]))) > 0 AND LEN(LTRIM(RTRIM([Body]))) > 0)");
+                t.HasCheckConstraint("CK_PublicInformationPages_BodyLength", "DATALENGTH([Body]) <= 24000");
+            });
+            e.HasKey(x=>x.Kind);
+            e.Property(x=>x.Kind).ValueGeneratedNever();
+            e.Property(x=>x.Title).HasMaxLength(120).IsRequired();
+            e.Property(x=>x.Summary).HasMaxLength(300);
+            e.Property(x=>x.Body).HasMaxLength(12000).IsRequired();
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasOne(x=>x.ModifiedByAdmin).WithMany().HasForeignKey(x=>x.ModifiedByAdminId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PublicInformationPages_AdminUsers");
         });
         b.Entity<StoreBranding>(e =>
         {

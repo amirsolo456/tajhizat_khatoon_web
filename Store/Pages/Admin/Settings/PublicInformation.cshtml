@@ -1,0 +1,43 @@
+@page "/admin/settings/public-information/{slug?}"
+@model Store.Pages.Admin.Settings.PublicInformationModel
+@{ViewData["Title"]="اطلاعات و قوانین فروشگاه";}
+<div class="admin-title-row"><div><h1>اطلاعات و قوانین فروشگاه</h1><p class="admin-muted">فقط اطلاعات واقعی و تأییدشده را عمومی کنید. هیچ متن حقوقی یا وعده ارسال، مرجوعی و ضمانت به‌طور پیش‌فرض منتشر نمی‌شود.</p></div></div>
+@if(Model.Notice is string notice){<partial name="_AdminNotification" model='new AdminNotice(notice)'/>}
+@if(Model.Error is string error){<p class="admin-notification admin-error" role="alert">@error</p>}
+@if(Model.Definition is null)
+{
+    <section class="admin-editor-section"><div class="delivery-method-grid">
+        @foreach(var entry in Model.Pages)
+        {
+            <article class="admin-review-card" data-public-info-kind="@entry.Definition.Slug" data-public-info-status="@entry.Status">
+                <div class="admin-review-heading"><h2>@entry.Definition.Label</h2><span class="admin-badge">@(entry.Status=="published"?"منتشرشده":entry.Status=="draft"?"پیش‌نویس":"هنوز ثبت نشده")</span></div>
+                <a class="admin-button" href="/admin/settings/public-information/@entry.Definition.Slug">ویرایش صفحه</a>
+                @if(entry.Status=="published"){<a class="admin-button" href="/information/@entry.Definition.Slug" target="_blank" rel="noopener">مشاهده نسخه عمومی</a>}
+            </article>
+        }
+    </div></section>
+}
+else
+{
+    <section class="admin-editor-section">
+        <h2>@Model.Definition.Label</h2>
+        <p class="admin-muted">@(Model.IsPublished?"نسخه فعلی عمومی است. ذخیره پیش‌نویس، نسخه عمومی را برمی‌دارد.":"این صفحه عمومی نیست.") متن ساده بنویسید. آدرس و اطلاعات خصوصی مشتریان، داده‌های محرمانه یا ادعای تأییدنشده وارد نکنید.</p>
+        <form method="post" asp-antiforgery="true" class="admin-form">
+            <input asp-for="Input.Revision" type="hidden"/>
+            <partial name="_AdminValidationSummary"/>
+            <div class="admin-field admin-field-full"><label asp-for="Input.Title">عنوان</label><input asp-for="Input.Title" maxlength="120"/></div>
+            <div class="admin-field admin-field-full"><label asp-for="Input.Summary">خلاصه (اختیاری)</label><input asp-for="Input.Summary" maxlength="300"/></div>
+            <div class="admin-field admin-field-full"><label asp-for="Input.Body">متن صفحه</label><textarea asp-for="Input.Body" rows="12" maxlength="12000"></textarea><p class="admin-muted">پاراگراف‌ها با خط جدید جدا می‌شوند؛ HTML و کد به‌عنوان متن عادی نمایش داده می‌شوند.</p></div>
+            <label class="delivery-check"><input asp-for="Input.Attest"/><span>تأیید می‌کنم متن دقیق، به‌روز، مجاز برای انتشار عمومی و مطابق اطلاعات تأییدشده فروشگاه است.</span></label>
+            <div class="admin-row-actions"><button type="submit" asp-page-handler="SaveDraft" class="admin-button">ذخیره پیش‌نویس (غیرعمومی)</button><button type="submit" asp-page-handler="Publish" class="admin-button primary">انتشار عمومی</button><a class="admin-button" href="/admin/settings/public-information">بازگشت</a></div>
+        </form>
+        @if(Model.IsPublished)
+        {
+            <form method="post" asp-page-handler="Withdraw" asp-antiforgery="true" class="admin-form">
+                <input type="hidden" name="Input.Revision" value="@Model.Input.Revision"/>
+                <button type="submit" class="admin-button">برداشتن از انتشار</button>
+            </form>
+        }
+    </section>
+    @if(Model.SavedPreview is {} preview){<section class="admin-editor-section"><h2>پیش‌نمایش متن ذخیره‌شده (فقط مدیر)</h2><h3>@preview.Title</h3><p>@preview.Summary</p><div class="public-info-body">@preview.Body</div></section>}
+}
