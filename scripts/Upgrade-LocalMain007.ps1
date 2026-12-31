@@ -2,7 +2,7 @@
 # Default is rehearsal only. -ApplyToMain applies the explicitly selected approved
 # phase to original LOCALDB after backup and fresh-copy verification. The 007 entry point defaults to 007.
 [CmdletBinding()]
-param([switch]$ApplyToMain, [ValidateSet('007','008')][string]$TargetPhase = '007')
+param([switch]$ApplyToMain, [ValidateSet('007','008','008C')][string]$TargetPhase = '007')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'This script is for Windows LocalDB only.' }
@@ -16,7 +16,8 @@ $backup = Join-Path $backupRoot 'Main.bak'
 $mediaRoot = Join-Path $env:LOCALAPPDATA 'KhatoonEquipment\CatalogMedia'
 $knownMediaRoots = @($mediaRoot, 'D:\KhatoonMedia', 'D:\KhatoonMedia_Rehearsal', $env:Media__StoragePath) | Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique
 $expected = @('202603010001_InitialCatalog','202603240001_AddAdminIdentity','20261230124917_ReconcileCatalogSchema','20261230181300_AddProductVideos','20261230190500_AddCustomerPhoneAuth')
-if ($TargetPhase -eq '008') { $expected += '20261230203500_AddShoppingCart' }
+if ($TargetPhase -in @('008','008C')) { $expected += '20261230203500_AddShoppingCart' }
+if ($TargetPhase -eq '008C') { $expected += '20261231113000_AddCustomerAddresses' }
 $targetMigration = $expected[-1]
 function ConnectionString([string]$Database) {
     "Server=(localdb)\MSSQLLocalDB;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=10"
@@ -89,7 +90,7 @@ try {
     if (!(Test-Path (Join-Path $project "Migrations\$targetMigration.cs"))) { throw "Pull the approved phase $TargetPhase branch first." }
     $beforeHistory = @(Get-KhatoonMigrationHistory $main)
     if ($beforeHistory.Count -lt 2 -or $beforeHistory.Count -gt $expected.Count -or ($beforeHistory -join '|') -ne ($expected[0..($beforeHistory.Count-1)] -join '|')) { throw 'Unexpected original database migration history; no changes made.' }
-    if ($TargetPhase -eq '008' -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
+    if ($TargetPhase -in @('008','008C') -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
     Invoke-Dotnet @('restore',$project)
     Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
     $before = RowCounts $main
@@ -114,9 +115,13 @@ try {
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $copy))
     AssertHistory $copy
     AssertCounts $before (RowCounts $copy)
-    if ($TargetPhase -eq '008' -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('008','008C') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $copy
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected new cart rows; stop before original migration.' }
+    }
+    if ($TargetPhase -eq '008C' -and $beforeHistory.Count -lt 7) {
+        $addressCounts = RowCounts $copy
+        if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $copy) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     Write-Host 'Fresh restored copy: migration history, row counts, and CHECKDB passed.'
@@ -156,9 +161,13 @@ try {
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $main))
     AssertHistory $main
     AssertCounts $before (RowCounts $main)
-    if ($TargetPhase -eq '008' -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('008','008C') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $main
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected cart table state; inspect the original backup.' }
+    }
+    if ($TargetPhase -eq '008C' -and $beforeHistory.Count -lt 7) {
+        $addressCounts = RowCounts $main
+        if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $main) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     # Machine-specific settings belong to local user secrets, never the tracked repo.

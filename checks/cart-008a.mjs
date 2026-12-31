@@ -90,5 +90,50 @@ sql('price-restore');ph=await page(priced,'/cart');amount(ph,'final-irr',3300);
 await change(priced,'Set',vnew.id,5);ph=await page(priced,'/cart');amount(ph,'unit-irr',800);amount(ph,'retail-sum-irr',6500);amount(ph,'discount-sum-irr',1000);amount(ph,'final-irr',5500);
 await add(priced,heater,heater.variants[0],1);sql('disable');ph=await page(priced,'/cart');amount(ph,'pricing-valid',false);assert.doesNotMatch(ph,/data-cart-final-irr="[0-9]+"/,'no partial final amount');assert.doesNotMatch(ph,/name="quoteToken"/,'cannot accept invalid cart');sql('enable');await change(priced,'Remove',heater.variants[0].id);
 console.log('PASS: 008-B actual tier/discount/premium/expiry, exact totals, quantity changes, stale/tampered/cross-cart acknowledgement, CSRF, invalid aggregate');
+// 008-C: two authenticated synthetic owners, no new OTP requests or real addresses.
+const addressPath='/customer/addresses';
+const listAddresses=h=>[...h.matchAll(/<article[^>]*data-address-id="(\d+)"[^>]*data-address-default="(true|false)"[^>]*>/g)].map(m=>({id:Number(m[1]),isDefault:m[2]==='true'}));
+const unescapeHtml=s=>s.replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&amp;/g,'&');
+const revisionOf=h=>unescapeHtml(h.match(/<input[^>]*name="Input.Revision"[^>]*value="([^"]+)"/)[1]);
+const addressInput=(title,id=0,revision='')=>({'Input.Id':String(id),'Input.Revision':revision,'Input.Title':title,'Input.RecipientName':'CI recipient','Input.RecipientPhone':'۰۹۱۲۰۰۰۰۰۹۹','Input.Province':'Zanjan','Input.City':'Zanjan','Input.AddressLine':'CI fixture only','Input.Plaque':'12','Input.Unit':'2','Input.PostalCode':'۰۱۲۳۴۵۶۷۸۹'});
+async function readAddresses(s){const r=await s.request(addressPath);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);return r.text();}
+async function saveAddress(s,input){const h=await page(s,addressPath+'?add=true');return s.request(addressPath+'?handler=Save',{...input,__RequestVerificationToken:token(h)});}
+async function editInfo(s,id){const h=await page(s,addressPath+'?edit='+id);return {h,revision:revisionOf(h),csrf:token(h)};}
+async function addressAction(s,handler,id,revision){const h=await readAddresses(s);return s.request(addressPath+'?handler='+handler,{id:String(id),revision,__RequestVerificationToken:token(h)});}
+assert.equal((await session().request(addressPath)).status,302,'anonymous address book requires customer login');
+assert.equal((await admin.request(addressPath)).status,302,'administrator cookie is not a customer cookie');
+assert.equal(listAddresses(await readAddresses(returning)).length,0);
+assert.equal((await returning.request(addressPath+'?handler=Save',addressInput('CSRF'))).status,400);
+assert.equal((await saveAddress(returning,{...addressInput('INVALID'),'Input.PostalCode':'123'})).status,200);
+assert.equal(listAddresses(await readAddresses(returning)).length,0,'invalid postal code not persisted');
+assert.equal((await saveAddress(returning,{...addressInput('INVALID'),'Input.RecipientPhone':'123'})).status,200);
+assert.equal(listAddresses(await readAddresses(returning)).length,0,'invalid mobile not persisted');
+assert.equal((await saveAddress(returning,{...addressInput('CI-HOME'),'Input.CustomerId':'999','Input.IsDefault':'false'})).status,302);
+let ah=await readAddresses(returning),ar=listAddresses(ah);assert.equal(ar.length,1);assert.equal(ar[0].isDefault,true);assert.match(ah,/0123456789/);assert.match(ah,/989120000099/);
+const homeId=ar[0].id,oldHome=(await editInfo(returning,homeId)).revision;
+assert.equal((await saveAddress(returning,addressInput('CI-WORK'))).status,302);
+ar=listAddresses(await readAddresses(returning));assert.equal(ar.length,2);const workId=ar.find(a=>!a.isDefault).id;
+assert.equal(listAddresses(await readAddresses(second)).length,0,'owner isolation');
+assert.equal((await second.request(addressPath+'?edit='+homeId)).status,404);
+assert.equal((await second.request(addressPath+'?remove='+homeId)).status,404);
+assert.equal((await saveAddress(second,addressInput('HIJACK',homeId,oldHome))).status,404);
+for(const handler of ['Default','Delete'])assert.equal((await addressAction(second,handler,homeId,oldHome)).status,404);
+const workRevision=(await editInfo(returning,workId)).revision;
+assert.equal((await addressAction(returning,'Default',workId,workRevision)).status,302);
+ar=listAddresses(await readAddresses(returning));assert.equal(ar.filter(a=>a.isDefault).length,1);assert.equal(ar[0].id,workId);
+assert.equal((await saveAddress(returning,addressInput('STALE',homeId,oldHome))).status,409,'old revision rejected');
+const currentHome=(await editInfo(returning,homeId)).revision;
+assert.equal((await saveAddress(returning,addressInput('CI-EDIT <script>',homeId,currentHome))).status,302);
+ah=await readAddresses(returning);assert.doesNotMatch(ah,/CI-EDIT <script>/);assert.match(ah,/CI-EDIT/);
+assert.equal((await returning.request(addressPath+'?remove='+workId)).status,200,'delete confirmation is read-only');
+assert.equal(listAddresses(await readAddresses(returning)).length,2);
+assert.equal((await addressAction(returning,'Delete',workId,(await editInfo(returning,workId)).revision)).status,302);
+ar=listAddresses(await readAddresses(returning));assert.equal(ar.length,1);assert.equal(ar[0].id,homeId);assert.equal(ar[0].isDefault,true);
+assert.equal((await addressAction(returning,'Delete',homeId,(await editInfo(returning,homeId)).revision)).status,302);
+assert.equal(listAddresses(await readAddresses(returning)).length,0);
+const addressForm=await page(returning,addressPath+'?add=true'),addressCsrf=token(addressForm);
+const concurrent=await Promise.all(['CI-PARALLEL-1','CI-PARALLEL-2'].map(title=>returning.request(addressPath+'?handler=Save',{...addressInput(title),__RequestVerificationToken:addressCsrf})));
+assert.ok(concurrent.every(r=>r.status===302));ar=listAddresses(await readAddresses(returning));assert.equal(ar.length,2);assert.equal(ar.filter(a=>a.isDefault).length,1,'parallel first creates share one default');
+console.log('PASS: 008-C address CRUD, normalized phone/postal, default promotion, stale revision, parallel create, CSRF, administrator/guest/owner isolation and XSS encoding');
 const after=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];assert.equal(after,before,'no stock, reservation, rowversion or movement changes');sql('check');
 console.log('PASS: 008-A CSRF, isolation, server price, exact variant, add/set/increase/decrease/remove, stock gate, parallel updates, OTP merge and review, persisted customer cart, logout, expiry and immutable inventory');

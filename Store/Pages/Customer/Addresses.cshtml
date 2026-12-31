@@ -1,0 +1,85 @@
+@page
+@model Store.Pages.Customer.AddressesModel
+@{
+    ViewData["Title"]="آدرس‌های من";
+    ViewData["AddressGlass"]=true;
+    ViewData["NoIndex"]=true;
+}
+<section class="customer-address-page" aria-labelledby="address-page-title">
+    <div class="address-heading">
+        <div><a asp-page="/Customer/Index" class="address-back">← حساب کاربری</a>
+        <h1 id="address-page-title">آدرس‌های من</h1>
+        <p>نشانی‌های تحویل سفارش را ثبت و مدیریت کنید.</p></div>
+        @if(!Model.ShowForm && Model.ConfirmDelete is null && Model.Addresses.Count<Store.Services.CustomerAddressService.MaximumAddresses)
+        {<a asp-page="/Customer/Addresses" asp-route-add="true" class="address-action address-primary">+ افزودن آدرس</a>}
+    </div>
+    @if(Model.Notice is not null){<p class="address-message" role="status">@Model.Notice</p>}
+    @if(Model.Error is not null){<p class="address-message address-error" role="alert">@Model.Error</p>}
+    @if(Model.ConfirmDelete is {} deleting)
+    {
+        <section class="address-panel" aria-labelledby="address-confirm-title">
+            <h2 id="address-confirm-title">حذف آدرس «@deleting.Title»</h2>
+            <p>این آدرس از حساب شما حذف خواهد شد. @if(deleting.IsDefault){<span>اگر آدرس دیگری داشته باشید، اولین آدرس باقی‌مانده پیش‌فرض می‌شود.</span>}</p>
+            <form method="post" asp-page-handler="Delete" asp-antiforgery="true" class="address-form-actions">
+                <input type="hidden" name="id" value="@deleting.Id"/>
+                <input type="hidden" name="revision" value="@Convert.ToBase64String(deleting.RowVersion)"/>
+                <button class="address-action address-danger" type="submit">تأیید حذف</button>
+                <a class="address-action" asp-page="/Customer/Addresses">انصراف</a>
+            </form>
+        </section>
+    }
+    else if(Model.ShowForm)
+    {
+        <section class="address-panel" aria-labelledby="address-edit-title">
+            <h2 id="address-edit-title">@(Model.Editing?"ویرایش آدرس":"افزودن آدرس جدید")</h2>
+            <form method="post" asp-page-handler="Save" asp-antiforgery="true" class="address-editor">
+                <input asp-for="Input.Id" type="hidden"/>
+                <input asp-for="Input.Revision" type="hidden"/>
+                <div asp-validation-summary="All" class="address-validation" role="alert"></div>
+                <div class="address-fields">
+                    <div class="address-field address-wide"><label asp-for="Input.Title">عنوان آدرس (مثلاً منزل یا محل کار)</label><input asp-for="Input.Title" maxlength="80" required/><span asp-validation-for="Input.Title"></span></div>
+                    <div class="address-field"><label asp-for="Input.RecipientName">نام و نام خانوادگی تحویل‌گیرنده</label><input asp-for="Input.RecipientName" autocomplete="name" maxlength="200" required/><span asp-validation-for="Input.RecipientName"></span></div>
+                    <div class="address-field"><label asp-for="Input.RecipientPhone">موبایل تحویل‌گیرنده</label><input asp-for="Input.RecipientPhone" dir="ltr" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required/><span asp-validation-for="Input.RecipientPhone"></span></div>
+                    <div class="address-field"><label asp-for="Input.Province">استان</label><input asp-for="Input.Province" maxlength="100" autocomplete="address-level1" required/><span asp-validation-for="Input.Province"></span></div>
+                    <div class="address-field"><label asp-for="Input.City">شهر</label><input asp-for="Input.City" maxlength="100" autocomplete="address-level2" required/><span asp-validation-for="Input.City"></span></div>
+                    <div class="address-field address-wide"><label asp-for="Input.AddressLine">نشانی کامل</label><textarea asp-for="Input.AddressLine" rows="3" maxlength="500" autocomplete="street-address" required></textarea><span asp-validation-for="Input.AddressLine"></span></div>
+                    <div class="address-field"><label asp-for="Input.Plaque">پلاک (اختیاری)</label><input asp-for="Input.Plaque" maxlength="30"/><span asp-validation-for="Input.Plaque"></span></div>
+                    <div class="address-field"><label asp-for="Input.Unit">واحد (اختیاری)</label><input asp-for="Input.Unit" maxlength="30"/><span asp-validation-for="Input.Unit"></span></div>
+                    <div class="address-field address-wide"><label asp-for="Input.PostalCode">کد پستی ۱۰ رقمی</label><input asp-for="Input.PostalCode" dir="ltr" inputmode="numeric" autocomplete="postal-code" maxlength="10" required/><span asp-validation-for="Input.PostalCode"></span></div>
+                </div>
+                <div class="address-form-actions">
+                    <button class="address-action address-primary" type="submit">ذخیره آدرس</button>
+                    <a class="address-action" asp-page="/Customer/Addresses">انصراف</a>
+                </div>
+            </form>
+        </section>
+    }
+    @if(Model.Addresses.Count==0 && !Model.ShowForm)
+    {
+        <section class="address-panel address-empty"><h2>هنوز آدرسی ثبت نشده است</h2><p>برای ثبت نشانی تحویل، یک آدرس اضافه کنید.</p></section>
+    }
+    <div class="address-grid">
+        @foreach(var a in Model.Addresses)
+        {
+            <article class="address-panel address-card" data-address-id="@a.Id" data-address-default="@(a.IsDefault?"true":"false")">
+                <div class="address-card-title"><h2>@a.Title</h2>@if(a.IsDefault){<span class="address-default-badge">پیش‌فرض</span>}</div>
+                <p class="address-place">@a.Province، @a.City</p>
+                <p>@a.AddressLine@if(!string.IsNullOrEmpty(a.Plaque)){<span>، پلاک @a.Plaque</span>}@if(!string.IsNullOrEmpty(a.Unit)){<span>، واحد @a.Unit</span>}</p>
+                <dl><div><dt>تحویل‌گیرنده</dt><dd>@a.RecipientName</dd></div><div><dt>موبایل</dt><dd><bdi>@a.RecipientPhone</bdi></dd></div><div><dt>کد پستی</dt><dd><bdi>@a.PostalCode</bdi></dd></div></dl>
+                <div class="address-card-actions">
+                    <a class="address-action" asp-page="/Customer/Addresses" asp-route-edit="@a.Id">ویرایش</a>
+                    <a class="address-action address-danger" asp-page="/Customer/Addresses" asp-route-remove="@a.Id">حذف</a>
+                    @if(!a.IsDefault)
+                    {
+                        <form method="post" asp-page-handler="Default" asp-antiforgery="true">
+                            <input type="hidden" name="id" value="@a.Id"/>
+                            <input type="hidden" name="revision" value="@Convert.ToBase64String(a.RowVersion)"/>
+                            <button type="submit" class="address-action address-primary">انتخاب پیش‌فرض</button>
+                        </form>
+                    }
+                </div>
+            </article>
+        }
+    </div>
+    <p class="address-hint">آدرس پیش‌فرض در مراحل آینده ثبت سفارش پیشنهاد خواهد شد. این بخش هنوز سفارشی ایجاد نمی‌کند.</p>
+</section>

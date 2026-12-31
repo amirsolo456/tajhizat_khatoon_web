@@ -13,6 +13,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<CustomerOtp> CustomerOtps => Set<CustomerOtp>();
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
@@ -27,6 +28,24 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.Phone).HasMaxLength(13);
             e.Property(x=>x.Name).HasMaxLength(200);
             e.HasIndex(x=>x.Phone).IsUnique();
+        });
+        b.Entity<CustomerAddress>(e =>
+        {
+            e.ToTable("CustomerAddresses", t=>t.HasCheckConstraint("CK_CustomerAddresses_PostalCode", "LEN([PostalCode]) = 10 AND [PostalCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%'"));
+            e.Property(x=>x.Title).HasMaxLength(80);
+            e.Property(x=>x.RecipientName).HasMaxLength(200);
+            e.Property(x=>x.RecipientPhone).HasMaxLength(13);
+            e.Property(x=>x.Province).HasMaxLength(100);
+            e.Property(x=>x.City).HasMaxLength(100);
+            e.Property(x=>x.AddressLine).HasMaxLength(500);
+            e.Property(x=>x.Plaque).HasMaxLength(30);
+            e.Property(x=>x.Unit).HasMaxLength(30);
+            e.Property(x=>x.PostalCode).HasMaxLength(10).IsUnicode(false);
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>new {x.CustomerId,x.Id});
+            e.HasIndex(x=>x.CustomerId).IsUnique().HasFilter("[IsDefault] = 1");
+            e.HasOne(x=>x.Customer).WithMany().HasForeignKey(x=>x.CustomerId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_CustomerAddresses_Customers");
         });
         b.Entity<CustomerOtp>(e =>
         {

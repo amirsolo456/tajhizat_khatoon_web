@@ -14,7 +14,10 @@
             @if(quote.UnitIrr<selected.RetailIrr){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="selected.RetailIrr"/></del><small>قیمت عادی هر واحد</small></div>}
             <small>قیمت هر واحد</small>
             <partial name="_PriceDisplay" model="quote.UnitIrr"/>
-            <div class="detail-price-total"><span>مبلغ کل</span><partial name="_PriceDisplay" model="quote.TotalIrr"/></div>
+            <div class="detail-price-total"><span>مبلغ کل</span><div class="detail-total-value">
+                <div class="detail-total-amount"><partial name="_PriceDisplay" model="quote.TotalIrr"/></div>
+                <span class="detail-quote-spinner" aria-hidden="true"></span>
+            </div></div>
         </div>
         <p class="detail-stock-copy @(quote.AvailableQuantity<quote.Quantity?"detail-error":null)">@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
     }

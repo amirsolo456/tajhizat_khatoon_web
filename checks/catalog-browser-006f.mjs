@@ -201,6 +201,7 @@ try{
                 const box=e=>e.getBoundingClientRect();const imageDecode=[...scene.querySelectorAll('.home-category-art')];for(const im of imageDecode){im.loading='eager';await im.decode();}
                 return {count:cards.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,rows:[...new Set(cards.map(c=>Math.round(box(c).top)))].length,
                     noOverflow:document.documentElement.scrollWidth<=document.documentElement.clientWidth+3,sceneImage:scene.querySelector('.home-showcase-image.is-current')?.src,sceneCount:scene.querySelectorAll('.home-showcase-image').length,activeImages:scene.querySelectorAll('.home-showcase-image.is-current').length,heroPhotos:scene.querySelectorAll('.home-hero-slide img').length,backdropBottom:box(scene.querySelector('.home-showcase-backdrops')).bottom,sceneBottom:box(scene).bottom,
+                    headerSceneTop:box(scene.querySelector('.home-showcase-backdrops')).top,headerTop:box(document.querySelector('.home-header')).top,headerBottom:box(document.querySelector('.home-header')).bottom,heroTop:box(scene.querySelector('.home-hero')).top,headerColor:getComputedStyle(document.querySelector('.home-header')).backgroundColor,headerBlur:getComputedStyle(document.querySelector('.home-header')).backdropFilter,categoryScrollbar:getComputedStyle(document.querySelector('[data-category-track]')).scrollbarWidth,categoryOverflow:getComputedStyle(document.querySelector('[data-category-track]')).overflowX,
                     lastFeaturedBottom:box(featured.at(-1)).bottom,productTop:box(grid).top,featured:featured.map(c=>({price:c.querySelector('.home-featured-price strong')?.innerText,alpha:getComputedStyle(c).backgroundColor,alignment:getComputedStyle(c.querySelector('.home-featured-copy')).textAlign,photo:[box(c.querySelector('.media')).width,box(c.querySelector('.media')).height],bag:!!c.querySelector('.home-featured-bag')})),
                     shape:getComputedStyle(cards[0],'::before').backgroundImage,iconCount:imageDecode.length,reviewsEmpty:!!document.querySelector('.home-review-empty')&&document.querySelector('[data-home-reviews]').hidden&&!document.querySelector('.home-reviews .home-review-card'),footer:!!document.querySelector('.home-footer'),header:!!document.querySelector('.home-header')};
             })()`);
@@ -209,6 +210,9 @@ try{
             assert.ok(geometry.sceneImage.includes('continuous-barn.webp')&&geometry.sceneCount===3&&geometry.activeImages===1&&geometry.heroPhotos===0&&Math.abs(geometry.sceneBottom-geometry.backdropBottom)<2&&Math.abs(geometry.sceneBottom-geometry.lastFeaturedBottom)<2&&geometry.productTop>geometry.sceneBottom,'background ends after featured pair');
             assert.ok(geometry.featured.length===2&&geometry.featured.every(f=>f.price&&f.alpha.includes('0.05')&&f.alignment==='start'&&f.bag&&Math.abs(f.photo[0]-f.photo[1])<2),'balanced transparent featured panels with actual price '+JSON.stringify(geometry));
             assert.ok(geometry.shape.includes('glass-card.svg'),'shared concave glass silhouette');
+            assert.equal(geometry.categoryScrollbar,'none');assert.equal(geometry.categoryOverflow,'auto','native category scrolling remains available');
+            assert.ok(Math.abs(geometry.headerSceneTop-geometry.headerTop)<2&&Math.abs(geometry.headerBottom-geometry.heroTop)<2&&geometry.headerColor.includes('0.68')&&geometry.headerBlur.includes('blur(20px)'),'one continuous scene behind frosted header '+JSON.stringify(geometry));
+
             console.log('PASS: refined glass homepage '+width+'px, six cards, scene, price, category artwork and truthful reviews');
             const metrics=await command('Page.getLayoutMetrics');
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
@@ -564,10 +568,24 @@ try{
     assert.equal(await evaluate("Number(document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr)"),qexpected.unitIrr);
     await navigate('/product/injector-5');
     await evaluate("window.__quoteDocument=document.querySelector('.detail-purchase-panel');window.__quoteOrigin=performance.timeOrigin;true");
-    await click('[data-detail-step="1"]');
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    const oldTotal=await evaluate("(()=>{const e=document.querySelector('.detail-total-value');return [e.offsetWidth,e.offsetHeight];})()");
+    heldDocument=null;holdDocument=true;
+    await command('Fetch.enable',{patterns:[{urlPattern:base+'/product/injector-5*quoteFragment=1*',requestStage:'Request'}]});
+    try{
+        await click('[data-detail-step="1"]');
+        await eventually(()=>heldDocument,'real quote request held');
+        const busy=await eventually(()=>evaluate(`(()=>{const q=document.querySelector('[data-detail-live-quote]'),s=q.querySelector('.detail-quote-spinner'),a=q.querySelector('.detail-total-value'),style=getComputedStyle(s);return q.getAttribute('aria-busy')==='true'&&Number(style.opacity)>.9?{spin:style.animationName,size:[a.offsetWidth,a.offsetHeight],disabled:document.querySelector('#add-to-cart').disabled,overlay:getComputedStyle(q.querySelector('.detail-price'),'::after').content}:null;})()`),'small quote spinner visible');
+        assert.equal(busy.spin,'detail-quote-spin');assert.deepEqual(busy.size,oldTotal);assert.ok(busy.disabled);assert.equal(busy.overlay,'none');
+        await screenshot('detail-quote-spinner');
+    }finally{
+        holdDocument=false;if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});await command('Fetch.disable');heldDocument=null;
+    }
     await eventually(()=>evaluate("new URLSearchParams(location.search).get('quantity')==='2'&&document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='2'&&!document.querySelector('#add-to-cart').disabled"),'quantity step recalculates without navigation');
     assert.equal(await evaluate("window.__quoteDocument===document.querySelector('.detail-purchase-panel')&&window.__quoteOrigin===performance.timeOrigin"),true,'same DOM and navigation epoch');
     assert.equal(await evaluate("Number(document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr)"),2*Number(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr")));
+    await eventually(()=>evaluate("Number(getComputedStyle(document.querySelector('.detail-quote-spinner')).opacity)<.02&&Number(getComputedStyle(document.querySelector('.detail-total-amount')).opacity)>.98"),'spinner fades and real total appears');
+    await screenshot('detail-quote-amount');console.log('PASS: real delayed quote, small rotating ring, stable reserved price area, no overlay, fade into actual total');
     // Click rapidly and type a later quantity: the latest server fragment wins, no hidden stale-price add.
     await evaluate("(()=>{const q=document.querySelector('#quantity');q.value='3';q.dispatchEvent(new Event('input',{bubbles:true}));q.value='4';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
     await eventually(()=>evaluate("document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='4'&&!document.querySelector('#add-to-cart').disabled"),'latest typed quantity quote');
@@ -678,6 +696,19 @@ try{
         await layout('customer-account-mobile',390);await authAlignment();
         await viewport(1366,900);await navigate('/customer');await layout('customer-account-desktop',1366);await authAlignment();
         console.log('PASS: 007 actual customer OTP browser sign-in, RTL mobile/desktop account pages');
+        // Existing authenticated browser session exercises the real address editor.
+        await navigate('/customer/addresses?add=true');
+        for(const width of [1366,390]){
+            await viewport(width,width<600?844:900);await layout('customer-address-editor-'+width,width);
+            const aligned=await evaluate(`(()=>{const a=document.querySelector('#Input_RecipientName').getBoundingClientRect(),b=document.querySelector('#Input_RecipientPhone').getBoundingClientRect();return Math.abs(a.width-b.width)<2&&(${width}>680?Math.abs(a.top-b.top)<2:b.top>a.bottom);})()`);
+            assert.equal(aligned,true,'equal address fields, stacking on mobile');
+        }
+        await evaluate(`(()=>{const values={Title:'CI browser address',RecipientName:'CI Test',RecipientPhone:'09120000004',Province:'Zanjan',City:'Zanjan',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values))document.querySelector('[name="Input.'+k+'"]').value=v;return true;})()`);
+        await click('.address-editor button[type="submit"]');
+        await eventually(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('.address-card[data-address-default=true]')"),'real browser address persisted');
+        await layout('customer-address-list-mobile',390);await viewport(1366,900);await navigate('/customer/addresses');await layout('customer-address-list-desktop',1366);
+        console.log('PASS: authenticated address editor, balanced responsive fields and saved default address');
+
     }
 
     }

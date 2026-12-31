@@ -235,7 +235,8 @@ h3{font-size:.92rem;min-height:3.6em}
 .home-section-title{display:flex;align-items:center;justify-content:center;gap:clamp(12px,2vw,38px);font-size:clamp(1.42rem,2.75vw,2.65rem);color:var(--home-text);text-align:center;line-height:1.45;margin:0 0 clamp(22px,3vw,45px);font-weight:750}
 .home-section-title::before,.home-section-title::after{content:"";height:2px;flex:0 1 clamp(22px,5vw,86px);background:linear-gradient(90deg,transparent,var(--home-gold));border-radius:999px}
 .home-section-title::after{transform:rotate(180deg)}
-.home-category-track{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--home-gap)*3)/4);gap:var(--home-gap);overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px 12px;scrollbar-width:thin;scrollbar-color:#566341 transparent}
+.home-category-track{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--home-gap)*3)/4);gap:var(--home-gap);overflow-x:auto;scroll-snap-type:x mandatory;padding:10px 2px 12px;scrollbar-width:none;-ms-overflow-style:none}
+.home-category-track::-webkit-scrollbar{display:none}
 .home-category-track .category{display:grid;grid-template-rows:minmax(0,1fr) 2.8em;align-items:center;justify-items:center;gap:10px;scroll-snap-align:start;min-width:0;aspect-ratio:1/1.04;background:transparent;box-shadow:none;border:0;padding:0;font-size:clamp(.86rem,1.45vw,1.3rem);font-weight:650;color:var(--home-text);line-height:1.4;text-align:center;overflow-wrap:anywhere}
 .home-category-track .category img,.home-category-track .category svg{display:block;width:100%;height:100%;min-height:0;max-height:100%;object-fit:contain;margin:0}
 .home-category-track .category svg{width:58%;height:auto;color:#b0c49c}
@@ -612,7 +613,7 @@ h3{font-size:.92rem;min-height:3.6em}
 @media(prefers-reduced-motion:reduce){.cart-glass .cart-line-media:hover img{transform:none}}
 
 /* In-place server-rendered product quote; stale amounts cannot be submitted while loading. */
-.detail-live-status{color:var(--home-muted);font-size:.84rem;margin:0;line-height:1.55}.detail-live-status:empty{display:none}[data-detail-live-quote][aria-busy="true"],[data-detail-live-quote][data-quote-stale="true"]{opacity:.55}
+.detail-live-status{color:var(--home-muted);font-size:.84rem;margin:0;line-height:1.55}.detail-live-status:empty{display:none}[data-detail-live-quote][data-quote-stale="true"] .detail-price>strong,[data-detail-live-quote][data-quote-stale="true"] .detail-old-price,[data-detail-live-quote][data-quote-stale="true"]:not([aria-busy="true"]) .detail-total-amount{opacity:.55}
 
 
 /* Canonical image presentation in all storefront contexts. PNG/WebP alpha is preserved by existing upload encoder.
@@ -722,10 +723,13 @@ h3{font-size:.92rem;min-height:3.6em}
 
 /* Refined Khatoon glass reference. Only homepage/related glass cards are restyled;
    header, footer, original banner scenes, catalog data and light cards stay intact. */
-body.home-glass:has(.home-showcase){background:var(--home-bg)}
+body.home-glass:has(.home-showcase){background:var(--home-bg);--home-header-cover:clamp(68px,6.3vw,106px)}
+body.home-glass:has(.home-showcase) .home-header{background:rgba(16,27,14,.68);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.home-showcase>.cart-notice{width:var(--home-width);margin-inline:auto}
+@media(max-width:700px){body.home-glass:has(.home-showcase){--home-header-cover:112px}}
 /* Each long artwork is a single continuous photographic source from hero through
    the second featured panel. Only the incoming decoded image fades above the opaque outgoing layer. */
-.home-showcase{position:relative;isolation:isolate;display:flow-root;background:var(--home-bg)}
+.home-showcase{position:relative;isolation:isolate;display:flow-root;background:var(--home-bg);margin-block-start:calc(-1 * var(--home-header-cover));padding-block-start:var(--home-header-cover)}
 .home-showcase-backdrops{position:absolute;inset:0;z-index:-2;isolation:isolate;pointer-events:none;overflow:hidden;mask-image:linear-gradient(to bottom,#000 0%,#000 82%,transparent 100%)}
 .home-showcase-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% top;opacity:0;z-index:0;pointer-events:none}
 .home-showcase-image.is-current{opacity:1}
@@ -840,12 +844,21 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .store-loading-status{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap;margin:0;padding:0}
 /* The live quote retains its measured layout. Show a shimmer only during a slow
    server quote, with the original live status/stock/add guards still authoritative. */
-[data-detail-live-quote][aria-busy="true"] .detail-price{position:relative}
-[data-detail-live-quote][aria-busy="true"] .detail-price::after{content:"";position:absolute;inset:0;pointer-events:none;background:#35422f linear-gradient(100deg,transparent 20%,#48583d 48%,transparent 76%) 125% 0/230% 100%;border-radius:12px;opacity:0;animation:store-skeleton-show .12s .18s forwards,store-shimmer 1.5s ease-in-out infinite}
-@keyframes store-skeleton-show{to{opacity:.94}}
+/* Let the old amount reserve its space; a small gold/green ring replaces only
+   the total while the newest server quote is pending. No opaque overlay. */
+.detail-total-value{position:relative;display:grid;place-items:center;min-height:32px;min-width:42px}
+.detail-total-amount{transition:opacity 160ms ease;white-space:normal}
+.detail-quote-spinner{position:absolute;inset:0;margin:auto;width:26px;height:26px;border:3px solid #65b95a55;border-block-start-color:var(--home-gold);border-inline-end-color:#78c98c;border-radius:50%;opacity:0;pointer-events:none;transition:opacity 160ms ease}
+[data-detail-live-quote][aria-busy="true"] .detail-total-amount{opacity:.08}
+[data-detail-live-quote][aria-busy="true"] .detail-quote-spinner{opacity:1;animation:detail-quote-spin .8s linear infinite;transition-delay:90ms}
+[data-detail-live-quote][data-quote-settled="true"] .detail-quote-spinner{animation:detail-quote-spinner-exit 180ms ease-out both}
+[data-detail-live-quote][data-quote-settled="true"] .detail-total-amount{animation:detail-quote-amount-enter 220ms ease-out both}
+@keyframes detail-quote-spin{to{transform:rotate(360deg)}}
+@keyframes detail-quote-spinner-exit{from{opacity:1}to{opacity:0}}
+@keyframes detail-quote-amount-enter{from{opacity:.08}to{opacity:1}}
 @media(max-width:850px){.store-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-cart{grid-template-columns:1fr}}
 @media(max-width:700px){.store-skeleton-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-categories>div:nth-child(n+3){display:none}.store-skeleton-detail{grid-template-columns:1fr}.store-skeleton-gallery{grid-row:1}.store-skeleton-banner{height:clamp(250px,85vw,420px)}}
-@media(prefers-reduced-motion:reduce){.store-shimmer,img[data-store-image-loading="true"]{animation:none!important;background-image:none}[data-detail-live-quote][aria-busy="true"] .detail-price::after{animation:store-skeleton-show 0s .18s forwards;background-image:none}}
+@media(prefers-reduced-motion:reduce){.store-shimmer,img[data-store-image-loading="true"]{animation:none!important;background-image:none}.detail-quote-spinner,.detail-total-amount{animation:none!important;transition:none!important}}
 
 /* Card CTA uses the same RTL fill as the detail purchase button. The card remains
    a semantic detail link, not an unsafe implicit variant purchase. */
@@ -853,3 +866,41 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .home-glass .home-featured-link:active .purchase-cta,.home-glass .home-product-card .product-card-link:active .purchase-cta{background-size:100% 100%}
 .home-glass .home-featured-link:hover .purchase-cta,.home-glass .home-product-card .product-card-link:hover .purchase-cta{background-size:100% 100%}
 @media(hover:none) and (pointer:coarse){.home-glass .home-featured-link:hover:not(:active):not(:focus-visible) .purchase-cta,.home-glass .home-product-card .product-card-link:hover:not(:active):not(:focus-visible) .purchase-cta{background-size:0% 100%}}
+
+/* Customer-only address book, same shared storefront olive/gold palette. */
+.customer-address-page{width:min(1120px,94%);margin:0 auto;padding-block:clamp(20px,4vw,48px);display:grid;gap:clamp(16px,2vw,24px)}
+.address-heading{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.address-heading h1{font-size:clamp(1.7rem,3.8vw,3rem);margin:8px 0 0;border-inline-start:4px solid var(--home-gold);padding-inline-start:12px;line-height:1.5}
+.address-heading p,.address-hint{margin:4px 0;color:var(--home-muted)}
+.address-back{color:var(--home-gold)!important}
+.address-panel{background:linear-gradient(145deg,#71944718,#ffffff06 58%,#73984913);border:1px solid #d5e8b63b;border-radius:clamp(16px,2vw,26px);padding:clamp(16px,2.4vw,30px);box-shadow:0 9px 18px #0002;min-width:0}
+.address-panel h2{color:var(--home-text);font-size:clamp(1.12rem,1.9vw,1.45rem);margin:0 0 12px;line-height:1.5;overflow-wrap:anywhere}
+.address-panel p{margin:5px 0;overflow-wrap:anywhere}
+.address-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2vw,22px);align-items:stretch}
+.address-card{display:flex;flex-direction:column;gap:7px}
+.address-card-title{display:flex;align-items:start;justify-content:space-between;gap:10px}
+.address-card-title h2{margin:0}
+.address-default-badge{background:#176b3a65;color:#bce5b5;border:1px solid #7bc88788;border-radius:999px;padding:3px 11px;font-size:.8rem;white-space:nowrap}
+.address-place{color:var(--home-gold);font-weight:650}
+.address-card dl{padding-block:10px;margin:6px 0 0;border-block-start:1px solid #ffffff20;display:grid;gap:6px;font-size:.9rem}
+.address-card dl div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px}
+.address-card dt{color:var(--home-muted)}.address-card dd{margin:0;text-align:end;overflow-wrap:anywhere}
+.address-card-actions,.address-form-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important;margin-block-start:auto;padding:0!important;background:none!important;max-width:none!important}
+.address-card-actions form{grid-column:1/-1;display:block;padding:0;background:none;max-width:none}
+.address-action{display:flex!important;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:8px 14px;border:1px solid #ffffff55;border-radius:12px;background:#ffffff09!important;color:var(--home-text)!important;font-size:.92rem;font-weight:650;text-decoration:none!important;line-height:1.5;cursor:pointer}
+.address-action:hover{border-color:var(--home-gold);background:#d4af3718!important}
+.address-primary{background:var(--home-brand)!important;border-color:#65b95a88;color:white!important}
+.address-primary:hover{background:#218643!important}.address-danger{color:#ffc7c7!important}.address-card-actions form button{width:100%}
+.address-editor{display:grid;gap:16px;max-width:none;background:none;padding:0;align-items:stretch}
+.address-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.address-field{display:grid;gap:5px;min-width:0}.address-wide{grid-column:1/-1}
+.address-field label{font-weight:650;color:var(--home-text)}
+.address-field input,.address-field textarea{font:inherit;width:100%;min-width:0;color:var(--home-text);background:#0e1c1080;border:1px solid #ffffff45;border-radius:12px;padding:10px 12px;min-height:48px}
+.address-field textarea{resize:vertical;min-height:100px}
+.address-field input:focus,.address-field textarea:focus{outline:2px solid var(--home-gold);outline-offset:1px}
+.address-validation.validation-summary-valid,.address-field .field-validation-valid{display:none}
+.address-validation,.address-message{margin:0;border:1px solid #7bc88755;background:#176b3a28;padding:10px 14px;border-radius:12px}
+.address-error,.address-validation.validation-summary-errors{border-color:#ff9a9a77;background:#ff77771a;color:#ffc7c7}
+.address-field .field-validation-error{color:#ffc7c7;font-size:.85rem}
+.address-validation ul{margin:0;padding-inline-start:20px}.address-empty{text-align:center}.address-hint{font-size:.85rem}
+@media(max-width:680px){.address-grid,.address-fields{grid-template-columns:minmax(0,1fr)}.address-heading>.address-action{width:100%}.address-panel{padding:16px}.address-card dl div{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}}

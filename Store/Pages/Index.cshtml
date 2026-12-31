@@ -15,12 +15,12 @@
     var grid = products.Items.Skip(2).Take(6).ToList();
     if (grid.Count == 0) { grid = products.Items.Take(6).ToList(); }
 }
-@if(TempData["CartNotice"] is string notice)
+<div class="home-showcase" data-home-showcase data-banner-index="0">
+    @if(TempData["CartNotice"] is string notice)
 {
     <div class="cart-notice" role="status">@notice <a href="/cart">مشاهده سبد خرید</a></div>
 }
-<div class="home-showcase" data-home-showcase data-banner-index="0">
-    <div class="home-showcase-backdrops" aria-hidden="true">
+<div class="home-showcase-backdrops" aria-hidden="true">
         @for(var i=0;i<banners.Length;i++)
         {
             var banner=banners[i];

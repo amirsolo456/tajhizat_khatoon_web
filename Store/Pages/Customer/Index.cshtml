@@ -11,6 +11,7 @@
         <input asp-for="Name" autocomplete="name" maxlength="200" required/>
         <button type="submit" class="button">ذخیره اطلاعات</button>
     </form>
+    <p><a asp-page="/Customer/Addresses" class="button">مدیریت آدرس‌های من</a></p>
     <p><a href="/">بازگشت به فروشگاه</a></p>
     <form method="post" asp-page="/Customer/Logout" asp-antiforgery="true">
         <button type="submit" class="button">خروج از حساب مشتری</button>

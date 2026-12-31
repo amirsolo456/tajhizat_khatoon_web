@@ -116,6 +116,7 @@ builder.Services.AddSingleton<ICustomerOtpSender,DevelopmentCustomerOtpSender>()
 builder.Services.AddScoped<CustomerPhoneAuth>();
 builder.Services.AddScoped<CartSession>();
 builder.Services.AddScoped<CartService>();
+builder.Services.AddScoped<CustomerAddressService>();
 builder.Services.AddScoped<CartPriceReview>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();

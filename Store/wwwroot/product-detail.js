@@ -31,7 +31,7 @@ if(form){
         history.replaceState(history.state,'',url);
     }
     async function requestQuote(delay=0){
-        cancel();
+        cancel();delete live.dataset.quoteSettled;
         if(!valid()){quotedQuantity=null;live.dataset.quoteStale='true';status.textContent='تعداد باید عدد صحیح مثبت باشد.';sync();return;}
         const n=quantity.valueAsNumber,revision=sequence;
         loading=true;live.dataset.quoteStale='true';live.setAttribute('aria-busy','true');status.textContent='در حال محاسبه قیمت…';sync();
@@ -46,6 +46,10 @@ if(form){
                 if(!next||next.dataset.detailVariantId!==pageVariant||Number(next.dataset.detailQuantity)!==n)throw new Error('quote mismatch');
                 if(revision!==sequence||quantity.valueAsNumber!==n)return;
                 const replacement=document.importNode(next,true);
+                // Only cross-fade a spinner that actually became visible, never flash
+                // one for an already completed fast response.
+                const spinner=live.querySelector('.detail-quote-spinner');
+                if(spinner&&Number(getComputedStyle(spinner).opacity)>.08)replacement.dataset.quoteSettled='true';
                 live.replaceWith(replacement);live=replacement;
                 stock=Number(live.dataset.detailStock);form.dataset.detailStock=live.dataset.detailStock;
                 stockBadge.classList.toggle('detail-in-stock',stock>0);stockBadge.classList.toggle('detail-out-of-stock',stock<=0);
