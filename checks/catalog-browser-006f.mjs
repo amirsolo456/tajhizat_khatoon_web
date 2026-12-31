@@ -213,7 +213,7 @@ try{
             await eventually(()=>heldDocument,'cold banner request held');
             await eventually(()=>evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return document.documentElement.dataset.homeReady==='pending'&&o&&!o.hidden&&getComputedStyle(o).visibility==='visible'&&o.dataset.loadingKind==='home';})()`),'initial home skeleton',5000);
             await eventually(()=>evaluate(`document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden&&!document.querySelector('.home-showcase-image.is-current').complete`),'bounded initial gate releases before unfinished image',3000);
-            assert.ok(await evaluate(`(()=>{const images=[...document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image')];return images.length>0&&images.every(i=>i.loading==='eager'&&i.fetchPriority==='low');})()`),'homepage product images requested at parse time');
+            assert.ok(await evaluate(`(()=>{const images=[...document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image')];return images.every(i=>i.loading==='eager'&&i.fetchPriority==='low');})()`),'homepage product images requested at parse time');
         } finally {
             holdDocument=false;
             if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});

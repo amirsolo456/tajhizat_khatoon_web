@@ -70,6 +70,9 @@ for(const reference of [api.images[0].url,api.images[0].thumbnailUrl,api.categor
 const productHtml=await (await fetch(base+'/product/ci-e-product')).text();assert.ok(productHtml.includes(api.galleryImages[0].url));assert.match(productHtml,/Second synthetic/);assert.ok(!productHtml.includes(api.cardImage.url),'card image never appears in detail album');assert.ok(productHtml.includes('data-gallery-image'));
 const publicList=await (await fetch(base+'/products?q=CI-E-SKU')).text();assert.ok(publicList.includes(api.images[0].thumbnailUrl));assert.match(publicList,/loading="lazy"/);
 const home=await (await fetch(base+'/')).text();assert.ok(home.includes(api.category.imageUrl));assert.ok(home.includes(api.brand.logoUrl));
+// The real uploaded fixture is used wherever it appears in the bounded home selection.
+const homeImages=[...home.matchAll(/<img\b[^>]*>/g)].map(m=>m[0]).filter(tag=>tag.includes(api.cardImage.url)||tag.includes(api.cardImage.thumbnailUrl));
+for(const tag of homeImages){assert.match(tag,/loading="eager"/);assert.match(tag,/fetchpriority="low"/);}
 assert.equal((await fetch(base+'/media/not-an-image.exe')).status,404);
 assert.equal((await mediaForm(path,{imageId:original.id,handler:'Remove'})).status,302);
 assert.equal((await fetch(base+api.images[0].url)).status,404);assert.equal(rows(await page(path)).length,2);const afterCard=await (await fetch(base+'/api/catalog/ci-e-product')).json();assert.equal(afterCard.cardImage,null);assert.equal(afterCard.galleryImages.length,2,'no gallery photo promoted after card removal');
