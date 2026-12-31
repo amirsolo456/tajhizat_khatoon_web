@@ -23,7 +23,7 @@ public sealed class PaymentAttempt
     public long? Reference { get; private set; }
     public DateTime CreatedUtc { get; private set; }
     public DateTime UpdatedUtc { get; private set; }
-    public DateTime? VerifiedUtc { get; private set; }
+    public DateTime? EvidenceUtc { get; private set; }
     public Guid? LeaseToken { get; private set; }
     public DateTime? LeaseUntilUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -91,18 +91,22 @@ public sealed class PaymentAttempt
     {
         if (!OwnsLease(token, PaymentAttemptState.Verifying, nowUtc) ||
             !string.Equals(Authority, authority, StringComparison.Ordinal)) return false;
-        var receiptState = (result.State, result.ProviderCode) switch
+        if (result.State == ZarinpalVerifyState.AlreadyVerified && result.ProviderCode == 101)
         {
-            (ZarinpalVerifyState.Verified, 100) => PaymentAttemptState.ReceiptVerified,
-            (ZarinpalVerifyState.AlreadyVerified, 101) => PaymentAttemptState.ReconciliationRequired,
-            _ => PaymentAttemptState.VerifyUnknown
-        };
-        if (receiptState != PaymentAttemptState.VerifyUnknown && result.Reference is > 0 &&
-            result.VerifiedAmountIrr == AmountIrr)
+            // The adapter deliberately reports no verified amount for 101.
+            // Even without a reference, stop automatic verification and reconcile.
+            if (result.Reference is > 0 &&
+                (result.VerifiedAmountIrr is null || result.VerifiedAmountIrr == AmountIrr))
+                Reference=result.Reference;
+            EvidenceUtc=nowUtc;
+            End(PaymentAttemptState.ReconciliationRequired, nowUtc);
+        }
+        else if (result.State == ZarinpalVerifyState.Verified && result.ProviderCode == 100 &&
+                 result.Reference is > 0 && result.VerifiedAmountIrr == AmountIrr)
         {
             Reference=result.Reference;
-            VerifiedUtc=nowUtc;
-            End(receiptState, nowUtc);
+            EvidenceUtc=nowUtc;
+            End(PaymentAttemptState.ReceiptVerified, nowUtc);
         }
         else End(PaymentAttemptState.VerifyUnknown, nowUtc);
         return true;

@@ -21,7 +21,7 @@ public partial class AddPaymentAttempts : Migration
                 Reference=table.Column<long>(type:"bigint",nullable:true),
                 CreatedUtc=table.Column<DateTime>(type:"datetime2",nullable:false),
                 UpdatedUtc=table.Column<DateTime>(type:"datetime2",nullable:false),
-                VerifiedUtc=table.Column<DateTime>(type:"datetime2",nullable:true),
+                EvidenceUtc=table.Column<DateTime>(type:"datetime2",nullable:true),
                 LeaseToken=table.Column<Guid>(type:"uniqueidentifier",nullable:true),
                 LeaseUntilUtc=table.Column<DateTime>(type:"datetime2",nullable:true),
                 RowVersion=table.Column<byte[]>(type:"rowversion",rowVersion:true,nullable:false)
@@ -34,7 +34,7 @@ public partial class AddPaymentAttempts : Migration
                 table.CheckConstraint("CK_PaymentAttempts_State", "[State] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)");
                 table.CheckConstraint("CK_PaymentAttempts_Authority", "(([State] IN (1,2,3,9) AND [Authority] IS NULL) OR ([State] IN (4,5,6,7,8) AND [Authority] IS NOT NULL AND LEN([Authority]) = 36 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9]%' AND LEFT([Authority],1) = CASE [Mode] WHEN 1 THEN 'S' ELSE 'A' END))");
                 table.CheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
-                table.CheckConstraint("CK_PaymentAttempts_Receipt", "(([State] IN (7,8) AND [Reference] IS NOT NULL AND [Reference] > 0 AND [VerifiedUtc] IS NOT NULL AND [VerifiedUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [VerifiedUtc] IS NULL))");
+                table.CheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                 table.CheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
             });
         migrationBuilder.CreateIndex(name:"IX_PaymentAttempts_OrderId",schema:"dbo",table:"PaymentAttempts",column:"OrderId",unique:true);

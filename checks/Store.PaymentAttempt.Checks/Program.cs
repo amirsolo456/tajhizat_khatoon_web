@@ -39,7 +39,7 @@ try
         RecipientName="fixture",RecipientPhone=customer.Phone,Province="fixture",City="fixture",AddressLine="fixture",
         PostalCode="1234567890",RetailIrr=100000,TotalIrr=100000,CreatedUtc=now,ModifiedUtc=now,ExpiresUtc=now.AddMinutes(30)
     };
-    var orders=Enumerable.Range(0,5).Select(_=>Fixture()).ToArray();
+    var orders=Enumerable.Range(0,6).Select(_=>Fixture()).ToArray();
     setup.Orders.AddRange(orders);
     await setup.SaveChangesAsync();
     var ids=orders.Select(_=>Guid.NewGuid()).ToArray();
@@ -103,7 +103,7 @@ try
     var retry=older.BeginVerify(now.AddMinutes(4));
     await a.SaveChangesAsync();
     Check(!older.CompleteVerify(v,Authority('c'),Receipt(2),now.AddMinutes(4)),"stale verify writer fenced");
-    Check(older.CompleteVerify(retry,Authority('c'),new(ZarinpalVerifyState.AlreadyVerified,101,2,100000),now.AddMinutes(4)) &&
+    Check(older.CompleteVerify(retry,Authority('c'),new(ZarinpalVerifyState.AlreadyVerified,101,2),now.AddMinutes(4)) &&
         older.State==PaymentAttemptState.ReconciliationRequired,"101 requires reconciliation");
     await a.SaveChangesAsync();
     // Save the lease inside a transaction, then rollback before any I/O.
@@ -136,6 +136,16 @@ try
         t=p.BeginVerify(now.AddSeconds(3)); p.CompleteVerify(t,Authority('d'),Receipt(1),now.AddSeconds(4));
         await Reject<DbUpdateException>(()=>duplicateReceipt.SaveChangesAsync(),"cross-order duplicate receipt rejected by SQL");
     }
+    var noRef=await a.PaymentAttempts.SingleAsync(x=>x.Id==ids[5]);
+    var noRefToken=noRef.BeginRequest(now.AddSeconds(1));
+    noRef.CompleteRequest(noRefToken,Ready('e'),now.AddSeconds(2));
+    await a.SaveChangesAsync();
+    noRefToken=noRef.BeginVerify(now.AddSeconds(3));
+    await a.SaveChangesAsync();
+    Check(noRef.CompleteVerify(noRefToken,Authority('e'),new(ZarinpalVerifyState.AlreadyVerified,101),now.AddSeconds(4)) &&
+        noRef.State==PaymentAttemptState.ReconciliationRequired && noRef.Reference is null,"adapter 101 without reference must still reconcile");
+    await a.SaveChangesAsync();
+    await Reject<InvalidOperationException>(()=>Task.FromResult(noRef.BeginVerify(now.AddSeconds(5))),"101 reconciliation cannot automatically verify again");
     await using(var raw=Open())
     {
         await Reject<Microsoft.Data.SqlClient.SqlException>(()=>raw.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET AmountIrr=0 WHERE Id={ids[0]}"),"SQL amount check rejects invalid values");

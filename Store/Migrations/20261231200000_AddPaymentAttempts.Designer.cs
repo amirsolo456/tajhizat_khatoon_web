@@ -1092,7 +1092,7 @@ namespace Store.Migrations
                     b.Property<DateTime>("UpdatedUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<DateTime?>("VerifiedUtc")
+                    b.Property<DateTime?>("EvidenceUtc")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
@@ -1114,7 +1114,7 @@ namespace Store.Migrations
                             t.HasCheckConstraint("CK_PaymentAttempts_State", "[State] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)");
                             t.HasCheckConstraint("CK_PaymentAttempts_Authority", "(([State] IN (1,2,3,9) AND [Authority] IS NULL) OR ([State] IN (4,5,6,7,8) AND [Authority] IS NOT NULL AND LEN([Authority]) = 36 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9]%' AND LEFT([Authority],1) = CASE [Mode] WHEN 1 THEN 'S' ELSE 'A' END))");
                             t.HasCheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
-                            t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] IN (7,8) AND [Reference] IS NOT NULL AND [Reference] > 0 AND [VerifiedUtc] IS NOT NULL AND [VerifiedUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [VerifiedUtc] IS NULL))");
+                            t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                             t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
                         });
                 });

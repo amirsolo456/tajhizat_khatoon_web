@@ -127,7 +127,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 t.HasCheckConstraint("CK_PaymentAttempts_State", "[State] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)");
                 t.HasCheckConstraint("CK_PaymentAttempts_Authority", "(([State] IN (1,2,3,9) AND [Authority] IS NULL) OR ([State] IN (4,5,6,7,8) AND [Authority] IS NOT NULL AND LEN([Authority]) = 36 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9]%' AND LEFT([Authority],1) = CASE [Mode] WHEN 1 THEN 'S' ELSE 'A' END))");
                 t.HasCheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
-                t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] IN (7,8) AND [Reference] IS NOT NULL AND [Reference] > 0 AND [VerifiedUtc] IS NOT NULL AND [VerifiedUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [VerifiedUtc] IS NULL))");
+                t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                 t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
             });
             e.HasKey(x=>x.Id);
@@ -404,7 +404,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                  (attempt.Property(x=>x.OrderId).IsModified || attempt.Property(x=>x.Mode).IsModified ||
                   attempt.Property(x=>x.AmountIrr).IsModified || attempt.Property(x=>x.CreatedUtc).IsModified ||
                   (attempt.Property(x=>x.Authority).OriginalValue is not null && attempt.Property(x=>x.Authority).IsModified) ||
-                  (attempt.Property(x=>x.Reference).OriginalValue is not null && attempt.Property(x=>x.Reference).IsModified))))
+                  (attempt.Property(x=>x.Reference).OriginalValue is not null && attempt.Property(x=>x.Reference).IsModified) ||
+                  (attempt.Property(x=>x.EvidenceUtc).OriginalValue is not null && attempt.Property(x=>x.EvidenceUtc).IsModified))))
                 throw new InvalidOperationException("Payment evidence is immutable.");
         }
         foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow;
