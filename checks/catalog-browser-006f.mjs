@@ -160,6 +160,33 @@ try{
             await writeFile(join(screenshots,'home-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
         }
         console.log('PASS: clean disposable development catalog homepage screenshots');
+        // A genuine delayed network request, rather than a timer-only simulated page loading.
+        await viewport(1440,900);await navigate('/');
+        assert.ok(await evaluate("document.querySelector('[data-store-loading]').hidden&&!document.querySelector('[data-store-main]').hasAttribute('aria-busy')"),'initial page visible, no false loading');
+        await command('Network.enable');await command('Network.setCacheDisabled',{cacheDisabled:true});
+        const slow={offline:false,latency:2400,downloadThroughput:500000,uploadThroughput:500000};
+        const normal={offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1};
+        try {
+            await command('Network.emulateNetworkConditions',slow);
+            const oldImage=await evaluate(`(()=>{const i=document.querySelector('.home-category-art');i.scrollIntoView({block:'center'});const r=i.getBoundingClientRect();const url=new URL(i.src);url.searchParams.set('skeleton','ci');i.src=url.href;return {w:r.width,h:r.height};})()`);
+            await eventually(()=>evaluate("document.querySelector('.home-category-art').dataset.storeImageLoading==='true'"),'real slow image skeleton');
+            const newImage=await evaluate(`(()=>{const i=document.querySelector('.home-category-art'),r=i.getBoundingClientRect();return {w:r.width,h:r.height,animation:getComputedStyle(i).animationName};})()`);
+            assert.equal(newImage.w,oldImage.w);assert.equal(newImage.h,oldImage.h);assert.equal(newImage.animation,'none','reduced motion is static');
+            await eventually(()=>evaluate("document.querySelector('.home-category-art').complete&&!document.querySelector('.home-category-art').hasAttribute('data-store-image-loading')"),'image skeleton removed after load');
+            await click('.home-all-products');
+            await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-loading]').hidden&&document.querySelector('[data-store-loading]').dataset.loadingKind==='catalog'&&document.querySelector('[data-store-main]').getAttribute('aria-busy')==='true'"),'real slow navigation skeleton');
+            await screenshot('skeleton-catalog-desktop');
+        }finally{await command('Network.emulateNetworkConditions',normal);await command('Network.setCacheDisabled',{cacheDisabled:false});}
+        await eventually(()=>evaluate("location.pathname==='/products'&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'catalog loaded and placeholder cleared');
+        await viewport(390,844);
+        try{
+            await command('Network.emulateNetworkConditions',slow);
+            await click('.product-card-link');
+            await eventually(()=>evaluate("location.pathname==='/products'&&!document.querySelector('[data-store-loading]').hidden&&document.querySelector('[data-store-loading]').dataset.loadingKind==='detail'"),'real mobile product navigation skeleton');
+            await screenshot('skeleton-detail-mobile');
+        }finally{await command('Network.emulateNetworkConditions',normal);}
+        await eventually(()=>evaluate("location.pathname.startsWith('/product/')&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'detail loaded and placeholder cleared');
+        console.log('PASS: genuine slow image and native page navigation skeleton, desktop/mobile, stable dimensions, reduced motion and final content');
         for(const width of [1440,390]){
             await viewport(width,width<600?844:1000);await navigate('/product/shears-500');
             assert.ok(await evaluate("document.querySelectorAll('.detail-related .product-card').length===3"),'real published fallback products present in a single-product category');

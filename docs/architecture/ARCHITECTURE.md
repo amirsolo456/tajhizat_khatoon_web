@@ -89,3 +89,5 @@ Login and Verify retain the existing OTP handlers and customer cookies. Verify r
 
 ## Approved glass reference refinement
 The homepage reveal wrapper extends the active existing decorative banner through the featured section, then restores the solid olive surface. Native links, media projections and PriceDisplay remain server-rendered; the featured product price uses the identical catalog DTO as its normal card. Local category-only fallback art does not override administrator-uploaded category media and cannot supply product photography. No data, catalog selection, pricing, review data, inventory, order or authentication changes.
+
+Storefront skeleton loading is purely a non-blocking browser presentation enhancement. Native GET links and forms continue navigation; no POST, customer session, server handler, data or price behavior changes. Media waits for actual load/error and quote states remain authoritative.

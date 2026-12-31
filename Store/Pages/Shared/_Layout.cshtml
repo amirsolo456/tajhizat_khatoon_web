@@ -15,7 +15,9 @@
 <link rel="stylesheet" href="~/theme.css" asp-append-version="true">
 </head><body class="@(ViewData["AuthGlass"] is true ? "home-glass customer-auth-glass" : ViewData["CartGlass"] is true ? "home-glass cart-glass" : ViewData["DetailGlass"] is true ? "home-glass product-detail-glass" : ViewData["HomeGlass"] is true ? "home-glass" : null)">
 <partial name="_Header"/>
-<main>@RenderBody()</main>
+<main data-store-main>@RenderBody()</main>
+<partial name="_StoreLoading"/>
 <partial name="_Footer"/>
 @if(ViewData["HomeGlass"] is true){<script src="~/home.js" asp-append-version="true" defer></script>}
+<script src="~/store-loading.js" asp-append-version="true" defer></script>
 </body></html>

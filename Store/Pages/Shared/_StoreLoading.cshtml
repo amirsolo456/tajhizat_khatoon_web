@@ -1,0 +1,33 @@
+@* Decorative, inert placeholder for slow native storefront navigation only. *@
+<div class="store-loading" data-store-loading data-loading-kind="generic" hidden aria-hidden="true">
+    <div class="store-loading-shell">
+        <div class="store-skeleton-heading store-shimmer"></div>
+        <div class="store-skeleton-home" data-skeleton-for="home">
+            <div class="store-skeleton-banner store-shimmer"></div>
+            <div class="store-skeleton-categories">
+                @for(var i=0;i<4;i++){<div><div class="store-skeleton-circle store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div></div>}
+            </div>
+        </div>
+        <div class="store-skeleton-grid" data-skeleton-for="catalog">
+            @for(var i=0;i<6;i++){
+                <div class="store-skeleton-card">
+                    <div class="store-skeleton-picture store-shimmer"></div>
+                    <div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-short store-shimmer"></div>
+                </div>
+            }
+        </div>
+        <div class="store-skeleton-detail" data-skeleton-for="detail">
+            <div class="store-skeleton-detail-info store-skeleton-panel"><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-short store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-button store-shimmer"></div></div>
+            <div class="store-skeleton-gallery store-shimmer"></div>
+        </div>
+        <div class="store-skeleton-cart" data-skeleton-for="cart">
+            <div class="store-skeleton-panel">
+                @for(var i=0;i<3;i++){<div class="store-skeleton-cart-row"><div class="store-skeleton-picture store-shimmer"></div><div class="store-skeleton-cart-text"><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-short store-shimmer"></div></div></div>}
+            </div>
+            <div class="store-skeleton-panel"><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-button store-shimmer"></div></div>
+        </div>
+        <div class="store-skeleton-auth store-skeleton-panel" data-skeleton-for="auth"><div class="store-skeleton-circle store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-button store-shimmer"></div><div class="store-skeleton-button store-shimmer"></div></div>
+        <div class="store-skeleton-panel" data-skeleton-for="generic"><div class="store-skeleton-line store-shimmer"></div><div class="store-skeleton-short store-shimmer"></div><div class="store-skeleton-line store-shimmer"></div></div>
+    </div>
+</div>
+<p class="store-loading-status" data-store-loading-status role="status" aria-live="polite"></p>
