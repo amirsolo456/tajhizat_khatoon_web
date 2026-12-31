@@ -64,16 +64,16 @@ internal static class B2Checks
                 Items={new OrderItem {ProductVariantId=variant.Id,ProductName="fixture",ProductSlug=product.Slug,
                     Sku=variant.Sku,VariantLabel="fixture",Quantity=2,RetailUnitIrr=100000,UnitIrr=100000,TotalIrr=200000}}
             };
-            var orders=Enumerable.Range(0,8).Select(_=>Fixture()).ToArray();
+            var orders=Enumerable.Range(0,11).Select(_=>Fixture()).ToArray();
             db.Orders.AddRange(orders);await db.SaveChangesAsync();
-            db.InventoryBalances.Add(new InventoryBalance {ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=40,ReservedQuantity=16});
+            db.InventoryBalances.Add(new InventoryBalance {ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=40,ReservedQuantity=22});
             await db.SaveChangesAsync();
             foreach(var o in orders)db.OrderReservations.Add(new OrderReservation {OrderId=o.Id,ProductVariantId=variant.Id,
                 WarehouseId=warehouse.Id,Quantity=2,Status=OrderReservationStatus.Held,CreatedUtc=now});
             await db.SaveChangesAsync();
 
             var merchantVersion=Guid.NewGuid();
-            int requestCalls=0,verifyCalls=0;
+            int requestCalls=0,verifyCalls=0,timeoutCalls=0;
             var requestEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var requestRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var verifyEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -102,11 +102,14 @@ internal static class B2Checks
                 Check(persisted.State==PaymentAttemptState.Verifying&&persisted.LeaseToken is not null&&
                     persisted.AmountIrr==amount&&persisted.Authority==authority,"verify claim and exact evidence persisted before transport I/O");
                 if(index==0){verifyEntered.TrySetResult();await verifyRelease.Task.WaitAsync(ct);}
+                if(index==9&&Interlocked.Increment(ref timeoutCalls)==1)throw new HttpRequestException("synthetic verify timeout");
+                if(index==10)time.Advance(TimeSpan.FromMinutes(3));
                 return index switch
                 {
                     2=>new(ZarinpalVerifyState.AlreadyVerified,101),
                     3=>new(ZarinpalVerifyState.Verified,100,993,1),
                     4=>new(ZarinpalVerifyState.Verified,100,990,amount), // collision with already applied receipt
+                    8=>new(ZarinpalVerifyState.Indeterminate,100), // adapter rejected positive response echo
                     _=>new(ZarinpalVerifyState.Verified,100,990+index,amount)
                 };
             }
@@ -154,7 +157,7 @@ internal static class B2Checks
             verifyRelease.TrySetResult();
             Check((await paying).Outcome==CoordinatorOutcome.Applied,"receipt applied to rehearsal order");
             Check((await Finish(0)).Outcome==CoordinatorOutcome.Applied&&verifyCalls==1,"receipt replay no I/O or repeat deduction");
-            await CheckStock(38,14,"physical and reserved inventory deducted once");
+            await CheckStock(38,20,"physical and reserved inventory deducted once");
             await using(var read=Open())
             {
                 var order=await read.Orders.SingleAsync(o=>o.Id==orders[0].Id);
@@ -171,13 +174,28 @@ internal static class B2Checks
             Check((await Finish(2)).Outcome==CoordinatorOutcome.Review&&(await Read(2)).ReviewReason==PaymentReviewReason.AlreadyVerified,"101 never paid");
             int before=verifyCalls;Check((await Finish(2)).Outcome==CoordinatorOutcome.Review&&verifyCalls==before,"101 never automatically retried");
             Check((await Start(3)).Outcome==CoordinatorOutcome.AuthorityReady,"amount mismatch fixture authority ready");
-            Check((await Finish(3)).Outcome==CoordinatorOutcome.Review&&(await Read(3)).ReviewReason==PaymentReviewReason.AmountMismatch,"amount mismatch durable review");
+            Check((await Finish(3)).Outcome==CoordinatorOutcome.Review&&(await Read(3)).ReviewReason==PaymentReviewReason.InvalidProviderEvidence,"amount mismatch durable review");
             Check((await Start(4)).Outcome==CoordinatorOutcome.AuthorityReady,"duplicate reference fixture authority ready");
             Check((await Finish(4)).Outcome==CoordinatorOutcome.Review&&(await Read(4)).ReviewReason==PaymentReviewReason.DuplicateReference,"duplicate reference durable review");
             Check((await Start(5)).Outcome==CoordinatorOutcome.AuthorityReady,"merchant rotation fixture authority ready");
             var rotated=new RehearsalPaymentCoordinator(Open,new OfflinePaymentTransport(Guid.NewGuid(),Request,Verify),time);
             before=verifyCalls;Check((await rotated.VerifyAsync(customer.Id,orders[5].Id,Authority(5))).Outcome==CoordinatorOutcome.Review&&verifyCalls==before&&
                 (await Read(5)).ReviewReason==PaymentReviewReason.MerchantBinding,"changed merchant configuration never verifies old attempt");
+            Check((await Start(8)).Outcome==CoordinatorOutcome.AuthorityReady,"malformed positive evidence fixture authority ready");
+            Check((await Finish(8)).Outcome==CoordinatorOutcome.Review&&
+                (await Read(8)).ReviewReason==PaymentReviewReason.InvalidProviderEvidence,
+                "adapter-shaped malformed positive response requires review");
+            Check((await Start(9)).Outcome==CoordinatorOutcome.AuthorityReady,"verify timeout fixture authority ready");
+            Check((await Finish(9)).Outcome==CoordinatorOutcome.Busy&&(await Read(9)).State==PaymentAttemptState.VerifyUnknown,
+                "verify timeout remains uncertain without releasing stock");
+            Check(await Blocked(9),"verify timeout blocks reservation release");
+            Check((await Finish(9)).Outcome==CoordinatorOutcome.Applied&&timeoutCalls==2,
+                "verify retry uses same stored authority, then applies exact receipt once");
+            await CheckStock(36,18,"second receipt deducted exactly once after verify retry");
+            Check((await Start(10)).Outcome==CoordinatorOutcome.AuthorityReady,"stale positive reply fixture authority ready");
+            Check((await Finish(10)).Outcome==CoordinatorOutcome.Review&&
+                (await Read(10)).ReviewReason==PaymentReviewReason.StaleProviderEvidence,
+                "positive provider reply after expired lease quarantined rather than consumed");
             Check((await Start(6)).Outcome==CoordinatorOutcome.AuthorityReady,"invalid reservation fixture authority ready");
             await using(var damaged=Open())
             {
@@ -202,11 +220,11 @@ internal static class B2Checks
             }
             time.Advance(TimeSpan.FromMinutes(31));
             Check((await Finish(7)).Outcome==CoordinatorOutcome.Review&&(await Read(7)).ReviewReason==PaymentReviewReason.LateOrInactiveOrder,"late receipt durable review, never paid");
-            await CheckStock(38,12,"no other receipt deducted inventory");
+            await CheckStock(36,16,"no other receipt deducted inventory");
             await using(var read=Open())
             {
-                Check(await read.Orders.CountAsync(o=>o.Status==OrderStatus.Paid)==1&&await read.PaymentAttempts.CountAsync(p=>p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview)==7,"one paid order and seven review attempts");
-                Check(await read.InventoryTransactions.CountAsync(t=>t.TransactionType=="OrderSale")==1,"no duplicate movements on late or mismatched evidence");
+                Check(await read.Orders.CountAsync(o=>o.Status==OrderStatus.Paid)==2&&await read.PaymentAttempts.CountAsync(p=>p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview)==9,"two paid orders and nine review attempts");
+                Check(await read.InventoryTransactions.CountAsync(t=>t.TransactionType=="OrderSale")==2,"no duplicate movements on late or mismatched evidence");
             }
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
             Console.WriteLine("All 011-B2 offline coordinator checks passed.");

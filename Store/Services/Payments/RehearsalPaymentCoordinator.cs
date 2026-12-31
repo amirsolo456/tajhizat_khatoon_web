@@ -129,7 +129,7 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
             {
                 var p=await Attempt(db,orderId,CancellationToken.None);
                 if(p is null||p.Id!=work.Result.AttemptId||!Bound(p))return new CoordinatorResult(CoordinatorOutcome.Conflict);
-                var o=await db.Orders.SingleAsync(x=>x.Id==orderId,CancellationToken.None);var now=Now();
+                var o=await db.Orders.Include(x=>x.Customer).SingleAsync(x=>x.Id==orderId,CancellationToken.None);var now=Now();
                 if(reply.Authority is not null&&await db.PaymentAttempts.AnyAsync(x=>x.Id!=p.Id&&x.Mode==p.Mode&&x.Authority==reply.Authority))
                 {
                     if(p.CompleteRequest(token,new(ZarinpalRequestState.Indeterminate),now))
@@ -140,7 +140,7 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
                     if(p.State==PaymentAttemptState.RequestUnknown)return Quarantine(p,PaymentReviewReason.RequestUncertain,now);
                     if(p.State==PaymentAttemptState.AuthorityReady)
                     {
-                        if(!o.IsRehearsal||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
+                        if(!o.IsRehearsal||!o.Customer.IsActive||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
                         if(p.AmountIrr!=o.TotalIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
                     }
                     return Status(p);
@@ -201,11 +201,13 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
                     else if(p.CompleteVerify(token,authority,reply,now))
                     {
                         if(p.State==PaymentAttemptState.ReconciliationRequired)return Quarantine(p,PaymentReviewReason.AlreadyVerified,now);
-                        if(reply.State==ZarinpalVerifyState.Verified&&reply.VerifiedAmountIrr!=p.AmountIrr)
-                            return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+                        if(p.State==PaymentAttemptState.VerifyUnknown&&reply.ProviderCode is 100 or 101)
+                            return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
                         return Status(p);
                     }
-                    p.RecoverExpiredLease(now);return Status(p);
+                    if(p.RecoverExpiredLease(now)&&reply.ProviderCode is 100 or 101)
+                        return Quarantine(p,PaymentReviewReason.StaleProviderEvidence,now);
+                    return Status(p);
                 },CancellationToken.None);
                 if(recorded.Outcome!=CoordinatorOutcome.Busy)return recorded;
             }
@@ -220,14 +222,17 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
     private Task<CoordinatorResult> ApplyReceiptAsync(long customerId,long orderId,Guid id,string authority,CancellationToken ct)
         =>Transaction(async db=>
         {
-            var o=await Owned(db,customerId,orderId,ct);
+            // A previously authenticated owner claim may outlive account activation.
+            // Retain a receipt for review if account/order eligibility changed.
+            var o=await db.Orders.Include(x=>x.Items).Include(x=>x.Customer)
+                .SingleOrDefaultAsync(x=>x.Id==orderId&&x.CustomerId==customerId,ct);
             var p=await Attempt(db,orderId,ct);var now=Now();
             if(o is null||p is null||p.Id!=id||!string.Equals(p.Authority,authority,StringComparison.Ordinal))
                 return new CoordinatorResult(CoordinatorOutcome.NotFound);
             if(p.ApplicationOutcome is not null)return Status(p);
             if(!Bound(p))return Quarantine(p,PaymentReviewReason.MerchantBinding,now);
             if(p.State!=PaymentAttemptState.ReceiptVerified||p.Reference is not long reference)return Status(p);
-            if(!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
+            if(!o.IsRehearsal||!o.Customer.IsActive||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
             if(o.TotalIrr!=p.AmountIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
             string receipt="ZP-SANDBOX|"+reference.ToString(CultureInfo.InvariantCulture);
             if(await db.Orders.AnyAsync(x=>x.Id!=o.Id&&x.PaymentReference==receipt,ct))

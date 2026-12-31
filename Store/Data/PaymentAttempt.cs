@@ -15,7 +15,8 @@ public enum PaymentApplicationOutcome : byte { Applied=1, ManualReview=2 }
 public enum PaymentReviewReason : byte
 {
     RequestUncertain=1, MerchantBinding=2, DuplicateAuthority=3, DuplicateReference=4,
-    AlreadyVerified=5, LateOrInactiveOrder=6, AmountMismatch=7, InvalidReservation=8
+    AlreadyVerified=5, LateOrInactiveOrder=6, AmountMismatch=7, InvalidReservation=8,
+    InvalidProviderEvidence=9, StaleProviderEvidence=10
 }
 
 public sealed class PaymentAttempt
