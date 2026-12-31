@@ -149,12 +149,15 @@ internal static class B3b2Checks
             var startOff=new DormantLivePaymentCoordinator(Open,registry,new(false,true),new Env(),time);
             Check((await startOff.StartAsync(user.Id,orders[0].Number)).Outcome==CoordinatorOutcome.Forbidden,"initiation kill switch independent");
             Check((await coord.StartAsync(other.Id,orders[0].Number)).Outcome==CoordinatorOutcome.NotFound,"foreign order cannot initiate");
+            var forbiddenProd=new DormantLivePaymentCoordinator(Open,registry,new(true,true),new Env{EnvironmentName=Environments.Production},time);
+            bool prodBlocked=false;try{await forbiddenProd.StartAsync(user.Id,orders[0].Number);}catch(InvalidOperationException){prodBlocked=true;}
+            Check(prodBlocked,"even explicit fixture flags cannot invoke production environment");
             // A real loopback Kestrel host drives HTTP authorization, CSRF,
             // redirect, duplicate callback and receipt ownership checks.
             var builder=WebApplication.CreateBuilder(new WebApplicationOptions{EnvironmentName=Environments.Development});
             builder.WebHost.ConfigureKestrel(k=>k.Listen(IPAddress.Loopback,0));
             builder.Services.AddAntiforgery(o=>o.Cookie.SecurePolicy=CookieSecurePolicy.None);
-            builder.Services.AddSingleton<IAuthenticationService,FixtureAuth>();
+            builder.Services.AddSingleton<IAuthenticationService>(new FixtureAuth());
             await using var app=builder.Build();
             app.MapGet("/fixture/token",async (HttpContext c,IAntiforgery f)=>
             {
@@ -200,6 +203,7 @@ internal static class B3b2Checks
                 Check((await Callback("?Authority="+Authority(0)+"&Status=OK&amount=1")).StatusCode==HttpStatusCode.BadRequest,"callback amount injection rejected");
                 Check((await Callback("?authority="+Authority(0)+"&Status=OK")).StatusCode==HttpStatusCode.BadRequest,"noncanonical callback parameter rejected");
                 Check((await Callback("?Authority="+Authority(0)+"&Status=NOK")).StatusCode==HttpStatusCode.Redirect&&verifies==0,"NOK no verify or release");
+                Check((await Callback("?Authority="+Authority(20)+"&Status=OK")).StatusCode==HttpStatusCode.Redirect&&verifies==0,"unknown valid-looking authority never reaches provider");
                 var callback=await Callback("?Authority="+Authority(0)+"&Status=OK");
                 Check(callback.StatusCode==HttpStatusCode.Redirect&&callback.Headers.Location?.OriginalString=="/customer/orders"&&callback.Headers.CacheControl?.NoStore==true,"callback generic private fixed redirect");
                 await Callback("?Authority="+Authority(0)+"&Status=OK");
