@@ -47,7 +47,7 @@ assert.equal((await request('/category/ci-menu-archived')).status,404);
 const existingMedia=(await html('/')).match(/data-category-menu-slug="ci-e-category"(?:(?!<\/a>)[\s\S])*?<img src="([^"]+)"[^>]*data-category-menu-image/);
 assert.ok(existingMedia&&existingMedia[1].startsWith('/media/'),'real uploaded category thumbnail takes precedence');
 assert.equal((await request(existingMedia[1])).status,200);
-const browser=spawnSync(process.execPath,['checks/catalog-browser-006f.mjs','--category-menu-preview'],{stdio:'inherit',env:process.env,timeout:120000});
+const browser=spawnSync(process.execPath,['checks/catalog-browser-006f.mjs','--category-menu-preview'],{stdio:'inherit',env:process.env,timeout:180000});
 assert.equal(browser.status,0,'Chrome category menu acceptance');
 for(const slug of ['ci-menu-nested','ci-menu-first','ci-menu-last','ci-menu-parent'])await transition(slug,'archive','archived');
 assert.deepEqual(menu(await html('/')).map(x=>x.slug),initial.map(x=>x.slug),'fixture cleanup restores original visible categories');

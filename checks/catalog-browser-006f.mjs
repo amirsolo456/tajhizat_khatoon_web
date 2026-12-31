@@ -206,7 +206,7 @@ try{
         for(const width of [320,390,430]){
             await viewport(width,844);await navigate('/');await delay(400);
             const state=await evaluate(`(()=>{const h=document.querySelector('.mobile-header-bar'),n=document.querySelector('.mobile-bottom-nav'),r=n.getBoundingClientRect(),a=[...n.querySelectorAll('a')],q=h.getBoundingClientRect();return {standalone:document.documentElement.hasAttribute('data-pwa-standalone'),nav:a.map(x=>x.textContent.trim()),fixed:getComputedStyle(n).position,blur:getComputedStyle(h).backdropFilter,inside:r.left>=0&&r.right<=innerWidth&&q.left>=0&&q.right<=innerWidth,rtl:a[0].getBoundingClientRect().left>a[4].getBoundingClientRect().left,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,cart:h.querySelector('[data-cart-count]').dataset.cartCount};})()`);
-            assert.deepEqual(state.nav,['خانه','دسته‌بندی','سبد خرید','ارتباط','حساب من']);assert.ok(state.standalone&&state.fixed==='fixed'&&state.blur.includes('blur(20px)')&&state.inside&&state.rtl&&state.overflow<=1&&/^\\d+$/.test(state.cart),'standalone five-tab RTL geometry '+JSON.stringify(state));
+            assert.deepEqual(state.nav,['خانه','دسته‌بندی','سبد خرید','ارتباط','حساب من']);assert.ok(state.standalone&&state.fixed==='fixed'&&state.blur.includes('blur(20px)')&&state.inside&&state.rtl&&state.overflow<=1&&/^\d+$/.test(state.cart),'standalone five-tab RTL geometry '+JSON.stringify(state));
             await screenshot('pwa-home-'+width);
             await checkAppSocial(false,width);
             await openAppSheet('mobile-categories');
