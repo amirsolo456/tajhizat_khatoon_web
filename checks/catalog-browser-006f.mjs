@@ -161,6 +161,36 @@ try{
         }
         assert.ok(await evaluate("!!document.querySelector('.home-category-art[src$=\"lamps.webp\"]')"),'approved real lamp-derived category artwork');
         console.log('PASS: full gold search outline, lamp photo fallback and card/featured CTA gradient');
+        // The development seed has no uploaded card images. Add a temporary transparent
+        // image to the existing rendered media slots for this visual regression only.
+        // No persistence or product data changes; the next navigation restores the seed.
+        const photoTargets=[
+            {card:'.home-featured-card',title:'.home-featured-copy h3',mode:'featured',scale:1.06},
+            {card:'.home-product-card',title:'.product-card-title',mode:'card',scale:1.07}
+        ];
+        for(const target of photoTargets){
+            const sel=JSON.stringify(target.card),title=JSON.stringify(target.title);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+            await evaluate(`(async()=>{const c=document.querySelector(${sel}),m=c.querySelector('.media');
+                if(!m.querySelector('img')){m.classList.add('real-media');m.replaceChildren();const img=document.createElement('img');img.className='product-image product-image--${target.mode}';img.src='/images/category-art/lamps.webp';img.alt='Temporary transparent hover test';m.append(img);}
+                const img=m.querySelector('img');img.loading='eager';await img.decode();c.querySelector(${title}).scrollIntoView({block:'center',behavior:'instant'});return true;})()`);
+            await delay(400);
+            const state=()=>evaluate(`(()=>{const c=document.querySelector(${sel}),m=c.querySelector('.media'),img=m.querySelector('img'),t=c.querySelector(${title}),other=[...document.querySelectorAll(${sel})].find(x=>x!==c),r=t.getBoundingClientRect(),b=other.getBoundingClientRect();
+                return {x:r.x+r.width/2,y:r.y+r.height/2,hover:c.matches(':hover'),scale:new DOMMatrix(getComputedStyle(img).transform).m11,duration:getComputedStyle(img).transitionDuration,fit:getComputedStyle(img).objectFit,geometry:[c.offsetWidth,c.offsetHeight,m.offsetWidth,m.offsetHeight,t.offsetTop,other.offsetWidth,other.offsetHeight,b.x,b.y],overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            const rest=await state();assert.equal(rest.scale,1);assert.equal(rest.fit,'contain');assert.equal(rest.duration,'0.275s');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:rest.x,y:rest.y});
+            await eventually(async()=>{const a=await state();return a.hover&&Math.abs(a.scale-target.scale)<.001;},'photo hover reaches target '+target.mode);
+            const zoom=await state();assert.deepEqual(zoom.geometry,rest.geometry,'stable card and neighbor geometry '+target.mode);assert.ok(zoom.overflow<=3);
+            await screenshot('home-photo-hover-'+target.mode);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+            await eventually(async()=>Math.abs((await state()).scale-1)<.001,'photo returns to original scale '+target.mode);
+            await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+            const reducedRest=await state();await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:reducedRest.x,y:reducedRest.y});await delay(150);
+            const reduced=await state();assert.ok(reduced.hover);assert.equal(reduced.scale,1,'no zoom in reduced motion');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+            await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+        }
+        console.log('PASS: featured 6% and ordinary home card 7% transparent-photo hover, stable geometry, reset and reduced motion');
         // Capture the untouched development seed, before regression cases insert unusual fixtures.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
         for(const width of [1920,1440,1024,768,390]){
