@@ -385,6 +385,12 @@ try{
     await viewport(390,844);await navigate('/product/injector-5');
     await evaluate("document.querySelector('#quantity').value='2';true");await click('#add-to-cart');
     await eventually(()=>evaluate("location.pathname.toLowerCase()==='/cart'&&document.readyState==='complete'"),'add selected variant to cart');
+    for(const width of [320,390,1366]){
+        await viewport(width,width<600?844:900);await navigate('/cart');await layout('cart-price-summary-'+width,width);
+        assert.ok(await evaluate("(()=>{const s=document.querySelector('.cart-price-summary'),row=document.querySelector('.cart-line');return s?.dataset.cartPricingValid==='true'&&Number(s.dataset.cartFinalIrr)===Number(row.dataset.cartUnitIrr)*Number(row.dataset.cartQuantity);})()"),'real cart summary equals visible line');
+    }
+    await viewport(390,844);
+
     await layout('cart-guest-mobile',390);
     assert.ok(await evaluate("(()=>{const b=[...document.querySelectorAll('.cart-actions-row button')].map(e=>e.getBoundingClientRect());return b.length===2&&Math.abs(b[0].width-b[1].width)<1&&Math.abs(b[0].top-b[1].top)<1;})()"),'cart actions aligned on one row');
     assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'2');

@@ -37,6 +37,12 @@ internal static class CartSqlChecks
                 guest.ExpiresUtc=DateTime.UtcNow.AddSeconds(-1);await db.SaveChangesAsync();break;
             case "disable": case "enable":
                 await db.Products.Where(p=>p.Slug=="heater-fan").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.IsPublished,mode=="enable"));break;
+            case "price-850": case "price-875": case "price-premium": case "price-expired": case "price-restore":
+                // Only the disposable synthetic tier set up by 006-C; no inventory mutation.
+                var tier=await db.PriceTiers.SingleAsync(t=>t.Variant.Sku=="CI-C-NEW"&&t.MinimumQuantity==2);
+                tier.PriceIrr=mode switch{"price-850"=>850,"price-875"=>875,"price-premium"=>1200,_=>900};
+                tier.ValidToUtc=mode=="price-expired"?DateTime.UtcNow.AddSeconds(-1):null;
+                await db.SaveChangesAsync();break;
             case "check":
                 var carts=await db.Carts.AsNoTracking().Where(c=>c.GuestTokenHash!=null).ToListAsync();
                 if(carts.Count==0||carts.Any(c=>c.GuestTokenHash is not {Length:64}||!c.GuestTokenHash.All(Uri.IsHexDigit)))throw new InvalidOperationException("Guest token is not a fixed-size hash");

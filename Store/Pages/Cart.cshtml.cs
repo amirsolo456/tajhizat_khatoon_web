@@ -4,11 +4,24 @@ using Store.Services;
 
 namespace Store.Pages;
 
-public sealed class CartModel(CartService cart,CartSession session,ICatalog catalog) : PageModel
+public sealed class CartModel(CartService cart,CartSession session,ICatalog catalog,CartPriceReview prices) : PageModel
 {
     public CartView Cart {get;private set;}=new([],false,false);
     [TempData] public string? CartNotice {get;set;}
-    public async Task OnGetAsync(CancellationToken ct)=>Cart=await cart.ReadAsync(HttpContext,ct);
+    public CartPriceState PriceState {get;private set;}=new(null,false,false,null);
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        Cart=await cart.ReadAsync(HttpContext,ct);
+        PriceState=prices.Observe(HttpContext,Cart);
+    }
+    public async Task<IActionResult> OnPostAcknowledgePricesAsync(string? quoteToken,CancellationToken ct)
+    {
+        var current=await cart.ReadAsync(HttpContext,ct);
+        CartNotice=ModelState.IsValid&&prices.Acknowledge(HttpContext,current,quoteToken)
+            ?"مبلغ فعلی کالاهای سبد را بررسی و تأیید کردید. ثبت سفارش هنوز فعال نیست."
+            :"قیمت، تعداد یا وضعیت سبد ممکن است تغییر کرده باشد؛ مبلغ فعلی را دوباره بررسی کنید.";
+        return RedirectToPage();
+    }
     private async Task<IActionResult> Change(CartChange change,long variantId,int quantity,CancellationToken ct,string? productSlug=null)
     {
         if(!ModelState.IsValid){CartNotice="تعداد یا تنوع محصول معتبر نیست.";return RedirectToPage();}

@@ -60,5 +60,35 @@ await change(returning,'Set',va.id,8);assert.match((await cart(returning)).find(
 const second=session();await signIn(second,'09120000012');assert.deepEqual(await cart(second),[]);await change(second,'Remove',va.id);assert.equal((await cart(returning)).find(r=>r.id===va.id).quantity,9,'other customer cannot access cart');
 await add(returning,heater,heater.variants[0],1);sql('disable');rows=await cart(returning);assert.equal(rows.find(r=>r.id===heater.variants[0].id).eligible,false,'disabled publication remains clearly marked');await change(returning,'Increase',heater.variants[0].id);assert.equal((await cart(returning)).find(r=>r.id===heater.variants[0].id).quantity,1);await change(returning,'Remove',heater.variants[0].id);sql('enable');
 const expired=session();await add(expired,blade,blade.variants[0],1);const expiredCookie=expired.cookies.get('Khatoon.Cart');sql('expire');assert.deepEqual(await cart(expired),[],'expired guest hidden');await add(expired,blade,blade.variants[0],2);assert.equal((await cart(expired))[0].quantity,2);assert.notEqual(expired.cookies.get('Khatoon.Cart'),expiredCookie,'expired guest rotated, not resurrected');
+// 008-B: real current price at each quantity, aggregate arithmetic and exact protected review.
+function amount(h,name,value){assert.match(h,new RegExp('data-cart-'+name+'="'+value+'"'),name);}
+function reviewToken(h){const m=h.match(/<input[^>]*name="quoteToken"[^>]*value="([^"]+)"/);assert.ok(m,'protected review token');return m[1];}
+function changed(h,value){amount(h,'price-changed',value);}
+async function ack(s,h,value,csrf=token(h)){return s.request('/cart?handler=AcknowledgePrices',{quoteToken:value,__RequestVerificationToken:csrf});}
+const priced=session();await add(priced,multi,vnew,1);let ph=await page(priced,'/cart');
+amount(ph,'retail-sum-irr',1000);amount(ph,'final-irr',1000);amount(ph,'discount-sum-irr',0);changed(ph,false);
+assert.ok(priced.cookies.get('Khatoon.CartQuote'),'first viewed quote establishes protected baseline');
+await change(priced,'Increase',vnew.id);ph=await page(priced,'/cart');
+amount(ph,'unit-irr',900);amount(ph,'total-irr',1800);amount(ph,'discount-irr',200);amount(ph,'final-irr',1800);changed(ph,true);
+const staleReview=reviewToken(ph);
+assert.equal((await priced.request('/cart?handler=AcknowledgePrices',{quoteToken:staleReview})).status,400,'price acknowledgement requires CSRF');
+sql('price-850');
+assert.equal((await ack(priced,ph,staleReview)).status,302);
+ph=await page(priced,'/cart');amount(ph,'final-irr',1700);amount(ph,'discount-sum-irr',300);changed(ph,true);
+const freshReview=reviewToken(ph);const priorBaseline=priced.cookies.get('Khatoon.CartQuote');
+assert.equal((await ack(priced,ph,freshReview.slice(0,-5)+'xxxxx')).status,302);assert.equal(priced.cookies.get('Khatoon.CartQuote'),priorBaseline,'bad quote cannot update baseline');
+const independent=session();await add(independent,multi,vnew,2);const ih=await page(independent,'/cart');const independentBaseline=independent.cookies.get('Khatoon.CartQuote');
+assert.equal((await ack(independent,ih,freshReview)).status,302);assert.equal(independent.cookies.get('Khatoon.CartQuote'),independentBaseline,'cross-cart review rejected');
+assert.equal((await ack(priced,ph,freshReview)).status,302);ph=await page(priced,'/cart');changed(ph,false);
+sql('price-875');ph=await page(priced,'/cart');amount(ph,'unit-irr',875);amount(ph,'final-irr',1750);amount(ph,'discount-sum-irr',250);changed(ph,true);
+assert.match(ph.replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16))),/۸۷٫۵/,'exact tenths of a toman');
+assert.equal((await ack(priced,ph,reviewToken(ph))).status,302);changed(await page(priced,'/cart'),false);
+await add(priced,multi,vroot,1);ph=await page(priced,'/cart');amount(ph,'retail-sum-irr',3500);amount(ph,'final-irr',3250);amount(ph,'discount-sum-irr',250);changed(ph,true);
+sql('price-premium');ph=await page(priced,'/cart');amount(ph,'premium-sum-irr',400);amount(ph,'discount-sum-irr',0);amount(ph,'final-irr',3900);
+sql('price-expired');ph=await page(priced,'/cart');amount(ph,'premium-sum-irr',0);amount(ph,'discount-sum-irr',0);amount(ph,'final-irr',3500);
+sql('price-restore');ph=await page(priced,'/cart');amount(ph,'final-irr',3300);
+await change(priced,'Set',vnew.id,5);ph=await page(priced,'/cart');amount(ph,'unit-irr',800);amount(ph,'retail-sum-irr',6500);amount(ph,'discount-sum-irr',1000);amount(ph,'final-irr',5500);
+await add(priced,heater,heater.variants[0],1);sql('disable');ph=await page(priced,'/cart');amount(ph,'pricing-valid',false);assert.doesNotMatch(ph,/data-cart-final-irr="[0-9]+"/,'no partial final amount');assert.doesNotMatch(ph,/name="quoteToken"/,'cannot accept invalid cart');sql('enable');await change(priced,'Remove',heater.variants[0].id);
+console.log('PASS: 008-B actual tier/discount/premium/expiry, exact totals, quantity changes, stale/tampered/cross-cart acknowledgement, CSRF, invalid aggregate');
 const after=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];assert.equal(after,before,'no stock, reservation, rowversion or movement changes');sql('check');
 console.log('PASS: 008-A CSRF, isolation, server price, exact variant, add/set/increase/decrease/remove, stock gate, parallel updates, OTP merge and review, persisted customer cart, logout, expiry and immutable inventory');

@@ -486,3 +486,24 @@ h3{font-size:.92rem;min-height:3.6em}
     .detail-related .product-card:last-child:nth-child(odd){grid-column:1/-1;width:calc((100% - var(--home-gap))/2);justify-self:center}
 }
 @media(prefers-reduced-motion:reduce){.product-detail-page *{scroll-behavior:auto!important}}
+
+/* 008-B: real server-priced cart lines and summary. Shared light cart design remains unchanged elsewhere. */
+.cart-retail-price{display:block;color:#54665b;text-decoration:line-through;width:max-content;max-width:100%}
+.cart-retail-price strong{color:#54665b;font-size:.88rem;font-weight:500;overflow-wrap:anywhere}
+.cart-line-total,.cart-line-discount,.cart-line-premium{display:flex;align-items:baseline;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:.85rem;line-height:1.55;margin-block:5px}
+.cart-line-total>strong,.cart-line-discount>strong,.cart-line-premium>strong{font-size:.92em;overflow-wrap:anywhere}
+.cart-line-discount,.cart-line-discount>strong{color:var(--primary)}
+.cart-line-premium,.cart-line-premium>strong{color:#8e501d}
+.cart-price-summary{background:var(--white);border-radius:var(--radius);padding:clamp(14px,2.4vw,25px);margin-block:18px;border:1px solid #e0e9e3}
+.cart-price-summary h2{color:var(--dark);margin:0 0 12px;font-size:1.25rem}
+.cart-totals{display:grid;gap:0;margin:0}
+.cart-totals>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px;border-block-end:1px solid #e3ebe5;padding-block:9px}
+.cart-totals dd{margin:0;text-align:end;min-width:0;overflow-wrap:anywhere}
+.cart-totals dd strong{font-size:clamp(.94rem,1.3vw,1.1rem);text-align:end;overflow-wrap:anywhere}
+.cart-total-discount,.cart-total-discount strong{color:var(--primary)}
+.cart-totals .cart-total-final{margin-block:8px 0;padding:16px 10px;background:var(--light);border:0;border-radius:12px;font-weight:750;color:var(--dark)}
+.cart-totals .cart-total-final strong{font-size:clamp(1.05rem,2vw,1.4rem)}
+.cart-price-summary .cart-review-form{margin-block-start:10px}
+.cart-review-form button{width:100%;min-height:44px}
+.cart-summary-note{font-size:.86rem;color:#54665b;margin:10px 0 0;line-height:1.75}
+@media(max-width:375px){.cart-totals>div{grid-template-columns:minmax(0,1fr);gap:4px}.cart-totals dd,.cart-totals dd strong{text-align:start}}

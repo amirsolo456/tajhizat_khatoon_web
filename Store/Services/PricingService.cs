@@ -2,6 +2,9 @@ using Store.Data;
 
 namespace Store.Services;
 
+// All monetary values are integer IRR; a premium is distinct from a positive discount.
+public sealed record CartAmounts(long RetailIrr,long TotalIrr,long DiscountIrr,long PremiumIrr);
+
 public sealed class PricingService
 {
     public long ToIrr(long toman) => CatalogRules.TomanToIrr(toman);
@@ -29,6 +32,32 @@ public sealed class PricingService
     {
         var unit=SelectPriceIrr(variant.RetailIrr,variant.Tiers,quantity);
         return new(variant.Id,variant.Sku,quantity,unit,checked(unit*quantity),variant.AvailableQuantity);
+    }
+    public static CartAmounts? CartLineAmounts(long? retailIrr,long? unitIrr,int quantity)
+    {
+        if(retailIrr is not long retail||unitIrr is not long unit||retail<=0||unit<=0||quantity<=0)return null;
+        try
+        {
+            var regular=checked(retail*quantity);var actual=checked(unit*quantity);
+            return new(regular,actual,regular>actual?regular-actual:0,actual>regular?actual-regular:0);
+        }
+        catch(OverflowException){return null;}
+    }
+    // Never present a partial total as the cart price. A single unpriced or overflowing line invalidates the aggregate.
+    public static CartAmounts? CartTotal(IEnumerable<CartAmounts?> lines)
+    {
+        long retail=0,total=0,discount=0,premium=0;var any=false;
+        try
+        {
+            foreach(var line in lines)
+            {
+                if(line is null)return null;
+                any=true;
+                checked{retail+=line.RetailIrr;total+=line.TotalIrr;discount+=line.DiscountIrr;premium+=line.PremiumIrr;}
+            }
+            return any?new(retail,total,discount,premium):null;
+        }
+        catch(OverflowException){return null;}
     }
     public static bool Overlaps(int min,int? max,DateTime? from,DateTime? to,PriceTier other)=>
         min<=(other.MaximumQuantity??int.MaxValue)&&other.MinimumQuantity<=(max??int.MaxValue)

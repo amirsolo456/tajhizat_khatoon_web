@@ -8,14 +8,16 @@ namespace Store.Services;
 public enum CartChange { Add, Set, Increase, Decrease, Remove }
 public sealed record CartResult(bool Succeeded,string Message);
 public sealed record CartMergeResult(bool Succeeded,string? Message=null);
-public sealed record CartLine(long VariantId,string Slug,string Name,string Sku,string VariantLabel,string? ImageUrl,string ImageAlt,int Quantity,long? UnitIrr,long AvailableQuantity,bool Eligible)
+public sealed record CartLine(long VariantId,string Slug,string Name,string Sku,string VariantLabel,string? ImageUrl,string ImageAlt,int Quantity,long? UnitIrr,long AvailableQuantity,bool Eligible,long? RetailIrr=null)
 {
+    public CartAmounts? Amounts=>Eligible?PricingService.CartLineAmounts(RetailIrr,UnitIrr,Quantity):null;
     public bool NeedsReview=>!Eligible||Quantity>AvailableQuantity;
 }
-public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool MergePending)
+public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool MergePending,long? CartId=null)
 {
     public long Count=>Lines.Sum(x=>(long)x.Quantity);
     public bool NeedsReview=>Lines.Any(x=>x.NeedsReview);
+    public CartAmounts? Amounts=>PricingService.CartTotal(Lines.Select(x=>x.Amounts));
 }
 
 public sealed class CartService(KhatoonDbContext db,CartSession session,InventoryService inventory,PricingService pricing)
@@ -61,9 +63,9 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             var label=string.Join(" · ",new[]{variant.Model,variant.Color,variant.Capacity,variant.Power,variant.Size}.Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(attributes));
             var image=product.Images.FirstOrDefault(x=>MediaStorage.IsReference(x.FileReference));
             return new CartLine(variant.Id,product.Slug,product.PersianName,variant.Sku,label,eligible&&image is not null?MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference):null,
-                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible);
+                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible,eligible?variant.RetailPriceIrr:null);
         }).ToList();
-        return new(lines,owner.CustomerId.HasValue,pending);
+        return new(lines,owner.CustomerId.HasValue,pending,cartId);
     }
 
     public async Task<CartResult> ChangeAsync(HttpContext context,CartChange change,long variantId,int quantity,CancellationToken ct,string? productSlug=null)

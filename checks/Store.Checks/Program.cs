@@ -34,6 +34,13 @@ Check(PricingService.PositiveIrr(100.1m)==1001,"exact fractional Toman conversio
 Check(PricingService.PositiveIrr(long.MaxValue/10m)==long.MaxValue,"exact IRR maximum");
 try { PricingService.PositiveIrr(100.01m); throw new InvalidOperationException("fraction beyond one IRR accepted"); } catch(ArgumentOutOfRangeException) { }
 Check(PricingService.SelectPriceIrr(1000,[new PriceTierInfo(2,4,900),new PriceTierInfo(5,9,800),new PriceTierInfo(10,null,700)],10)==700,"tier selection at quantity boundary");
+Check(PricingService.CartLineAmounts(1001,901,3)==new CartAmounts(3003,2703,300,0),"cart exact IRR line and genuine discount");
+Check(PricingService.CartLineAmounts(1000,1200,2)==new CartAmounts(2000,2400,0,400),"tier premium is not a fake discount");
+Check(PricingService.CartLineAmounts(long.MaxValue,long.MaxValue,2) is null,"cart line overflow has no price");
+Check(PricingService.CartLineAmounts(1000,null,1) is null,"unpriced line is invalid");
+Check(PricingService.CartTotal([new CartAmounts(3003,2703,300,0),new CartAmounts(2000,2400,0,400)])==new CartAmounts(5003,5103,300,400),"exact multi-line totals including premium");
+Check(PricingService.CartTotal([new CartAmounts(100,100,0,0),null]) is null,"no misleading partial aggregate");
+Check(PricingService.CartTotal([new CartAmounts(long.MaxValue,long.MaxValue,0,0),new CartAmounts(1,1,0,0)]) is null,"cart subtotal overflow fails closed");
 var tier=new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=9,ValidFromUtc=new DateTime(2026,1,1),ValidToUtc=new DateTime(2026,1,31)};
 Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive date and quantity overlap");
 Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");
@@ -46,5 +53,5 @@ Check(CustomerPhone.Normalize("۰۹۱۲۰۰۰۰۰۰۳")=="+989120000003","normal
 Check(CustomerPhone.Normalize("00989120000003")=="+989120000003","normalize international customer phone");
 Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone");
 
-foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","check"})
+foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","check"})
     if(args.Contains("--cart-"+mode+"-sql",StringComparer.Ordinal))await CartSqlChecks.RunAsync(mode);
