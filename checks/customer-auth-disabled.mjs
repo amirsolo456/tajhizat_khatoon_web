@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+if(process.env.KHATOON_INTEGRATION_TEST!=='disposable-ci'||process.env.CustomerAuth__Provider!=='Disabled')throw new Error('Disposable SQL, disabled provider only');
+const base='http://127.0.0.1:5187';
+const res=await fetch(base+'/customer/login',{redirect:'manual'});
+assert.equal(res.status,200);
+const html=await res.text();
+assert.match(html,/customer-auth-glass/);
+assert.match(html,/<button[^>]*customer-auth-submit[^>]*disabled[^>]*>/);
+const token=html.match(/<input[^>]*name="__RequestVerificationToken"[^>]*value="([^"]+)"/)?.[1];assert.ok(token);
+const cookie=res.headers.getSetCookie().map(x=>x.split(';')[0]).join('; ');
+const post=await fetch(base+'/customer/login',{method:'POST',redirect:'manual',headers:{cookie},body:new URLSearchParams({Phone:'09120000009',__RequestVerificationToken:token})});
+assert.equal(post.status,200,'disabled provider cannot redirect to mock verification');
+assert.ok(!post.headers.getSetCookie().some(c=>c.startsWith('Khatoon.CustomerOtp=')));
+assert.match(await post.text(),/validation-summary-errors/);
+const verify=await fetch(base+'/customer/verify',{redirect:'manual',headers:{cookie}});
+assert.equal(verify.status,302);assert.match(verify.headers.get('location')??'',/\/Customer\/Login/i);
+console.log('PASS: real disabled SMS provider blocks issuance and fake verification');

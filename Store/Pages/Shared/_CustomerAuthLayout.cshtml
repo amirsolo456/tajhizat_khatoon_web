@@ -1,0 +1,13 @@
+@{
+    Layout="_Layout";
+    ViewData["AuthGlass"]=true;
+    ViewData["NoIndex"]=true;
+}
+<div class="customer-auth-scene">
+    <img class="customer-auth-background" src="~/images/home/welcome-sheep.webp" asp-append-version="true" alt="" width="1500" height="1000" fetchpriority="high" decoding="async"/>
+    <div class="customer-auth-welcome" aria-hidden="true">
+        <p>به خانواده خاتون<br/>خوش آمدید</p><span></span>
+    </div>
+    <div class="customer-auth-panel-wrap">@RenderBody()</div>
+</div>
+<script src="~/customer-auth-ui.js" asp-append-version="true" defer></script>

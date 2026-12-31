@@ -469,11 +469,41 @@ try{
             })()`),'auth controls stretch evenly and empty validation is hidden');
         }
         await authAlignment();
+        async function authGlassCapture(step,width){
+            await viewport(width,width<600?844:1000);
+            await layout('customer-auth-'+step+'-'+width,width);
+            await authAlignment();
+            const state=await evaluate(`(async()=>{
+                const r=e=>e.getBoundingClientRect(),panel=document.querySelector('.customer-login-panel'),welcome=document.querySelector('.customer-auth-welcome'),img=document.querySelector('.customer-auth-background');
+                await img.decode();const pr=r(panel),wr=r(welcome);
+                return {glass:document.body.classList.contains('customer-auth-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),footer:!!document.querySelector('.home-footer'),
+                    image:img.naturalWidth,step:panel.dataset.authStep,panel:{left:pr.left,right:pr.right,width:pr.width},welcome:{left:wr.left,right:wr.right,display:getComputedStyle(welcome).display},
+                    viewport:document.documentElement.clientWidth,robots:document.querySelector('meta[name=robots]').content};
+            })()`);
+            assert.ok(state.glass&&state.header&&state.footer&&state.image>=1200&&state.step===step&&state.robots.includes('noindex'),'actual shared glass auth shell '+JSON.stringify(state));
+            if(width>900)assert.ok(state.welcome.display!=='none'&&state.welcome.right<=state.panel.left,'welcome left, panel right');
+            else assert.ok(state.welcome.display==='none'&&Math.abs(state.panel.left-(state.viewport-state.panel.right))<4,'centered mobile panel');
+            const metrics=await command('Page.getLayoutMetrics');
+            const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+            await writeFile(join(screenshots,'customer-auth-'+step+'-full-'+width+'.png'),Buffer.from(full.data,'base64'));
+        }
+        await authGlassCapture('login',1440);await authGlassCapture('login',390);
+        assert.equal(await evaluate("document.querySelector('[name=Phone]').inputMode"),'tel');
         await evaluate("document.querySelector('[name=Phone]').value='09120000004';true");
         await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'OTP verification page');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-verify-mobile',390);await authAlignment();
+        const seconds=await evaluate("Number(document.querySelector('[data-auth-resend-seconds]').dataset.authResendSeconds)");
+        assert.ok(seconds>0&&seconds<=60,'timer derived from actual OTP resend state');
+        const timerText=await evaluate("document.querySelector('[data-auth-countdown]').textContent");
+        await eventually(()=>evaluate("document.querySelector('[data-auth-countdown]').textContent!=="+JSON.stringify(timerText)),'actual countdown ticks');
+        assert.equal(await evaluate("document.querySelector('[data-auth-resend-link]').hidden"),true,'resend route unavailable during cooldown');
+        assert.equal(await evaluate("document.querySelector('[name=Code]').inputMode"),'numeric');
+        assert.equal(await evaluate("document.querySelector('[name=Code]').maxLength"),6);
+        await authGlassCapture('verify',1440);await authGlassCapture('verify',390);
+        console.log('PASS: customer auth glass desktop/mobile, real masked OTP challenge and countdown, fixed shared layout');
+
         const testOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000004 ')).at(-1)?.split(' ')[1];
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);

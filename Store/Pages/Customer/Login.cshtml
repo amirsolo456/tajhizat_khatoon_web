@@ -1,15 +1,21 @@
 @page
 @model Store.Pages.Customer.LoginModel
-@{ Layout="_AuthLayout"; ViewData["Title"]="ورود یا ثبت‌نام مشتری"; }
-<section class="auth-card">
-    <h1>ورود یا ثبت‌نام مشتری</h1>
-    <p>با شماره موبایل وارد حساب شخصی خود شوید.</p>
-    @if(!Model.Enabled){<p role="status">ارسال کد تأیید هنوز فعال نشده است.</p>}
-    <form method="post" asp-antiforgery="true">
+@{ Layout="_CustomerAuthLayout"; ViewData["Title"]="ورود یا ثبت‌نام مشتری"; }
+<section class="auth-card customer-login-panel" aria-labelledby="customer-auth-title" data-auth-step="login">
+    <partial name="_Logo"/>
+    <h1 id="customer-auth-title">ورود یا ثبت‌نام</h1>
+    <p class="customer-auth-intro">شماره موبایل خود را وارد کنید.</p>
+    @if(!Model.Enabled){<p class="customer-auth-status" role="status">ارسال کد تأیید هنوز فعال نشده است.</p>}
+    <form method="post" asp-antiforgery="true" data-customer-auth-form>
         <partial name="_AdminValidationSummary"/>
         <label asp-for="Phone">شماره موبایل</label>
-        <input asp-for="Phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="09123456789" maxlength="24" required/>
-        <button class="button" type="submit" disabled="@(!Model.Enabled)">دریافت کد تأیید</button>
+        <div class="customer-auth-input">
+            <input asp-for="Phone" type="tel" inputmode="tel" dir="ltr" autocomplete="tel" placeholder="09123456789" maxlength="24" required/>
+            <span class="customer-auth-field-icon"><partial name="_HomeIcon" model='("phone")'/></span>
+        </div>
+        <span asp-validation-for="Phone" class="customer-auth-field-error"></span>
+        <button class="button customer-auth-submit" type="submit" disabled="@(!Model.Enabled)"><span data-auth-button-text>دریافت کد تأیید</span><span class="customer-auth-arrow" aria-hidden="true">←</span></button>
+        <span class="home-visually-hidden" data-auth-submit-status role="status"></span>
     </form>
-    <a href="/">بازگشت به فروشگاه</a>
+    <a class="customer-auth-back" href="/">بازگشت به فروشگاه</a>
 </section>

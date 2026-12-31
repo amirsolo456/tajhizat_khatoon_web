@@ -6,16 +6,39 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
+using Store.Data;
 using Store.Services;
 
 namespace Store.Pages.Customer;
 
 [EnableRateLimiting("customer-otp")]
-public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider protection,CartService cart) : PageModel
+public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider protection,CartService cart,KhatoonDbContext db) : PageModel
 {
     [BindProperty,Required(ErrorMessage="کد تأیید را وارد کنید.")] public string Code {get;set;}="";
     [TempData] public string? CartNotice {get;set;}
     public string MaskedPhone {get;private set;}="";
+    public bool Enabled=>auth.Enabled;
+    public int? ResendRemainingSeconds {get;private set;}
+    // Read-only UI metadata: the actual OTP service still enforces the per-number timing,
+    // hourly limit, provider availability, and IP rate limiter on every new request.
+    private async Task LoadResendDisplayAsync((Guid Id,string Phone) challenge,CancellationToken ct)
+    {
+        if(!Enabled)return;
+        try
+        {
+            var state=await db.CustomerOtps.AsNoTracking().Where(x=>x.Phone==challenge.Phone&&x.ChallengeId==challenge.Id)
+                .Select(x=>new{x.LastSentUtc,x.WindowStartUtc,x.SendCount}).SingleOrDefaultAsync(ct);
+            if(state is null)return;
+            var now=DateTime.UtcNow;
+            var next=state.LastSentUtc.AddSeconds(60);
+            var windowEnd=state.WindowStartUtc.AddHours(1);
+            if(state.SendCount>=5&&windowEnd>next&&windowEnd>now)next=windowEnd;
+            ResendRemainingSeconds=(int)Math.Max(0,Math.Ceiling((next-now).TotalSeconds));
+        }
+        catch(SqlException){ /* A missing display timer must not prevent entering a valid OTP. */ }
+    }
     private (Guid Id,string Phone)? ReadChallenge()
     {
         if(!Request.Cookies.TryGetValue(LoginModel.ChallengeCookie,out var value))return null;
@@ -28,7 +51,12 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
         }
         catch(CryptographicException){return null;}
     }
-    public IActionResult OnGet()=>ReadChallenge() is null?RedirectToPage("/Customer/Login"):Page();
+    public async Task<IActionResult> OnGetAsync(CancellationToken ct)
+    {
+        var challenge=ReadChallenge();if(challenge is null)return RedirectToPage("/Customer/Login");
+        await LoadResendDisplayAsync(challenge.Value,ct);
+        return Page();
+    }
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         var challenge=ReadChallenge();if(challenge is null)return RedirectToPage("/Customer/Login");
@@ -48,6 +76,7 @@ public sealed class VerifyModel(CustomerPhoneAuth auth,IDataProtectionProvider p
         ModelState.AddModelError("","کد نامعتبر، منقضی یا استفاده شده است. در صورت نیاز کد جدید بگیرید.");
         // Do not echo one-time secrets back into the HTML.
         ModelState.Remove(nameof(Code));Code="";
+        await LoadResendDisplayAsync(challenge.Value,ct);
         return Page();
     }
 }

@@ -10,10 +10,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>@ViewData["Title"] | تجهیزات خاتون</title>
 <meta name="description" content="@(ViewData["Description"] ?? ViewData["Title"]) | فروشگاه تجهیزات دامداری خاتون">
-@if (noIndex) { <meta name="robots" content="noindex"> }
+@if (noIndex) { <meta name="robots" content="@(ViewData["AuthGlass"] is true?"noindex,nofollow":"noindex")"> }
 @if (canonical is not null) { <link rel="canonical" href="@canonical"> }
 <link rel="stylesheet" href="~/theme.css" asp-append-version="true">
-</head><body class="@(ViewData["CartGlass"] is true ? "home-glass cart-glass" : ViewData["DetailGlass"] is true ? "home-glass product-detail-glass" : ViewData["HomeGlass"] is true ? "home-glass" : null)">
+</head><body class="@(ViewData["AuthGlass"] is true ? "home-glass customer-auth-glass" : ViewData["CartGlass"] is true ? "home-glass cart-glass" : ViewData["DetailGlass"] is true ? "home-glass product-detail-glass" : ViewData["HomeGlass"] is true ? "home-glass" : null)">
 <partial name="_Header"/>
 <main>@RenderBody()</main>
 <partial name="_Footer"/>

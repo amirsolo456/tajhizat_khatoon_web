@@ -28,7 +28,7 @@ assert.equal((await issue(attempts,'۰۹۱۲۰۰۰۰۰۰۱')).status,302);
 const first=await code('+989120000001');
 assert.equal((await issue(attempts,'09120000001')).status,200,'cooldown enforced');
 const bad=first==='123456'?'654321':'123456';
-for(let n=0;n<5;n++)assert.equal((await verify(attempts,bad)).status,200);
+for(let n=0;n<5;n++){const failed=await verify(attempts,bad);assert.equal(failed.status,200);if(n===0){const html=await failed.text();assert.match(html,/validation-summary-errors/);assert.ok(!html.includes('value="'+bad+'"'),'invalid OTP is never reflected');}}
 assert.equal((await verify(attempts,first)).status,200,'max attempts invalidate OTP');
 const expiry=session();assert.equal((await issue(expiry,'+989120000002')).status,302);const expired=await code('+989120000002');sql('expire');assert.equal((await verify(expiry,expired)).status,200,'expired code denied');
 const customer=session();assert.equal((await issue(customer,'00989120000003')).status,302);const valid=await code('+989120000003'),opaque=customer.cookies.get('Khatoon.CustomerOtp');assert.ok(opaque&&!opaque.includes(valid));

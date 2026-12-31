@@ -83,3 +83,6 @@ PricingService owns checked per-line and aggregate integer IRR calculations for 
 
 ## Cart and live quote presentation
 CartGlass and the shared ProductImage presentation model are Razor/CSS-only. Product quantity uses an optional small HTML quote fragment on the existing product route, calculated with the same server PricingService and rendered using the same UI partial; no new API, pricing rules, database changes or checkout routes. Native forms remain the fallback.
+
+## Customer auth presentation
+Login and Verify retain the existing OTP handlers and customer cookies. Verify reads only the current protected challenge timing state for display of the existing cooldown/hour window; read failure omits the timer without changing verification. The timer never sends a code or authorizes a request. No auth, rate-limiting or database model changes.

@@ -626,3 +626,81 @@ h3{font-size:.92rem;min-height:3.6em}
 .product-card .product-gallery>.media{background:transparent}
 .product-card:not(.home-product-card) .product-gallery>.media>.product-image{inset:3%;width:94%;height:94%}
 @media(prefers-reduced-motion:reduce){.product-image{transition:none!important}}
+
+/* Customer-only welcome and OTP panels. Admin login/account profile retain their existing layouts. */
+.customer-auth-glass{
+    --auth-panel-radius:clamp(23px,2.4vw,36px);
+    --auth-panel-border:rgba(205,226,157,.26);
+    --auth-panel-bg:linear-gradient(145deg,rgba(97,129,56,.16),rgba(22,39,19,.65) 62%,rgba(90,119,53,.13));
+}
+.customer-auth-glass main{width:100%;min-height:0;padding:0}
+.customer-auth-glass .home-header-actions>a[aria-current="page"]{color:var(--home-gold);position:relative}
+.customer-auth-glass .home-header-actions>a[aria-current="page"]::after{content:"";position:absolute;inset:auto 6px 0;height:2px;background:var(--home-gold);border-radius:1em}
+.customer-auth-scene{position:relative;isolation:isolate;width:100%;min-height:clamp(590px,47vw,780px);display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);align-items:center;gap:clamp(16px,3vw,48px);padding:clamp(30px,5vw,84px) max(3.2vw,calc((100vw - 1510px)/2));overflow:hidden}
+.customer-auth-background{position:absolute;z-index:-2;inset:0 auto 0 0;width:74%;height:100%;object-fit:cover;object-position:0 45%;mask-image:linear-gradient(90deg,#000 0%,#000 46%,transparent 100%);pointer-events:none}
+.customer-auth-scene::after{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(270deg,#101b0e 0%,#101b0eb3 31%,#101b0e08 67%),linear-gradient(0deg,#172315 0%,transparent 20%,transparent 80%,#101b0e80 100%);pointer-events:none}
+.customer-auth-welcome{grid-column:2;grid-row:1;align-self:center;justify-self:start;max-width:52%;margin-inline-start:5%;margin-block-start:18%;text-align:right;color:var(--home-text)}
+.customer-auth-welcome p{font-size:clamp(1.6rem,3vw,3rem);line-height:1.55;font-weight:650;margin:0;text-wrap:balance;text-shadow:0 3px 14px #0007}
+.customer-auth-welcome>span{display:block;width:60px;height:2px;background:var(--home-gold);border-radius:999px;margin-block-start:18px}
+.customer-auth-panel-wrap{grid-column:1;grid-row:1;width:100%;min-width:0;display:grid;justify-items:center;align-items:center}
+.customer-auth-glass .customer-login-panel{
+    width:min(100%,590px);min-height:clamp(500px,37.5vw,565px);margin:0;
+    border:1px solid var(--auth-panel-border);border-radius:var(--auth-panel-radius);
+    background:var(--auth-panel-bg);box-shadow:0 9px 22px #0004,inset 0 1px 5px #b1ca7620;
+    display:grid;align-content:center;justify-items:stretch;gap:clamp(10px,1.4vw,20px);
+    padding:clamp(24px,3.8vw,58px);min-width:0;color:var(--home-text);
+    animation:customer-auth-enter 260ms ease both
+}
+@supports((backdrop-filter:blur(20px)) or (-webkit-backdrop-filter:blur(20px))){.customer-auth-glass .customer-login-panel{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}}
+@keyframes customer-auth-enter{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
+.customer-login-panel .logo{justify-self:center;justify-content:center;gap:10px;color:var(--home-text);font-size:clamp(1.05rem,1.8vw,1.65rem);max-width:100%;text-align:center;line-height:1.5}
+.customer-login-panel .logo svg{color:#497b27;width:clamp(37px,3.2vw,47px);height:auto;flex:none}
+.customer-login-panel h1{font-size:clamp(1.75rem,3.2vw,3rem);font-weight:850;line-height:1.45;color:var(--home-text);margin:4px 0 0;text-align:center}
+.customer-auth-intro{font-size:clamp(.95rem,1.35vw,1.24rem);line-height:1.7;text-align:center;color:var(--home-muted);margin:0}
+.customer-auth-intro bdi{white-space:nowrap;color:var(--home-text)}
+.customer-auth-validity{color:var(--home-muted);font-size:.85rem;line-height:1.5;text-align:center;margin:0}
+.customer-auth-status{padding:10px 12px;border:1px solid #d4af3766;border-radius:12px;background:#d4af3715;color:#ffdf9a;font-size:.88rem;text-align:center;margin:0;line-height:1.7}
+.customer-auth-glass .customer-login-panel form{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:10px;background:transparent;width:100%;max-width:none;padding:0;margin-block:clamp(5px,1vw,12px);min-width:0}
+.customer-login-panel form label{font-size:1rem;font-weight:600;color:var(--home-text);line-height:1.5;text-align:start}
+.customer-auth-input{position:relative;display:grid;width:100%;min-width:0}
+.customer-auth-input input{width:100%;min-width:0;max-width:100%;min-height:clamp(52px,4.7vw,68px);font:inherit;font-size:clamp(1rem,1.5vw,1.3rem);padding:12px 58px 12px 18px;border:1px solid #ffffffa6;border-radius:14px;background:#101b0e26;color:var(--home-text);letter-spacing:.045em}
+.customer-auth-input input::placeholder{color:#ffffff9a;opacity:1}
+.customer-auth-input input:focus{border-color:var(--home-gold)}
+.customer-auth-field-icon{position:absolute;pointer-events:none;inset-block:0;right:15px;display:grid;place-items:center;color:var(--home-muted)}
+.customer-auth-field-icon svg{width:25px;height:25px}
+.customer-otp-input input{letter-spacing:.35em;text-align:center;padding-left:52px;font-weight:750}
+.customer-auth-input input.input-validation-error{border-color:#ff9d9d}
+.customer-auth-glass .customer-login-panel .admin-validation-summary.validation-summary-valid,.customer-auth-glass .customer-login-panel .field-validation-valid{display:none!important}
+.customer-login-panel .admin-validation-summary.validation-summary-errors,.customer-auth-field-error:not(.field-validation-valid){color:#ffc7c7;border:1px solid #ff9a9a55;background:#ff8c8c0d;padding:8px 12px;border-radius:10px;font-size:.85rem;line-height:1.65}
+.customer-login-panel .admin-validation-summary ul{margin:0;padding-inline-start:18px}
+.customer-auth-glass .customer-auth-submit{position:relative;display:flex;align-items:center;justify-content:center;min-height:clamp(52px,4.7vw,66px);width:100%;padding:10px 44px;background:var(--home-brand);color:white;border:1px solid #65b95a88;border-radius:14px;font-size:clamp(1.02rem,1.65vw,1.35rem);font-weight:750;margin-block-start:clamp(8px,2vw,20px);transition:background 250ms ease,opacity 250ms ease;line-height:1.5}
+.customer-auth-glass .customer-auth-submit:hover:not(:disabled){background:#208544}
+.customer-auth-glass .customer-auth-submit:disabled{opacity:.5;cursor:not-allowed}
+.customer-auth-arrow{position:absolute;left:17px;font-size:1.5em;line-height:1}
+.customer-login-panel form[aria-busy="true"] .customer-auth-submit{opacity:.72;cursor:progress}
+.customer-auth-back,.customer-auth-links a{justify-self:center;text-align:center;color:var(--home-text);font-size:.92rem;text-decoration:underline!important;text-underline-offset:5px}
+.customer-auth-links{display:flex;gap:10px 18px;flex-wrap:wrap;justify-content:center}
+.customer-auth-back:hover,.customer-auth-links a:hover,.customer-auth-resend a:hover{color:var(--home-gold)}
+.customer-auth-resend{text-align:center;color:var(--home-muted);font-size:.86rem;line-height:1.6}
+.customer-auth-resend p{margin:0}
+.customer-auth-resend bdi{color:var(--home-gold);font-weight:700;font-variant-numeric:tabular-nums}
+.customer-auth-resend a{text-decoration:underline;color:var(--home-gold)}
+@media(max-width:900px){
+    .customer-auth-scene{grid-template-columns:minmax(0,1fr);min-height:clamp(570px,85vw,720px);padding:clamp(24px,5vw,48px) 5%}
+    .customer-auth-panel-wrap{grid-column:1;grid-row:1}
+    .customer-auth-welcome{display:none}
+    .customer-auth-background{width:100%;object-position:30% center;mask-image:none;opacity:.38}
+    .customer-auth-scene::after{background:linear-gradient(0deg,#172315 0%,#101b0e80 28%,#101b0e18 64%,#101b0eaa 100%)}
+    .customer-auth-glass .customer-login-panel{min-height:0;width:min(100%,530px);padding:clamp(22px,6vw,42px);gap:14px}
+}
+@media(max-width:430px){
+    .customer-auth-scene{padding:24px 4%;min-height:0}
+    .customer-auth-glass .customer-login-panel{padding:22px 18px;gap:12px}
+    .customer-login-panel h1{font-size:1.7rem}
+    .customer-auth-input input{padding-right:44px;padding-left:12px;min-height:52px}
+    .customer-otp-input input{padding-left:44px}
+    .customer-auth-field-icon{right:12px}
+    .customer-auth-field-icon svg{width:22px;height:22px}
+    .customer-auth-glass .customer-auth-submit{margin-block-start:9px;min-height:52px}
+}
+@media(prefers-reduced-motion:reduce){.customer-auth-glass .customer-login-panel{animation:none}}

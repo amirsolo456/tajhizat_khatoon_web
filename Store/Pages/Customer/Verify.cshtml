@@ -1,15 +1,37 @@
 @page
 @model Store.Pages.Customer.VerifyModel
-@{ Layout="_AuthLayout"; ViewData["Title"]="تأیید شماره موبایل"; }
-<section class="auth-card">
-    <h1>تأیید شماره موبایل</h1>
-    <p>کد ۶ رقمی برای شماره <bdi>@Model.MaskedPhone</bdi></p>
-    <p>کد تا ۵ دقیقه اعتبار دارد.</p>
-    <form method="post" asp-antiforgery="true">
+@using Store.Services
+@{ Layout="_CustomerAuthLayout"; ViewData["Title"]="تأیید شماره موبایل"; }
+<section class="auth-card customer-login-panel" aria-labelledby="customer-auth-title" data-auth-step="verify">
+    <partial name="_Logo"/>
+    <h1 id="customer-auth-title">تأیید شماره موبایل</h1>
+    <p class="customer-auth-intro">کد ۶ رقمی برای شماره <bdi dir="ltr">@Model.MaskedPhone</bdi></p>
+    <p class="customer-auth-validity">کد تا ۵ دقیقه اعتبار دارد.</p>
+    @if(!Model.Enabled){<p class="customer-auth-status" role="status">ارسال و تأیید کد در حال حاضر فعال نیست.</p>}
+    <form method="post" asp-antiforgery="true" data-customer-auth-form>
         <partial name="_AdminValidationSummary"/>
         <label asp-for="Code">کد تأیید</label>
-        <input asp-for="Code" type="text" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="one-time-code" required/>
-        <button class="button" type="submit">ورود به حساب</button>
+        <div class="customer-auth-input customer-otp-input">
+            <input asp-for="Code" type="text" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required/>
+            <span class="customer-auth-field-icon"><partial name="_HomeIcon" model='("code")'/></span>
+        </div>
+        <span asp-validation-for="Code" class="customer-auth-field-error"></span>
+        <button class="button customer-auth-submit" type="submit" disabled="@(!Model.Enabled)"><span data-auth-button-text>تأیید و ورود</span><span class="customer-auth-arrow" aria-hidden="true">←</span></button>
+        <span class="home-visually-hidden" data-auth-submit-status role="status"></span>
     </form>
-    <a asp-page="/Customer/Login">تغییر شماره یا دریافت دوباره کد</a>
+    @if(Model.Enabled&&Model.ResendRemainingSeconds is int seconds)
+    {
+        <div class="customer-auth-resend" data-auth-resend-seconds="@seconds">
+            <p data-auth-resend-wait hidden="@(seconds==0)">زمان باقی‌مانده تا درخواست دوباره: <bdi dir="ltr" data-auth-countdown>@CatalogRules.PersianDigits((seconds/60).ToString("00")+":"+(seconds%60).ToString("00"))</bdi></p>
+            <a asp-page="/Customer/Login" data-auth-resend-link hidden="@(seconds>0)">درخواست کد جدید</a>
+        </div>
+    }
+    else if(Model.Enabled)
+    {
+        <p class="customer-auth-validity">در صورت نیاز به کد جدید، به صفحه ورود برگردید.</p>
+    }
+    <div class="customer-auth-links">
+        <a asp-page="/Customer/Login">ویرایش شماره موبایل</a>
+        <a href="/">بازگشت به فروشگاه</a>
+    </div>
 </section>

@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui]
+    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -176,12 +176,14 @@ jobs:
           grep -q 'Pending migrations on an existing database' "$RUNNER_TEMP/guard.log"
           # Allow the explicit migration only in this isolated rehearsal.
           export Database__ApplyPendingMigrations=true
+          export CustomerAuth__Provider=Disabled
           start_store "$PWD/Store" "$RUNNER_TEMP/upgrade.log"
           fingerprint > "$RUNNER_TEMP/upgrade-after.txt"
           cmp "$RUNNER_TEMP/upgrade-before.txt" "$RUNNER_TEMP/upgrade-after.txt"
           sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 6 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Customers','U') IS NULL OR OBJECT_ID('dbo.CustomerOtps','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230190500_AddCustomerPhoneAuth') THROW 51000, 'Missing additive customer auth migration', 1; IF EXISTS (SELECT 1 FROM dbo.Customers) OR EXISTS (SELECT 1 FROM dbo.CustomerOtps) THROW 51000, 'Unexpected customer records on legacy upgrade', 1; IF OBJECT_ID('dbo.Carts','U') IS NULL OR OBJECT_ID('dbo.CartItems','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230203500_AddShoppingCart') THROW 51000, 'Missing additive cart migration', 1; IF EXISTS (SELECT 1 FROM dbo.Carts) OR EXISTS (SELECT 1 FROM dbo.CartItems) THROW 51000, 'Unexpected cart rows on legacy upgrade', 1;"
           node design/smoke.mjs http://127.0.0.1:5187
           KHATOON_VERIFY_EXISTING_DRAFT=true node checks/catalog-integration.mjs
+          node checks/customer-auth-disabled.mjs
           echo "PASS: legacy database upgrade preserved existing rows and admin access"
 
       - name: Save reviewed migration script and browser evidence
