@@ -142,3 +142,7 @@ Every live banner slide and the catalog share StoreSearch. The original native G
 
 ## Global storefront branding
 The owner-supplied transparent Khatoon sheep/flower logo is the default optimized local WebP, with the original retained by the owner. The single LogoImage partial reads the scoped StoreBranding service, and is used by the shared header, footer, authentication layout and administrator sidebar. Every image has a contained, fixed-size slot; existing textual brand name remains aligned and accessible. The admin settings route shows light/dark previews and the real bounded image upload form. The verified image is published only after the new database reference has committed; individual product/category/brand pictures are independent.
+
+## 009 Official trust seal
+The shared Footer uses one TrustSeal partial with the owner-issued official eNAMAD image and clickable verification link. Preserve the official origin referrer policy and code, use no third-party scripts or inline styles, and keep the external image in a fixed contained white slot. In RTL desktop the brand is rightmost and the trust seal leftmost; mobile pairs the brand and seal on the first row and the two link groups below. No badge imitation, price, database or authentication changes.
+The shared Favicon partial uses exactly the active StoreBranding URL in all browser tab headers. On admin replacement the immutable logo URL changes for both the favicon and in-page images; there is no duplicate icon upload or extra database query.

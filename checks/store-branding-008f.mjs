@@ -4,11 +4,12 @@ if(process.env.KHATOON_INTEGRATION_TEST!=='disposable-ci'||!process.env.Media__S
 const base='http://127.0.0.1:5187',path='/admin/settings/branding',cookies=new Map();
 async function request(path,fields){const headers={};if(cookies.size)headers.cookie=[...cookies].map(([k,v])=>k+'='+v).join('; ');const r=await fetch(base+path,{headers,redirect:'manual',...(fields?{method:'POST',body:fields instanceof FormData?fields:new URLSearchParams(fields)}:{})});for(const cookie of r.headers.getSetCookie()){const pair=cookie.split(';')[0],i=pair.indexOf('=');if(pair.slice(i+1))cookies.set(pair.slice(0,i),pair.slice(i+1));else cookies.delete(pair.slice(0,i));}return r;}
 function field(h,name){const tag=[...h.matchAll(/<input\b[^>]*>/g)].find(v=>v[0].includes('name="'+name+'"'));assert.ok(tag,name);return tag[0].match(/\bvalue="([^"]*)"/)?.[1]??'';}
+function faviconUrl(html){const tag=html.match(/<link\b[^>]*rel="icon"[^>]*>/)?.[0];assert.ok(tag,'shared favicon');return new URL(tag.match(/\bhref="([^"]+)"/)[1].replaceAll('&amp;','&'),base).pathname;}
 function logoUrls(html){return [...html.matchAll(/<img\b[^>]*class="store-brand-logo"[^>]*src="([^"]+)"/g)].map(m=>new URL(m[1].replaceAll('&amp;','&'),base).pathname);}
 async function html(path){const r=await request(path);assert.equal(r.status,200,path);return r.text();}
 const defaultLogo='/images/branding/khatoon-logo.webp';
 for(const publicPath of ['/','/products','/product/shears-500','/cart','/customer/login']){
-    const h=await (await fetch(base+publicPath)).text(),links=logoUrls(h);assert.ok(links.length>=2&&links.every(x=>x===defaultLogo),publicPath+' migrated owner logo '+links);
+    const response=await fetch(base+publicPath),h=await response.text(),links=logoUrls(h);assert.ok(links.length>=2&&links.every(x=>x===defaultLogo),publicPath+' migrated owner logo '+links);assert.equal(faviconUrl(h),defaultLogo);assert.match(h,/https:\/\/trustseal\.enamad\.ir\/logo\.aspx\?id=9613583&amp;Code=0Brj2IAfGSb9v9C5ZD8C3LCqBKlmelzz/);if(publicPath.startsWith('/cart')||publicPath.startsWith('/customer'))assert.match(response.headers.get('content-security-policy'),/img-src 'self' data: https:\/\/trustseal\.enamad\.ir;/);
 }
 assert.equal((await request(path)).status,302,'anonymous cannot edit');
 const login=await html('/account/login');
@@ -29,7 +30,7 @@ assert.equal((await upload(tiny,'ci-logo.webp')).status,302);
 branding=await html(path);let active=logoUrls(branding)[0];assert.match(active,/^\/media\/[a-f0-9]{32}-thumb\.webp$/);
 assert.equal((await fetch(base+active)).status,200,'new public derivative');
 for(const publicPath of ['/','/products','/product/shears-500','/cart','/customer/login']){
-    const links=logoUrls(await (await fetch(base+publicPath)).text());assert.ok(links.length>=2&&links.every(x=>x===active),publicPath+' uses new same reference');
+    const h=await (await fetch(base+publicPath)).text(),links=logoUrls(h);assert.ok(links.length>=2&&links.every(x=>x===active),publicPath+' uses new same reference');assert.equal(faviconUrl(h),active,'favicon follows the same uploaded logo');
 }
 csrf=field(branding,'__RequestVerificationToken');
 assert.equal((await upload(source,'logo.webp',revision)).status,200,'stale revision rejects overwrite');

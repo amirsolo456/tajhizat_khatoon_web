@@ -219,6 +219,11 @@ try{
             await delay(110);
             assert.ok(await evaluate("!document.querySelector('.home-products .product-card').getAnimations().some(a=>Number(a.effect.getKeyframes()[0]?.opacity)===.2)"),'wave only once per page');
             console.log('PASS: one-time staggered upward small product wave '+width+'px, stable dimensions');
+            const seal=await evaluate(`(()=>{const footer=document.querySelector('.home-footer-columns'),brand=footer.querySelector('.footer-brand .logo'),a=footer.querySelector('.footer-trust-seal-link'),img=a.querySelector('img'),f=footer.getBoundingClientRect(),b=brand.getBoundingClientRect(),r=a.getBoundingClientRect();return {left:r.left-f.left,right:f.right-b.right,aligned:Math.abs(r.top-b.top)<2,nonoverlap:r.right<=b.left,code:new URL(a.href).searchParams.get('Code'),imageOrigin:new URL(img.src).origin,ref:a.referrerPolicy,imgRef:img.referrerPolicy,target:a.target,diameter:r.width,height:r.height,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            assert.ok(seal.aligned&&seal.nonoverlap&&Math.abs(seal.left-seal.right)<3&&seal.overflow<=3,'RTL footer trust seal opposite brand: '+JSON.stringify(seal));
+            assert.equal(seal.code,'0Brj2IAfGSb9v9C5ZD8C3LCqBKlmelzz');assert.equal(seal.imageOrigin,'https://trustseal.enamad.ir');assert.equal(seal.ref,'origin');assert.equal(seal.imgRef,'origin');assert.equal(seal.target,'_blank');assert.ok(Math.abs(seal.diameter-seal.height)<2);
+            assert.ok(await evaluate("document.querySelector('link[rel=icon]').href.includes('khatoon-logo.webp')"),'browser uses owner logo');
+            await evaluate("document.querySelector('.home-footer').scrollIntoView({block:'end',behavior:'instant'})");await screenshot('footer-trust-seal-'+width);
             await navigate('/product/shears-500');
         }
         await viewport(1440,900);await navigate('/product/shears-500');

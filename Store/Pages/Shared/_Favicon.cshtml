@@ -1,0 +1,5 @@
+@inject Store.Services.StoreBrandingService Branding
+@{
+    var logo = await Branding.ReadAsync(Context.RequestAborted);
+}
+<link rel="icon" type="image/webp" href="@logo.LogoUrl" asp-append-version="true"/>

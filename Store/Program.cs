@@ -203,7 +203,10 @@ app.Use(async (context,next)=>
         {
             headers["Cache-Control"]="private, no-store";
             headers["X-Frame-Options"]="DENY";
-            headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+            // Only customer-facing pages carrying the shared trust seal may load its image.
+            var trustSealImageOrigin = context.Request.Path.StartsWithSegments("/customer") || context.Request.Path.StartsWithSegments("/cart")
+                ? " https://trustseal.enamad.ir" : "";
+            headers["Content-Security-Policy"]=$"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:{trustSealImageOrigin}; media-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
         }
         // Product forms contain antiforgery tokens; cart/account counts personalize public HTML.
         if(context.Response.ContentType?.StartsWith("text/html",StringComparison.OrdinalIgnoreCase)==true&&

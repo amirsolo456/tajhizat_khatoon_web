@@ -33,7 +33,7 @@ r=await login(admin,process.env.AdminBootstrap__Email,process.env.AdminBootstrap
 assert.equal(r.status,302);assert.match(r.headers.get('location'),/\/admin$/i);assert.ok(!r.headers.get('location').includes('example.invalid'));
 r=await admin('/admin/products');
 assert.equal(r.status,200);assert.equal(r.headers.get('x-content-type-options'),'nosniff');assert.match(r.headers.get('cache-control'),/no-store/);
-assert.match(r.headers.get('content-security-policy'),/script-src 'self'/);assert.equal(r.headers.get('x-frame-options'),'DENY');
+assert.match(r.headers.get('content-security-policy'),/script-src 'self'/);assert.doesNotMatch(r.headers.get('content-security-policy'),/trustseal\.enamad\.ir/);assert.equal(r.headers.get('x-frame-options'),'DENY');
 const h=await (await admin('/admin/products/create')).text(),cat=h.match(/<select[^>]*name="Input.CategoryIds"[^>]*>[\s\S]*?<option[^>]*value="(\d+)"/);assert.ok(cat);
 const payload='<script id="xss-ci">alert(1)</script>',seo='<img src=x onerror=alert(1)> SEO';
 const fields={'Input.PersianName':payload,'Input.Slug':'ci-f-secure','Input.Sku':'CI-F-SECURITY','Input.RetailPriceToman':'100.1','Input.CategoryIds':cat[1],
