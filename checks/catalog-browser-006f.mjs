@@ -108,6 +108,7 @@ try{
         console.log('PASS: clean disposable development catalog homepage screenshots');
         for(const width of [1440,390]){
             await viewport(width,width<600?844:1000);await navigate('/product/shears-500');
+            assert.ok(await evaluate("document.querySelectorAll('.detail-related .product-card').length===3"),'real published fallback products present in a single-product category');
             const metrics=await command('Page.getLayoutMetrics');
             const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
             await writeFile(join(screenshots,'detail-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));

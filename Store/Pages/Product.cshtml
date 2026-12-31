@@ -42,6 +42,13 @@
     // Related presentation uses the existing bounded published-catalog query only.
     var related=(await Catalog.SearchPageAsync(categorySlug:p.Category.Slug,pageSize:4,cancellationToken:HttpContext.RequestAborted)).Items
         .Where(x=>x.Slug!=p.Slug).Take(3).ToList();
+    var relatedTitle="محصولات مرتبط";
+    if(related.Count==0)
+    {
+        related=(await Catalog.SearchPageAsync(pageSize:4,cancellationToken:HttpContext.RequestAborted)).Items
+            .Where(x=>x.Slug!=p.Slug).Take(3).ToList();
+        relatedTitle="سایر محصولات فروشگاه";
+    }
     <div class="product-detail-page">
         <nav class="detail-breadcrumb" aria-label="مسیر پیمایش">
             <a href="/">خانه</a><span aria-hidden="true">/</span>
@@ -150,7 +157,7 @@
         @if(related.Count>0)
         {
             <section class="home-section home-products detail-related" aria-labelledby="related-title">
-                <h2 class="home-section-title" id="related-title">محصولات مرتبط</h2>
+                <h2 class="home-section-title" id="related-title">@relatedTitle</h2>
                 <partial name="_ProductGrid" model="related"/>
             </section>
         }
