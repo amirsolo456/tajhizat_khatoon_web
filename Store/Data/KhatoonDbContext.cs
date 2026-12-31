@@ -153,6 +153,10 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.ToTable("StoreBranding",t=>t.HasCheckConstraint("CK_StoreBranding_Singleton","[Id] = 1 AND LEN([LogoReference]) > 0"));
             e.Property(x=>x.Id).ValueGeneratedNever();
             e.Property(x=>x.LogoReference).HasMaxLength(128);
+            e.Property(x=>x.InstagramUrl).HasMaxLength(512);
+            e.Property(x=>x.WhatsAppUrl).HasMaxLength(512);
+            e.Property(x=>x.YouTubeUrl).HasMaxLength(512);
+            e.Property(x=>x.RubikaUrl).HasMaxLength(512);
             e.Property(x=>x.ModifiedBy).HasMaxLength(100);
             e.Property(x=>x.RowVersion).IsRowVersion();
         });

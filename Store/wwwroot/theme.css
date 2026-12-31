@@ -330,9 +330,11 @@ h3{font-size:.92rem;min-height:3.6em}
 .footer-trust-seal-label{display:block;max-width:100%;overflow-wrap:normal;color:#176b3a;font-size:clamp(.65rem,1vw,.77rem);line-height:1.35;font-weight:700}
 .footer-trust-seal-link[data-trust-seal-state="loaded"]{grid-template-rows:minmax(0,1fr)}
 .footer-trust-seal-link[data-trust-seal-state="loaded"] .footer-trust-seal-label{display:none}
-.footer-trust-seal-link[data-trust-seal-state="unavailable"]{grid-template-rows:minmax(0,1fr);background:#ffffff0b;border:1px solid #d4af3780}
+.footer-trust-seal-fallback{display:none}
+.footer-trust-seal-link[data-trust-seal-state="unavailable"]{grid-template-rows:minmax(0,1fr) auto;background:#fff;border:1px solid #d4af3780}
+.footer-trust-seal-link[data-trust-seal-state="unavailable"] .footer-trust-seal-fallback{display:block;width:100%;height:min(100%,50px);min-height:0;background:#fff url("/images/trust/enamad-owner.webp") center top/76px auto no-repeat;clip-path:inset(0);overflow:hidden}
 .footer-trust-seal-link[data-trust-seal-state="unavailable"] img{display:none}
-.footer-trust-seal-link[data-trust-seal-state="unavailable"] .footer-trust-seal-label{display:block;color:#e3c56d;font-size:.81rem;line-height:1.55}
+.footer-trust-seal-link[data-trust-seal-state="unavailable"] .footer-trust-seal-label{display:block;color:#176b3a;font-size:.72rem;line-height:1.55}
 footer:not(.home-footer) .footer-trust-seal-link[data-trust-seal-state="unavailable"]{background:#fff}
 footer:not(.home-footer) .footer-trust-seal-link[data-trust-seal-state="unavailable"] .footer-trust-seal-label{color:#176b3a}
 .home-footer .footer-brand .logo{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
@@ -1069,3 +1071,36 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .home-header .logo .store-brand-logo,.home-footer .logo .store-brand-logo{flex:none}
 .customer-login-panel .logo .store-brand-logo{width:clamp(44px,4vw,58px);height:clamp(44px,4vw,58px)}
 @media(max-width:700px){.home-header .logo .store-brand-logo{width:42px;height:42px}}
+
+/* Verified, configurable social destinations: homepage hub and shared footer. */
+.home-social-hub{margin-block:clamp(36px,6vw,84px)}
+.social-hub-grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:clamp(12px,1.8vw,26px);align-items:stretch}
+.social-hub-grid.social-hub-no-instagram,.social-hub-grid.social-hub-only-instagram{grid-template-columns:minmax(0,1fr)}
+.social-instagram-card,.social-hub-link{color:var(--home-text,#fff);text-decoration:none;border:1px solid rgba(255,255,255,.16);border-radius:24px;overflow:hidden;isolation:isolate;transition:transform 240ms ease,border-color 240ms ease,box-shadow 240ms ease}
+.social-instagram-card{position:relative;display:flex;align-items:center;min-height:320px;padding:clamp(26px,4vw,48px);background:#22291b url('/images/social/instagram-barn.webp') center left/cover no-repeat;box-shadow:0 12px 32px rgb(0 0 0/.15)}
+.social-instagram-card::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(270deg,rgba(18,25,15,.94) 0%,rgba(18,25,15,.87) 40%,rgba(18,25,15,.23) 74%,transparent 100%)}
+.social-instagram-copy{display:grid;justify-items:start;gap:12px;max-width:370px;position:relative}
+.social-instagram-copy h3{margin:0;color:#fff;font-size:clamp(1.35rem,2.2vw,2rem);line-height:1.55}
+.social-instagram-copy p{margin:0;color:#eeeee3;font-size:clamp(.94rem,1.4vw,1.08rem);line-height:1.8}
+.social-app-icon{display:inline-grid;place-items:center;flex:none;width:52px;height:52px;border-radius:16px;box-shadow:0 4px 14px rgb(0 0 0/.15)}
+.social-app-icon img{width:53%;height:53%;object-fit:contain;filter:brightness(0) invert(1)}
+.social-icon-instagram,.social-instagram-cta{background:linear-gradient(125deg,#ea8b2a,#dc3970 45%,#793dca)}
+.social-instagram-copy .social-app-icon{width:72px;height:72px;border-radius:20px}
+.social-icon-whatsapp{background:#1b9b52}
+.social-icon-youtube{background:#d71c28}
+.social-icon-rubika{background:#fff}
+.social-icon-rubika img{filter:none;width:72%;height:72%}
+.social-instagram-cta{display:inline-flex;align-items:center;gap:18px;padding:12px 20px;border-radius:12px;color:#fff;font-weight:700;margin-block-start:5px;text-align:center}
+.social-hub-links{display:grid;grid-auto-rows:1fr;gap:12px}
+.social-hub-no-instagram .social-hub-links{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.social-hub-link{display:flex;align-items:center;gap:14px;padding:17px 20px;min-height:94px;background:rgba(255,255,255,.055);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.social-link-copy{display:grid;gap:3px;flex:1;min-width:0}
+.social-link-copy strong{font-size:1.12rem;color:#fff}
+.social-link-copy small{color:#d7decd;font-size:.86rem}
+.social-link-arrow{color:#d9bd68;font-size:1.35rem;flex:none;transition:transform 240ms ease}
+@media(hover:hover){.social-instagram-card:hover,.social-hub-link:hover{transform:translateY(-3px);border-color:#d4af37;box-shadow:0 10px 24px rgb(0 0 0/.18)}.social-hub-link:hover .social-link-arrow{transform:translateX(-4px)}}
+.social-instagram-card:focus-visible,.social-hub-link:focus-visible,.footer-social-links a:focus-visible{outline:2px solid #d4af37;outline-offset:3px}
+.footer-social-links{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin-block-start:8px}
+.footer-social-links .social-app-icon{width:38px;height:38px;border-radius:10px}
+@media(max-width:760px){.social-hub-grid{grid-template-columns:minmax(0,1fr)}.social-instagram-card{min-height:290px;padding:22px;background-position:29% center}.social-instagram-card::before{background:linear-gradient(270deg,rgba(18,25,15,.94),rgba(18,25,15,.76) 58%,rgba(18,25,15,.33))}.social-instagram-copy{max-width:285px}.social-hub-link{min-height:80px;padding:13px 15px}.social-hub-no-instagram .social-hub-links{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.social-instagram-card,.social-hub-link,.social-link-arrow{transition:none;transform:none!important}}

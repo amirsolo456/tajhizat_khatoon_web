@@ -162,6 +162,26 @@ try{
         await layout('admin-order-cancelled',1440,true);
         await navigate(receiptUrl);await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'customer sees administrative cancellation');
         console.log('PASS: 008-E actual admin desktop/mobile list/detail, native confirmation dismiss/accept, audit and customer-visible cancellation');
+        // Social hub uses admin-configured destinations, never synthetic public defaults.
+        await viewport(1440,900);
+        await navigate('/admin/settings/social');
+        await layout('admin-social-links-desktop',1440,true);
+        await viewport(390,844);await layout('admin-social-links-mobile',390,true);
+        await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
+        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:900);await navigate('/');
+            await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
+            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1,'responsive social hub');
+            await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
+            await screenshot('home-social-'+width);
+        }
+        await navigate('/admin/settings/social');
+        await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
+        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
+        await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
+
         assert.ok(await evaluate("!!document.querySelector('[data-customer-order-event=Cancelled]')&&!document.querySelector('#cancel-confirm-title')"));
         assert.ok(await evaluate("!document.body.textContent.includes('CI browser administrator cancellation')"),'internal cancellation reason not displayed');
         await navigate('/customer/orders?status=cancelled');await layout('customer-orders-cancelled',1440);
@@ -226,7 +246,7 @@ try{
             // Simulate an unavailable issuer in browser QA without altering the real live link.
             const originalSeal=await evaluate(`(()=>{const img=document.querySelector('[data-trust-seal] img'),original=img.getAttribute('src');img.loading='eager';img.src='data:image/gif;base64,invalid';return original;})()`);
             await eventually(()=>evaluate("document.querySelector('[data-trust-seal]').dataset.trustSealState==='unavailable'"),'issuer image unavailable');
-            const fallback=await evaluate(`(()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img');return {state:a.dataset.trustSealState,text:a.querySelector('span').textContent.trim(),shown:getComputedStyle(a.querySelector('span')).display!=='none',imageHidden:getComputedStyle(img).display==='none',href:a.href};})()`);
+            const fallback=await evaluate(`(()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img');return {state:a.dataset.trustSealState,text:a.querySelector('.footer-trust-seal-label').textContent.trim(),shown:getComputedStyle(a.querySelector('.footer-trust-seal-label')).display!=='none',imageHidden:getComputedStyle(img).display==='none',href:a.href};})()`);
             assert.equal(fallback.state,'unavailable');assert.ok(fallback.shown&&fallback.imageHidden&&fallback.text==='استعلام اینماد خاتون'&&fallback.href.startsWith('https://trustseal.enamad.ir/?id=9613583'),'fallback is readable and same official link');
             await evaluate("document.querySelector('.home-footer').scrollIntoView({block:'end',behavior:'instant'})");await screenshot('footer-trust-seal-fallback-'+width);
             await evaluate(`(async()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img');img.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';await img.decode();})()`);

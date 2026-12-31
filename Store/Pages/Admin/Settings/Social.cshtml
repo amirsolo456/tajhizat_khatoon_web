@@ -1,0 +1,34 @@
+@page "/admin/settings/social"
+@model Store.Pages.Admin.Settings.SocialModel
+@{ViewData["Title"]="شبکه‌های اجتماعی";}
+<div class="admin-title-row"><h1>شبکه‌های اجتماعی</h1></div>
+@if(Model.Notice is string notice){<partial name="_AdminNotification" model='new AdminNotice(notice)'/>}
+<form method="post" asp-antiforgery="true" class="admin-form">
+    <input type="hidden" asp-for="Revision"/>
+    <partial name="_AdminValidationSummary"/>
+    <fieldset class="admin-editor-section">
+        <legend>راه‌های ارتباط با خاتون</legend>
+        <p class="admin-muted">لینک کامل HTTPS هر شبکه را وارد کنید. اگر فیلدی خالی باشد، کارت آن در سایت نمایش داده نمی‌شود.</p>
+        <div class="admin-field admin-field-full">
+            <label asp-for="Instagram">اینستاگرام</label>
+            <input asp-for="Instagram" type="url" dir="ltr" maxlength="512" placeholder="https://www.instagram.com/…"/>
+            <span asp-validation-for="Instagram"></span>
+        </div>
+        <div class="admin-field admin-field-full">
+            <label asp-for="WhatsApp">واتساپ</label>
+            <input asp-for="WhatsApp" type="url" dir="ltr" maxlength="512" placeholder="https://wa.me/…"/>
+            <span asp-validation-for="WhatsApp"></span>
+        </div>
+        <div class="admin-field admin-field-full">
+            <label asp-for="YouTube">یوتیوب</label>
+            <input asp-for="YouTube" type="url" dir="ltr" maxlength="512" placeholder="https://www.youtube.com/…"/>
+            <span asp-validation-for="YouTube"></span>
+        </div>
+        <div class="admin-field admin-field-full">
+            <label asp-for="Rubika">روبیکا</label>
+            <input asp-for="Rubika" type="url" dir="ltr" maxlength="512" placeholder="https://rubika.ir/…"/>
+            <span asp-validation-for="Rubika"></span>
+        </div>
+    </fieldset>
+    <div admin-row-actions><partial name="_AdminButton" model='new ActionButton("ذخیره لینک‌ها",CssClass:"admin-button primary")'/></div>
+</form>

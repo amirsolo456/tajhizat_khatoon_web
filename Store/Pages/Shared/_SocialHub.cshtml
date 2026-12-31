@@ -1,0 +1,41 @@
+@inject Store.Services.StoreBrandingService Branding
+@{
+    var social=(await Branding.ReadAsync(Context.RequestAborted)).Social;
+    var links=new[]{
+        (Url:social?.WhatsApp,Platform:"whatsapp",Icon:"whatsapp.svg",Title:"واتساپ",Subtitle:"گفت‌وگو در واتساپ"),
+        (Url:social?.YouTube,Platform:"youtube",Icon:"youtube.svg",Title:"یوتیوب",Subtitle:"ویدئوهای آموزشی"),
+        (Url:social?.Rubika,Platform:"rubika",Icon:"rubika.png",Title:"روبیکا",Subtitle:"همراه ما در روبیکا")
+    };
+}
+@if(social?.Any==true)
+{
+    <section class="home-section home-social-hub" aria-labelledby="home-social-title">
+        <h2 class="home-section-title" id="home-social-title">با خاتون در ارتباط باشید</h2>
+        <div class="social-hub-grid @(social.Instagram is null ? "social-hub-no-instagram" : "") @(!links.Any(x=>x.Url is not null) ? "social-hub-only-instagram" : "")">
+            @if(social.Instagram is string instagram)
+            {
+                <a class="social-instagram-card" data-social-platform="instagram" href="@instagram" target="_blank" rel="noopener noreferrer">
+                    <div class="social-instagram-copy">
+                        <span class="social-app-icon social-icon-instagram"><img src="/images/social/instagram.svg" alt="" width="42" height="42" loading="lazy"/></span>
+                        <h3>فروشگاه خاتون در اینستاگرام</h3>
+                        <p>تخفیف‌ها و تازه‌ترین محصولات را در اینستاگرام ببینید.</p>
+                        <span class="social-instagram-cta">دنبال کردن در اینستاگرام <span aria-hidden="true">←</span></span>
+                    </div>
+                </a>
+            }
+            @if(links.Any(x=>x.Url is not null))
+            {
+                <div class="social-hub-links">
+                    @foreach(var link in links.Where(x=>x.Url is not null))
+                    {
+                        <a class="social-hub-link" data-social-platform="@link.Platform" href="@link.Url" target="_blank" rel="noopener noreferrer">
+                            <span class="social-app-icon social-icon-@link.Platform"><img src="/images/social/@link.Icon" alt="" width="28" height="28" loading="lazy"/></span>
+                            <span class="social-link-copy"><strong>@link.Title</strong><small>@link.Subtitle</small></span>
+                            <span class="social-link-arrow" aria-hidden="true">←</span>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+}
