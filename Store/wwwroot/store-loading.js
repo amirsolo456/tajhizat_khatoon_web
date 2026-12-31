@@ -6,9 +6,10 @@
     const status = document.querySelector('[data-store-loading-status]');
     if (!main || !overlay || !status) return;
     const wait = 180, maxWait = 10000;
-    let showTimer, clearTimer, busyOwned = false;
+    let showTimer, clearTimer, busyOwned = false, initialHome = false;
     function clearNavigation() {
         clearTimeout(showTimer);clearTimeout(clearTimer);
+        initialHome = false;
         overlay.hidden = true;
         status.textContent = '';
         if (busyOwned) main.removeAttribute('aria-busy');
@@ -69,9 +70,19 @@
         } catch { }
     });
     window.addEventListener('pagehide', clearNavigation);
-    window.addEventListener('pageshow', clearNavigation);
+    window.addEventListener('pageshow', event => {if (event.persisted || !initialHome) clearNavigation();});
     document.addEventListener('visibilitychange', () => {if (document.visibilityState === 'hidden') clearNavigation();});
     document.addEventListener('keydown', event => {if (event.key === 'Escape') clearNavigation();});
+
+    // On a cold home visit reuse the existing delayed skeleton. A fast cache hit
+    // remains invisible; the home decode deadline releases it even on slow/error.
+    if (document.documentElement.dataset.homeReady === 'pending') {
+        beginNavigation(new URL('/',location.href));
+        initialHome = true;
+        document.addEventListener('khatoon:home-ready', () => {
+            if (initialHome) clearNavigation();
+        }, {once:true});
+    }
 
     // Only visible, genuinely unfinished catalog media gets a delayed placeholder.
     // Loaded/cached/failed images retain their real dimensions and original pixels.

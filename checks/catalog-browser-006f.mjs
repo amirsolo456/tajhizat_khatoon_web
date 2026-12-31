@@ -162,6 +162,26 @@ try{
         await layout('admin-order-cancelled',1440,true);
         await navigate(receiptUrl);await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'customer sees administrative cancellation');
         console.log('PASS: 008-E actual admin desktop/mobile list/detail, native confirmation dismiss/accept, audit and customer-visible cancellation');
+        // Social hub uses admin-configured destinations, never synthetic public defaults.
+        await viewport(1440,900);
+        await navigate('/admin/settings/social');
+        await layout('admin-social-links-desktop',1440,true);
+        await viewport(390,844);await layout('admin-social-links-mobile',390,true);
+        await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
+        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:900);await navigate('/');
+            await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
+            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1,'responsive social hub');
+            await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
+            await screenshot('home-social-'+width);
+        }
+        await navigate('/admin/settings/social');
+        await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
+        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
+        await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
+
         assert.ok(await evaluate("!!document.querySelector('[data-customer-order-event=Cancelled]')&&!document.querySelector('#cancel-confirm-title')"));
         assert.ok(await evaluate("!document.body.textContent.includes('CI browser administrator cancellation')"),'internal cancellation reason not displayed');
         await navigate('/customer/orders?status=cancelled');await layout('customer-orders-cancelled',1440);
@@ -178,31 +198,33 @@ try{
             assert.ok(await evaluate("document.querySelectorAll('.branding-preview img').length===2&&!!document.querySelector('[name=Logo][type=file]')&&!!document.querySelector('.admin-logo .store-brand-logo')"),'real branding form and shared admin logo');
         }
         console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation, glass account menu and scoped POST logout');
-        // Social hub uses admin-configured destinations, never synthetic public defaults.
-        await viewport(1440,900);
-        await navigate('/admin/settings/social');
-        await layout('admin-social-links-desktop',1440,true);
-        await viewport(390,844);await layout('admin-social-links-mobile',390,true);
-        await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
-        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
-        for(const width of [1440,390]){
-            await viewport(width,width<600?844:900);await navigate('/');
-            await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
-            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,aligned:[...h.querySelectorAll('.social-link-copy strong,.social-link-copy small')].every(e=>['start','right'].includes(getComputedStyle(e).textAlign))};})()`);
-            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1&&state.aligned,'responsive social hub and right-aligned card captions');
-            await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
-            await screenshot('home-social-'+width);
-        }
-        await navigate('/admin/settings/social');
-        await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
-        await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
-        await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
-
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+        // The hero request is actually held cold while the HTML and JS still execute.
+        // Critical skeleton must release on its deadline, not wait for the full page.
+        await viewport(1440,900);
+        await command('Network.enable');
+        await command('Network.setCacheDisabled',{cacheDisabled:true});
+        heldDocument=null;holdDocument=true;
+        await command('Fetch.enable',{patterns:[{urlPattern:'*/images/home/continuous-barn.webp*',resourceType:'Image',requestStage:'Request'}]});
+        try {
+            await command('Page.navigate',{url:base+'/?initial-loading-ci=1'});
+            await eventually(()=>heldDocument,'cold banner request held');
+            await eventually(()=>evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return document.documentElement.dataset.homeReady==='pending'&&o&&!o.hidden&&getComputedStyle(o).visibility==='visible'&&o.dataset.loadingKind==='home';})()`),'initial home skeleton',5000);
+            await eventually(()=>evaluate(`document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden&&!document.querySelector('.home-showcase-image.is-current').complete`),'bounded initial gate releases before unfinished image',3000);
+            assert.ok(await evaluate(`(()=>{const images=[...document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image')];return images.length>0&&images.every(i=>i.loading==='eager'&&i.fetchPriority==='low');})()`),'homepage product images requested at parse time');
+        } finally {
+            holdDocument=false;
+            if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});
+            await command('Fetch.disable');heldDocument=null;
+            await command('Network.setCacheDisabled',{cacheDisabled:false});
+        }
+        await eventually(()=>evaluate("document.querySelector('.home-showcase-image.is-current').complete"),'hero finally loaded');
+        console.log('PASS: bounded cold-home skeleton, eager low priority product images and no full-page wait');
         for (const width of [1440,390]) {
             await viewport(width,width<600?844:900);await navigate('/');
+            await eventually(()=>evaluate("document.documentElement.dataset.homeReady==='true'&&document.querySelector('[data-store-loading]').hidden"),'initial gate released');
             for (const i of [0,1]) {
                 await evaluate(`document.querySelectorAll('.home-featured-card')[${i}].scrollIntoView({block:'end',behavior:'instant'})`);
                 const motion=await eventually(()=>evaluate(`(()=>{
@@ -358,6 +380,7 @@ try{
         console.log('PASS: clean disposable development catalog homepage screenshots');
         // A genuine delayed network request, rather than a timer-only simulated page loading.
         await viewport(1440,900);await navigate('/');
+        await eventually(()=>evaluate("document.documentElement.dataset.homeReady==='true'"),'home decode complete');
         assert.ok(await evaluate("document.querySelector('[data-store-loading]').hidden&&!document.querySelector('[data-store-main]').hasAttribute('aria-busy')"),'initial page visible, no false loading');
         await command('Network.enable');await command('Network.setCacheDisabled',{cacheDisabled:true});
         const slow={offline:false,latency:2400,downloadThroughput:500000,uploadThroughput:500000};

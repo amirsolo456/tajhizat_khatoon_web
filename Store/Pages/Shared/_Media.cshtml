@@ -6,11 +6,12 @@
     var items=albumImages.Select(x=>new {Url=x.Url,Thumbnail=x.ThumbnailUrl,Title=x.AlternativeText,Video=false,Order=x.DisplayOrder})
         .Concat(albumVideos.Select(x=>new {Url=x.Url,Thumbnail=x.PosterUrl,Title=x.Title,Video=true,Order=x.DisplayOrder})).OrderBy(x=>x.Order).ThenBy(x=>x.Video).ToList();
     var first=items.FirstOrDefault();
+    var isHome=ViewData["HomeGlass"] is true;
 }
 <div class="product-gallery" data-product-gallery="@(Model.Detail?"true":null)">
     @if(!Model.Detail&&p.CardImage is {} card)
     {
-        <div class="media real-media"><partial name="_ProductImage" model="new ProductImageView(Model.Featured?card.Url:card.ThumbnailUrl,card.AlternativeText,Model.Featured?ProductImageMode.Featured:ProductImageMode.Card)"/></div>
+        <div class="media real-media"><partial name="_ProductImage" model="new ProductImageView(Model.Featured?card.Url:card.ThumbnailUrl,card.AlternativeText,Model.Featured?ProductImageMode.Featured:ProductImageMode.Card,Lazy:!isHome)"/></div>
     }
     else if(Model.Detail&&first is not null)
     {

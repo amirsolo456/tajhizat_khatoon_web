@@ -3,6 +3,36 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const visible = () => document.visibilityState === 'visible';
 const hero = document.querySelector('[data-hero-carousel]');
 const showcase = document.querySelector('[data-home-showcase]');
+// Decode only the first viewport for the initial gate. The eight homepage product
+// images are requested eagerly at low priority in the markup, not on scroll.
+// No wait for below-fold images, videos, external seals, or subsequent banners.
+function decodeWithin(images, limit) {
+    if (!images.length) return Promise.resolve();
+    let timer;
+    return Promise.race([
+        Promise.all(images.map(image => {
+            if (typeof image.decode !== 'function') return Promise.resolve();
+            return image.decode().catch(() => {});
+        })),
+        new Promise(resolve => { timer = setTimeout(resolve, limit); })
+    ]).finally(() => clearTimeout(timer));
+}
+const inViewport = element => {
+    const rect = element.getBoundingClientRect();
+    return rect.bottom > 0 && rect.top < document.documentElement.clientHeight &&
+        rect.right > 0 && rect.left < document.documentElement.clientWidth;
+};
+const firstScene = showcase?.querySelector('.home-showcase-image.is-current');
+const criticalImages = [firstScene, ...document.querySelectorAll(
+    '.home-categories img, .home-featured-card img, .home-products .product-card img'
+)].filter(image => image && image.getAttribute('src') && (image === firstScene || inViewport(image)));
+for (const image of criticalImages) image.loading = 'eager';
+document.documentElement.dataset.homeReady = 'pending';
+const homeReady = decodeWithin(criticalImages, 1400).then(() => {
+    document.documentElement.dataset.homeReady = 'true';
+    document.dispatchEvent(new Event('khatoon:home-ready'));
+});
+
 if (hero) {
     const slides = [...hero.querySelectorAll('[data-hero-slide]')];
     const dots = [...hero.querySelectorAll('[data-hero-dot]')];
@@ -101,75 +131,57 @@ if (categories) {
     }, 6000);
 }
 
-// Reveal the large featured cards once as they enter the viewport. No hidden
-// markup or scroll listeners: if JS/animation is unavailable all cards stay visible.
-if ('IntersectionObserver' in window && typeof Element.prototype.animate === 'function' && !reduced.matches) {
-    const cards = [...document.querySelectorAll('.home-featured-card')];
-    const running = new Map();
-    const observer = new IntersectionObserver(entries => {
-        for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            const card = entry.target;
-            observer.unobserve(card);
-            if (reduced.matches || card.contains(document.activeElement)) continue;
-            const rect = card.getBoundingClientRect();
-            // Keep the entire moving card within the page, including at 320px.
-            const gutter = Math.max(0, Math.min(rect.left, document.documentElement.clientWidth - rect.right) - 2);
-            const distance = Math.min(64, gutter);
-            const x = cards.indexOf(card) % 2 === 0 ? distance : -distance;
-            const animation = card.animate([
-                {transform: `translate(${x}px, 16px)`, opacity: .18},
-                {transform: 'translate(0px, 0px)', opacity: 1}
-            ], {duration: 580, easing: 'cubic-bezier(.18,.72,.24,1)'});
-            running.set(card, animation);
-            const clear = () => running.delete(card);
-            animation.onfinish = clear;
-            animation.oncancel = clear;
-        }
-    }, {threshold: .12});
-    for (const card of cards) {
-        // Already visible content should never disappear on initial load.
-        if (card.getBoundingClientRect().top >= document.documentElement.clientHeight) observer.observe(card);
-        card.addEventListener('focusin', () => { observer.unobserve(card); running.get(card)?.cancel(); });
-    }
-    reduced.addEventListener('change', () => {
-        if (!reduced.matches) return;
-        observer.disconnect();
-        for (const animation of running.values()) animation.cancel();
-        running.clear();
-    });
-}
-
-// The ordinary homepage cards rise from below, staggered across each row.
-// Observe only initially offscreen cards; no hidden markup / scroll handler.
-if ('IntersectionObserver' in window && typeof Element.prototype.animate === 'function' && !reduced.matches) {
-    const cards=[...document.querySelectorAll('.home-products .product-card')];
-    const running=new Map();
-    const observer=new IntersectionObserver(entries=>{
-        const entering=entries.filter(e=>e.isIntersecting).sort((a,b)=>cards.indexOf(a.target)-cards.indexOf(b.target));
-        for(const entry of entering){
-            const card=entry.target;
-            observer.unobserve(card);
-            if(reduced.matches||card.contains(document.activeElement))continue;
-            const cols=getComputedStyle(card.parentElement).gridTemplateColumns.split(' ').length;
-            const delay=(cards.indexOf(card)%Math.max(1,cols))*85;
-            const animation=card.animate([
-                {transform:'translateY(28px)',opacity:.2},
-                {transform:'translateY(0px)',opacity:1}
-            ],{duration:480,delay,easing:'cubic-bezier(.18,.72,.24,1)',fill:'backwards'});
+// One-time entrance: prefetch happens at parse time, and motion starts only
+// after the image is decoded (or a short deadline). Neither JS nor a failed
+// network request may leave content permanently invisible.
+function revealCards(selector, featured) {
+    if (!('IntersectionObserver' in window) || typeof Element.prototype.animate !== 'function' || reduced.matches) return;
+    const cards = [...document.querySelectorAll(selector)];
+    const running = new Map(), pending = new Set();
+    function reveal(card, initial) {
+        if (pending.has(card)) return;
+        pending.add(card);
+        const image = card.querySelector('img.product-image');
+        const ready = image ? decodeWithin([image], 650) : Promise.resolve();
+        void Promise.all([homeReady,ready]).then(() => {
+            if (!pending.delete(card) || reduced.matches || !visible() ||
+                !inViewport(card) || card.contains(document.activeElement)) return;
+            let animation;
+            if (featured) {
+                const rect=card.getBoundingClientRect();
+                const gutter=Math.max(0,Math.min(rect.left,document.documentElement.clientWidth-rect.right)-2);
+                const x=Math.min(64,gutter)*(cards.indexOf(card)%2===0?1:-1);
+                animation=card.animate([
+                    {transform: `translate(${x}px, 16px)`,opacity:initial ? .85 : .18},
+                    {transform:'translate(0px, 0px)',opacity:1}
+                ],{duration:580,easing:'cubic-bezier(.18,.72,.24,1)'});
+            } else {
+                const cols=getComputedStyle(card.parentElement).gridTemplateColumns.split(' ').length;
+                const delay=(cards.indexOf(card)%Math.max(1,cols))*85;
+                animation=card.animate([
+                    {transform:'translateY(28px)',opacity:initial ? .85 : .2},
+                    {transform:'translateY(0px)',opacity:1}
+                ],{duration:480,delay,easing:'cubic-bezier(.18,.72,.24,1)',fill:'backwards'});
+            }
             running.set(card,animation);
             const clear=()=>running.delete(card);
             animation.onfinish=clear;animation.oncancel=clear;
-        }
+        });
+    }
+    const observer=new IntersectionObserver(entries=>{
+        const entering=entries.filter(e=>e.isIntersecting).sort((a,b)=>cards.indexOf(a.target)-cards.indexOf(b.target));
+        for(const entry of entering){observer.unobserve(entry.target);reveal(entry.target,false);}
     },{threshold:.12});
     for(const card of cards){
-        if(card.getBoundingClientRect().top>=document.documentElement.clientHeight)observer.observe(card);
-        card.addEventListener('focusin',()=>{observer.unobserve(card);running.get(card)?.cancel();});
+        if(inViewport(card)) reveal(card,true);else observer.observe(card);
+        card.addEventListener('focusin',()=>{observer.unobserve(card);pending.delete(card);running.get(card)?.cancel();});
     }
     reduced.addEventListener('change',()=>{
         if(!reduced.matches)return;
-        observer.disconnect();
+        observer.disconnect();pending.clear();
         for(const animation of running.values())animation.cancel();
         running.clear();
     });
 }
+revealCards('.home-featured-card',true);
+revealCards('.home-products .product-card',false);
