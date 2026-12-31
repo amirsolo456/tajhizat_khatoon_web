@@ -360,6 +360,11 @@ try{
     assert.equal(await evaluate("document.querySelector('#product-specifications').hidden"),false);
     await navigate('/product/ci-c-test');
     const changedVariant=await evaluate("document.querySelector('[data-detail-variant]:not([aria-pressed=true])').dataset.detailVariant");
+    const presentVariant=await evaluate("document.querySelector('[data-detail-variant][aria-pressed=true]').dataset.detailVariant");
+    await evaluate("document.querySelector('#quantity').value='0';true");
+    await click('[data-detail-variant="'+changedVariant+'"]');
+    assert.equal(await evaluate("document.querySelector('#variantId').value"),presentVariant,'invalid quantity cannot silently change submitted SKU');
+    await evaluate("document.querySelector('#quantity').value='1';true");
     await click('[data-detail-variant="'+changedVariant+'"]');
     await eventually(()=>evaluate("new URLSearchParams(location.search).get('variantId')==="+JSON.stringify(changedVariant)+"&&document.readyState==='complete'"),'actual variant quote updates');
     assert.equal(await evaluate("document.querySelector('[data-detail-variant][aria-pressed=true]').dataset.detailVariant"),changedVariant);

@@ -19,6 +19,8 @@ if(form){
         options.hidden=false;
         options.querySelectorAll('[data-detail-variant]').forEach(button=>button.addEventListener('click',()=>{
             if(submitting||select.value===button.dataset.detailVariant)return;
+            // Do not change the submitted SKU behind an invalid quantity or stale displayed quote.
+            if(!quantity.reportValidity())return;
             select.value=button.dataset.detailVariant;form.requestSubmit(quote);
         }));
     }
@@ -35,7 +37,11 @@ if(form){
         if(submitting){event.preventDefault();return;}
         submitting=true;form.setAttribute('aria-busy','true');
     });
-    window.addEventListener('pageshow',()=>{submitting=false;form.removeAttribute('aria-busy');sync();});
+    window.addEventListener('pageshow',()=>{
+        submitting=false;form.removeAttribute('aria-busy');
+        if(select&&options){const shown=options.querySelector('[aria-pressed=true]');if(shown)select.value=shown.dataset.detailVariant;}
+        sync();
+    });
     sync();
 }
 const tabs=document.querySelector('[data-detail-tabs]');
