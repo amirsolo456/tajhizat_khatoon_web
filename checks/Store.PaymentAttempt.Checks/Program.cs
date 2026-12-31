@@ -32,9 +32,9 @@ try
     // Populate predecessor schema first: the new table must be additive.
     var migrator=setup.GetService<IMigrator>();
     var migrations=setup.Database.GetMigrations().ToArray();
-    Check(migrations.Last()=="20270101040000_AddPaymentApplicationEvidence","payment application migration is latest");
-    await migrator.MigrateAsync(migrations[^3]);
-    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence"}),"predecessor schema has only intended payment migrations pending");
+    Check(migrations.TakeLast(4).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods"}),"exact review, payment foundation, and additive delivery migration chain");
+    await migrator.MigrateAsync("20270101020000_AddProductReviews");
+    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods"}),"predecessor schema has only intended payment and delivery migrations pending");
     var customer=new Customer {Phone="+989120000001",Name="Private Fixture",DisplayName="Public Fixture",DisplayNameConsentUtc=now,DisplayNameDecisionUtc=now};
     var product=new Product {PersianName="fixture",Slug="payment-upgrade-review",IsPublished=true};
     setup.Products.Add(product);
@@ -60,6 +60,7 @@ try
     var reviewVersion=review.RowVersion.ToArray();
     await setup.Database.MigrateAsync();
     Check(!(await setup.Database.GetPendingMigrationsAsync()).Any(),"additive migration completes on populated predecessor DB");
+    Check(!await setup.DeliveryMethods.AnyAsync()&&!await setup.DeliveryCoverages.AnyAsync(),"delivery settings start empty, no fictional rates");
     Check((await setup.Database.GetAppliedMigrationsAsync()).Take(oldHistory.Length).SequenceEqual(oldHistory),"existing migration history preserved");
     Check(await setup.Orders.CountAsync()==orders.Length && await setup.Customers.CountAsync()==1 &&
         await setup.Carts.CountAsync()==1 && await setup.PaymentAttempts.CountAsync()==0,"existing business rows preserved and attempts initially empty");
