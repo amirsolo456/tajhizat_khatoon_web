@@ -24,17 +24,20 @@
     }
     function beginNavigation(url) {
         clearNavigation();
+        if (document.visibilityState !== 'visible') return;
         overlay.dataset.loadingKind = routeKind(url.pathname.toLowerCase());
+        const header = document.querySelector('body > header');
+        const top = header ? Math.max(0, Math.min(innerHeight, header.getBoundingClientRect().bottom)) : 0;
+        overlay.style.setProperty('--store-loading-top', `${Math.round(top)}px`);
+        // Arm a CSS-delayed visual state while this document is still active;
+        // browsers may suspend task timers once a native navigation starts.
+        overlay.hidden = false;
         showTimer = setTimeout(() => {
-            if (document.visibilityState !== 'visible') return;
-            const header = document.querySelector('body > header');
-            const top = header ? Math.max(0, Math.min(innerHeight, header.getBoundingClientRect().bottom)) : 0;
-            overlay.style.setProperty('--store-loading-top', `${Math.round(top)}px`);
-            overlay.hidden = false;
+            if (document.visibilityState !== 'visible' || overlay.hidden) return;
             if (!main.hasAttribute('aria-busy')) {main.setAttribute('aria-busy','true');busyOwned = true;}
             status.textContent = 'در حال بارگذاری صفحه…';
-            clearTimer = setTimeout(clearNavigation, maxWait);
         }, wait);
+        clearTimer = setTimeout(clearNavigation, maxWait);
     }
     function nativeUrl(href) {
         try {

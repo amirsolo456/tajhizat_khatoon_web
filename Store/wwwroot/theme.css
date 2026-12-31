@@ -824,6 +824,8 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 /* Shared storefront skeleton. It appears only for genuine slow navigation/media,
    never hides the server-rendered page in the no-JavaScript case, and never handles POST. */
 .store-loading[hidden]{display:none!important}
+.store-loading:not([hidden]){visibility:hidden;animation:store-overlay-reveal 0s linear .18s forwards}
+@keyframes store-overlay-reveal{to{visibility:visible}}
 .store-loading{--skeleton-surface:#edf3ef;--skeleton-base:#dce7df;--skeleton-light:#f7faf8;position:fixed;inset:var(--store-loading-top,0px) 0 0;z-index:4;overflow:hidden;background:var(--background);pointer-events:none;color:var(--dark)}
 .home-glass .store-loading,.store-loading[data-loading-kind="home"],.store-loading[data-loading-kind="detail"],.store-loading[data-loading-kind="cart"],.store-loading[data-loading-kind="auth"]{--skeleton-surface:#263322;--skeleton-base:#35422f;--skeleton-light:#48583d;background:#1B2316;color:white}
 .store-loading[data-loading-kind="catalog"]{--skeleton-surface:#edf3ef;--skeleton-base:#dce7df;--skeleton-light:#f7faf8;background:var(--background);color:var(--dark)}

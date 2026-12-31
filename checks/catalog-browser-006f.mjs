@@ -176,27 +176,33 @@ try{
         }finally{await command('Network.emulateNetworkConditions',normal);await command('Network.setCacheDisabled',{cacheDisabled:false});}
         // Hold the real document request at the network boundary. Chrome's ordinary
         // throttling can leave localhost document navigations too quick to observe.
-        async function heldNavigation(selector,path,kind,screenshotName){
+        async function heldNavigation(selector,path,kind){
+            // CDP Runtime.evaluate may wait for the next document while a native
+            // document request is held. Observe the actual visible state in the
+            // old document and verify its record after the browser commits.
+            await evaluate(`(()=>{sessionStorage.removeItem('khatoon-skeleton-ci');const o=document.querySelector('[data-store-loading]');const record=()=>{if(!o.hidden&&getComputedStyle(o).visibility==='visible'&&getComputedStyle(o).display!=='none'){sessionStorage.setItem('khatoon-skeleton-ci',o.dataset.loadingKind);}};o.addEventListener('animationend',record);new MutationObserver(record).observe(document.querySelector('[data-store-main]'),{attributes:true,attributeFilter:['aria-busy']});return true;})()`);
             heldDocument=null;holdDocument=true;
             await command('Fetch.enable',{patterns:[{urlPattern:base+path,resourceType:'Document',requestStage:'Request'}]});
             try{
                 await click(selector);
                 await eventually(()=>heldDocument,'native document request held');
-                try{
-                    await eventually(()=>evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return !!o&&!o.hidden&&o.dataset.loadingKind===${JSON.stringify(kind)}&&document.querySelector('[data-store-main]').getAttribute('aria-busy')==='true';})()`),'slow '+kind+' navigation skeleton');
-                }catch(e){console.error('Navigation skeleton diagnostics',await evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return {url:location.href,visibility:document.visibilityState,hidden:o?.hidden,kind:o?.dataset.loadingKind,aria:document.querySelector('[data-store-main]')?.getAttribute('aria-busy'),status:document.querySelector('[data-store-loading-status]')?.textContent};})()`));throw e;}
-                await screenshot(screenshotName);
+                // The old document remains displayed during this truly delayed response.
+                await delay(1100);
             }finally{
                 holdDocument=false;
                 if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});
                 await command('Fetch.disable');heldDocument=null;
             }
+            await eventually(()=>evaluate("document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'destination loaded and placeholder cleared');
+            const marker=await evaluate("sessionStorage.getItem('khatoon-skeleton-ci')");
+            assert.equal(marker,kind,'old page showed actual skeleton while document request was delayed');
+            await evaluate("sessionStorage.removeItem('khatoon-skeleton-ci')");
         }
-        await heldNavigation('.home-all-products','/products*','catalog','skeleton-catalog-desktop');
-        await eventually(()=>evaluate("location.pathname==='/products'&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'catalog loaded and placeholder cleared');
+        await heldNavigation('.home-all-products','/products*','catalog');
+        assert.equal(await evaluate('location.pathname'),'/products');
         await viewport(390,844);
-        await heldNavigation('.product-card-link','/product/*','detail','skeleton-detail-mobile');
-        await eventually(()=>evaluate("location.pathname.startsWith('/product/')&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'detail loaded and placeholder cleared');
+        await heldNavigation('.product-card-link','/product/*','detail');
+        assert.ok(await evaluate("location.pathname.startsWith('/product/')"));
         console.log('PASS: genuine slow image and native page navigation skeleton, desktop/mobile, stable dimensions, reduced motion and final content');
         for(const width of [1440,390]){
             await viewport(width,width<600?844:1000);await navigate('/product/shears-500');
