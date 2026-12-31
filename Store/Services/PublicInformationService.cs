@@ -62,7 +62,7 @@ public sealed class PublicInformationService(KhatoonDbContext db)
         !value.Any(c=>c is '\u202A' or '\u202B' or '\u202C' or '\u202D' or '\u202E' or '\u2066' or '\u2067' or '\u2068' or '\u2069');
     public async Task<PublicInformationResult> SaveAsync(PublicInformationDefinition definition,PublicInformationInput input,PublicInformationAction action,long adminId,CancellationToken ct)
     {
-        if(adminId<=0||!await db.AdminUsers.AsNoTracking().AnyAsync(x=>x.Id==adminId,ct))
+        if(adminId<=0||!await db.Set<AdminUser>().AsNoTracking().AnyAsync(x=>x.Id==adminId,ct))
             return new(PublicInformationOutcome.Forbidden,"هویت مدیر معتبر نیست.");
         if(!Enum.IsDefined(action)||PublicInformationCatalog.Find(definition.Slug)!=definition)
             return new(PublicInformationOutcome.NotFound,"صفحه پیدا نشد.");
