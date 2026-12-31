@@ -1,0 +1,10 @@
+<p class="glass-dropdown-item glass-dropdown-heading glass-dropdown-caption store-account-caption">
+    <span class="glass-dropdown-icon"><partial name="_HomeIcon" model='("account")'/></span>
+    <span class="glass-dropdown-label">حساب کاربری</span>
+</p>
+<a class="glass-dropdown-item" href="/customer/orders"><span class="glass-dropdown-icon"><partial name="_HomeIcon" model='("list")'/></span><span class="glass-dropdown-label">سفارش‌های من</span></a>
+<a class="glass-dropdown-item" href="/customer/addresses"><span class="glass-dropdown-icon"><partial name="_HomeIcon" model='("book")'/></span><span class="glass-dropdown-label">آدرس‌های من</span></a>
+<a class="glass-dropdown-item" href="/customer"><span class="glass-dropdown-icon"><partial name="_HomeIcon" model='("account")'/></span><span class="glass-dropdown-label">اطلاعات حساب</span></a>
+<form method="post" asp-page="/Customer/Logout" asp-antiforgery="true" class="glass-dropdown-form">
+    <button class="glass-dropdown-item" type="submit"><span class="glass-dropdown-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" aria-hidden="true" focusable="false"><path d="M10 4H4v16h6M10 12h10m-4-4 4 4-4 4"/></svg></span><span class="glass-dropdown-label">خروج از حساب</span></button>
+</form>

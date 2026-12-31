@@ -10,7 +10,7 @@ if(sharedHeader){
 
 // Native details keeps links and POST logout usable without script. Close on
 // outside interaction, Escape or keyboard focus leaving the disclosure.
-for(const menu of document.querySelectorAll('[data-store-account-menu],[data-store-category-menu]')){
+for(const menu of document.querySelectorAll('[data-store-dropdown]')){
     const summary=menu.querySelector('summary');
     const closeOutside=event=>{
         if(menu.open&&!menu.contains(event.target))menu.open=false;
@@ -24,16 +24,16 @@ for(const menu of document.querySelectorAll('[data-store-account-menu],[data-sto
         if(event.key==='Escape'&&menu.open){menu.open=false;summary.focus();}
     });
     window.addEventListener('pageshow',()=>{menu.open=false;});
-    // Fit the compact category panel inside the viewport even when the summary is
+    // Fit the shared glass panel inside the viewport even when the summary is
     // near the left/right edge in narrow RTL layouts. Native details remains usable.
-    const panel=menu.querySelector('[data-category-menu-panel]');
+    const panel=menu.querySelector('[data-glass-dropdown-panel]');
     if(panel){
         const fit=()=>{
             if(!menu.open)return;
-            panel.style.removeProperty('--category-menu-shift');
+            panel.style.removeProperty('--glass-dropdown-shift');
             const r=panel.getBoundingClientRect(),width=document.documentElement.clientWidth;
             const shift=r.left<8?8-r.left:r.right>width-8?width-8-r.right:0;
-            if(shift)panel.style.setProperty('--category-menu-shift',shift+'px');
+            if(shift)panel.style.setProperty('--glass-dropdown-shift',shift+'px');
         };
         menu.addEventListener('toggle',fit);
         window.addEventListener('resize',fit,{passive:true});

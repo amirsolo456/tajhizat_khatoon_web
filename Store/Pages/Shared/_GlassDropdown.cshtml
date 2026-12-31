@@ -1,0 +1,30 @@
+@model HeaderDropdownView
+@{
+    var category=Model.Kind==HeaderDropdownKind.Category;
+    var kind=category?"category":"account";
+    var label=category?"دسته‌بندی‌ها":"حساب کاربری";
+    var categories=Model.Categories??Array.Empty<Category>();
+}
+<details class="glass-dropdown @(category?"home-nav-categories":"store-account-menu")" data-store-dropdown="@kind">
+    <summary class="glass-dropdown-trigger @(category?"":"store-account-trigger")" aria-label="@label" title="@label">
+        @if(category)
+        {
+            <span>@label</span>
+        }
+        else
+        {
+            <partial name="_HomeIcon" model='("account")'/><span class="home-visually-hidden">@label</span>
+        }
+        <svg class="glass-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" aria-hidden="true" focusable="false"><path d="M5 14l7-7 7 7"/></svg>
+    </summary>
+    <div class="glass-dropdown-panel @(category?"home-nav-menu":"store-account-dropdown")" data-glass-dropdown-panel>
+        @if(category)
+        {
+            <partial name="_CategoryMenuItems" model="categories"/>
+        }
+        else
+        {
+            <partial name="_AccountMenuItems"/>
+        }
+    </div>
+</details>

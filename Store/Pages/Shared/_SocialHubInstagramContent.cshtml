@@ -1,0 +1,14 @@
+@model bool
+<div class="social-instagram-copy">
+    <span class="social-app-icon social-icon-instagram"><img src="/images/social/instagram.svg" alt="" width="42" height="42" loading="lazy"/></span>
+    <h3>فروشگاه خاتون در اینستاگرام</h3>
+    <p>@(Model?"تخفیف‌ها و تازه‌ترین محصولات را در اینستاگرام ببینید.":"تخفیف‌ها و تازه‌ترین محصولات؛ لینک رسمی اینستاگرام خاتون به‌زودی در همین بخش فعال می‌شود.")</p>
+    @if(Model)
+    {
+        <span class="social-instagram-cta">دنبال کردن در اینستاگرام <span aria-hidden="true">←</span></span>
+    }
+    else
+    {
+        <span class="social-instagram-cta social-cta-unavailable">لینک اینستاگرام به‌زودی</span>
+    }
+</div>

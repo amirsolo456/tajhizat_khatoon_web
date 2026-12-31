@@ -8,6 +8,7 @@ on:
       - 'checks/Store.Session.Checks/**'
       - 'scripts/Initialize-PersistentSession.ps1'
       - '.github/workflows/persistent-session.yml'
+      - '.github/workflows/store-verification.yml'
   workflow_dispatch:
 permissions:
   contents: read
