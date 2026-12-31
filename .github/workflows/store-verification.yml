@@ -218,6 +218,10 @@ jobs:
   windows-localdb-upgrade:
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        review_path: [separate, combined]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -234,6 +238,8 @@ jobs:
           if ($errors) { $errors | Format-List; throw 'Invalid rehearsal launcher' }
       - name: Exercise local backup, fresh restore, and in-place migration
         shell: powershell
+        env:
+          KHATOON_CI_REVIEW_PATH: ${{ matrix.review_path }}
         run: |
           $ErrorActionPreference = 'Stop'
           $localdb = Get-Command SqlLocalDB.exe -ErrorAction SilentlyContinue
@@ -334,43 +340,64 @@ jobs:
             [void]$cmd.ExecuteNonQuery()
           } finally { $connection.Dispose() }
 
-          # Prove the default new wrapper rehearses without applying the original disposable LocalDB.
-          & .\scripts\Upgrade-LocalMain010DisplayName.ps1
-          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
-          try {
-            $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 11 OR COL_LENGTH('dbo.Customers','DisplayName') IS NOT NULL THROW 51000, 'Default rehearsal unexpectedly changed original', 1;"
-            [void]$cmd.ExecuteNonQuery()
-          } finally { $connection.Dispose() }
-          & .\scripts\Upgrade-LocalMain010DisplayName.ps1 -ApplyToMain
-          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
-          try {
-            $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 12 OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND DisplayName IS NULL AND DisplayNameConsentUtc IS NULL AND DisplayNameDecisionUtc IS NULL) OR EXISTS (SELECT 1 FROM dbo.Customers WHERE DisplayName IS NOT NULL OR DisplayNameConsentUtc IS NOT NULL OR DisplayNameDecisionUtc IS NOT NULL) THROW 51000, 'Display-name migration changed a private profile or backfilled consent', 1;"
-            [void]$cmd.ExecuteNonQuery()
-          } finally { $connection.Dispose() }
-          # Exercise actual review wrapper on the original disposable LocalDB only.
-          # Consent already present before review migration must remain exactly as it was.
-          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
-          try {
-            $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "UPDATE dbo.Customers SET DisplayName=N'CI Reviewer', DisplayNameConsentUtc=CONVERT(datetime2,'2026-01-01T10:00:00'), DisplayNameDecisionUtc=CONVERT(datetime2,'2026-01-01T10:00:00') WHERE Phone='+989120000099';"
-            [void]$cmd.ExecuteNonQuery()
-          } finally { $connection.Dispose() }
-          & .\scripts\Upgrade-LocalMain010Reviews.ps1
-          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
-          try {
-            $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 12 OR OBJECT_ID('dbo.ProductReviews','U') IS NOT NULL THROW 51000, 'Default review rehearsal modified original', 1;"
-            [void]$cmd.ExecuteNonQuery()
-          } finally { $connection.Dispose() }
-          & .\scripts\Upgrade-LocalMain010Reviews.ps1 -ApplyToMain
-          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
-          try {
-            $connection.Open(); $cmd = $connection.CreateCommand()
-            $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 13 OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND DisplayName=N'CI Reviewer' AND DisplayNameConsentUtc=CONVERT(datetime2,'2026-01-01T10:00:00') AND DisplayNameDecisionUtc=CONVERT(datetime2,'2026-01-01T10:00:00')) THROW 51000, 'Review migration changed customer identity or consent', 1; IF OBJECT_ID('dbo.ProductReviews','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20270101020000_AddProductReviews') THROW 51000, 'Missing additive review table', 1; IF EXISTS (SELECT 1 FROM dbo.ProductReviews) THROW 51000, 'Unexpected synthetic review rows', 1; IF (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('CK_ProductReviews_Rating','CK_ProductReviews_Status','CK_ProductReviews_Text') AND is_disabled=0 AND is_not_trusted=0)<>3 THROW 51000, 'Review check constraints missing or untrusted', 1; IF (SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('FK_ProductReviews_Customers','FK_ProductReviews_Products','FK_ProductReviews_AdminUsers') AND is_disabled=0 AND is_not_trusted=0 AND delete_referential_action=0)<>3 THROW 51000, 'Review foreign keys missing or unsafe', 1; IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='IX_ProductReviews_CustomerId_ProductId' AND is_unique=1 AND is_disabled=0) THROW 51000, 'Review uniqueness missing', 1; IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='RowVersion' AND system_type_id=189 AND is_nullable=0) THROW 51000, 'Review rowversion missing', 1;"
-            [void]$cmd.ExecuteNonQuery()
-          } finally { $connection.Dispose() }
+          if ($env:KHATOON_CI_REVIEW_PATH -eq 'combined') {
+            # Starting at the exact 009Social history (11), one reviewed wrapper
+            # rehearses both additive migrations on a fresh copy without changing main.
+            & .\scripts\Upgrade-LocalMain010Reviews.ps1
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 11 OR COL_LENGTH('dbo.Customers','DisplayName') IS NOT NULL OR OBJECT_ID('dbo.ProductReviews','U') IS NOT NULL OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND IsActive=1) THROW 51000, 'Combined default rehearsal changed original', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            & .\scripts\Upgrade-LocalMain010Reviews.ps1 -ApplyToMain
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 13 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20270101010000_AddCustomerDisplayName') OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND IsActive=1 AND DisplayName IS NULL AND DisplayNameConsentUtc IS NULL AND DisplayNameDecisionUtc IS NULL) OR EXISTS (SELECT 1 FROM dbo.Customers WHERE DisplayName IS NOT NULL OR DisplayNameConsentUtc IS NOT NULL OR DisplayNameDecisionUtc IS NOT NULL) THROW 51000, 'Combined migration changed private identity or backfilled public consent', 1; IF OBJECT_ID('dbo.ProductReviews','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20270101020000_AddProductReviews') THROW 51000, 'Missing additive review table', 1; IF EXISTS (SELECT 1 FROM dbo.ProductReviews) THROW 51000, 'Unexpected synthetic review rows', 1; IF (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('CK_ProductReviews_Rating','CK_ProductReviews_Status','CK_ProductReviews_Text') AND is_disabled=0 AND is_not_trusted=0)<>3 THROW 51000, 'Review check constraints missing or untrusted', 1; IF (SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('FK_ProductReviews_Customers','FK_ProductReviews_Products','FK_ProductReviews_AdminUsers') AND is_disabled=0 AND is_not_trusted=0 AND delete_referential_action=0)<>3 THROW 51000, 'Review foreign keys missing or unsafe', 1; IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='IX_ProductReviews_CustomerId_ProductId' AND is_unique=1 AND is_disabled=0) THROW 51000, 'Review uniqueness missing', 1; IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='RowVersion' AND system_type_id=189 AND is_nullable=0) THROW 51000, 'Review rowversion missing', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            Write-Host 'PASS: combined 11-to-13 LocalDB default rehearsal left original unchanged, apply preserved private customer data with null consent and empty reviews.'
+          } elseif ($env:KHATOON_CI_REVIEW_PATH -eq 'separate') {
+            # Prove the default new wrapper rehearses without applying the original disposable LocalDB.
+            & .\scripts\Upgrade-LocalMain010DisplayName.ps1
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 11 OR COL_LENGTH('dbo.Customers','DisplayName') IS NOT NULL THROW 51000, 'Default rehearsal unexpectedly changed original', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            & .\scripts\Upgrade-LocalMain010DisplayName.ps1 -ApplyToMain
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 12 OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND DisplayName IS NULL AND DisplayNameConsentUtc IS NULL AND DisplayNameDecisionUtc IS NULL) OR EXISTS (SELECT 1 FROM dbo.Customers WHERE DisplayName IS NOT NULL OR DisplayNameConsentUtc IS NOT NULL OR DisplayNameDecisionUtc IS NOT NULL) THROW 51000, 'Display-name migration changed a private profile or backfilled consent', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            # Exercise actual review wrapper on the original disposable LocalDB only.
+            # Consent already present before review migration must remain exactly as it was.
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "UPDATE dbo.Customers SET DisplayName=N'CI Reviewer', DisplayNameConsentUtc=CONVERT(datetime2,'2026-01-01T10:00:00'), DisplayNameDecisionUtc=CONVERT(datetime2,'2026-01-01T10:00:00') WHERE Phone='+989120000099';"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            & .\scripts\Upgrade-LocalMain010Reviews.ps1
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 12 OR OBJECT_ID('dbo.ProductReviews','U') IS NOT NULL THROW 51000, 'Default review rehearsal modified original', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            & .\scripts\Upgrade-LocalMain010Reviews.ps1 -ApplyToMain
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 13 OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND DisplayName=N'CI Reviewer' AND DisplayNameConsentUtc=CONVERT(datetime2,'2026-01-01T10:00:00') AND DisplayNameDecisionUtc=CONVERT(datetime2,'2026-01-01T10:00:00')) THROW 51000, 'Review migration changed customer identity or consent', 1; IF OBJECT_ID('dbo.ProductReviews','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20270101020000_AddProductReviews') THROW 51000, 'Missing additive review table', 1; IF EXISTS (SELECT 1 FROM dbo.ProductReviews) THROW 51000, 'Unexpected synthetic review rows', 1; IF (SELECT COUNT(*) FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('CK_ProductReviews_Rating','CK_ProductReviews_Status','CK_ProductReviews_Text') AND is_disabled=0 AND is_not_trusted=0)<>3 THROW 51000, 'Review check constraints missing or untrusted', 1; IF (SELECT COUNT(*) FROM sys.foreign_keys WHERE parent_object_id=OBJECT_ID('dbo.ProductReviews') AND name IN ('FK_ProductReviews_Customers','FK_ProductReviews_Products','FK_ProductReviews_AdminUsers') AND is_disabled=0 AND is_not_trusted=0 AND delete_referential_action=0)<>3 THROW 51000, 'Review foreign keys missing or unsafe', 1; IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='IX_ProductReviews_CustomerId_ProductId' AND is_unique=1 AND is_disabled=0) THROW 51000, 'Review uniqueness missing', 1; IF NOT EXISTS (SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.ProductReviews') AND name='RowVersion' AND system_type_id=189 AND is_nullable=0) THROW 51000, 'Review rowversion missing', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            Write-Host 'PASS: separate 11-to-12-to-13 LocalDB migration preserved existing display-name consent and empty reviews.'
+          } else { throw 'Unexpected CI review migration path' }
           # Exercise the actual launcher on the last fresh restored review copy.
           $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
           try {

@@ -136,7 +136,7 @@ try {
     Invoke-Dotnet @('restore',$project)
     Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
     if ($TargetPhase -eq '010DisplayName' -and $beforeHistory.Count -lt 11) { throw 'Complete reviewed 009Social migration before adding customer display names.' }
-    if ($TargetPhase -eq '010Reviews' -and $beforeHistory.Count -lt 12) { throw 'Complete reviewed 010DisplayName migration before adding customer reviews.' }
+    if ($TargetPhase -eq '010Reviews' -and $beforeHistory.Count -lt 11) { throw 'Complete reviewed 009Social migration before adding customer display names and reviews.' }
     $before = RowCounts $main
     $customerFingerprint = $null
     if ($TargetPhase -in @('010DisplayName','010Reviews')) { $customerFingerprint = CustomerFingerprint $main ($beforeHistory.Count -ge 12) }

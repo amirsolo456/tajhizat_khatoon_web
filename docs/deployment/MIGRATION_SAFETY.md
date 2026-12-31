@@ -86,3 +86,7 @@ The `20261231132000_AddStoreBranding` migration creates only the singleton brand
 ## 010-C customer display name (after 009Social)
 
 Use the explicit local-only wrapper `scripts/Upgrade-LocalMain010DisplayName.ps1` without `-ApplyToMain` first. The restored copy must preserve all private customer fields and leave new display-name/consent/decision fields NULL for existing customers. Only after separate approval may the wrapper target original LOCALDB. See docs/phases/010-C-CUSTOMER-DISPLAY-NAME.md. Production/server migration remains a separate reviewed batch; never infer public consent from a private Name.
+
+## 010-D genuine product reviews (after 009Social or 010DisplayName)
+
+Use the explicit local-only `scripts/Upgrade-LocalMain010Reviews.ps1` first without `-ApplyToMain`. It accepts exact 11 (`009Social`) or exact 12 (`010DisplayName`) history, applying any missing additive display-name migration before the new review table on a uniquely named restored copy; exact 13 is also supported for verification. The helper validates all original row counts, preserves private customer data and any existing display-name consent, leaves newly added display-name and consent fields NULL when upgrading from 11, and verifies that the new review table is empty, with trusted constraints and CHECKDB. Only after separate approval may the same wrapper with `-ApplyToMain` repeat backup/rehearsal and apply in place to original LOCALDB. Production/server migration remains a separate reviewed batch.

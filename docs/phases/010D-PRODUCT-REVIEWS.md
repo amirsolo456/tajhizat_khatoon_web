@@ -11,7 +11,7 @@
 - One database row per customer/product; serializable application lock per customer and unique index prevent duplicate races. Server-enforced 60-second submission/edit cooldown and five new reviews per rolling 24 hours; separate bounded IP POST rate policy. Withdrawal skips mutation cooldown.
  
 ## Migration and local validation
-Migration `20270101020000_AddProductReviews` follows display-name migration `20270101010000_AddCustomerDisplayName`. Additive empty table only; no review backfill and no change to products, customers, prices or orders. Existing migration guard remains enabled.
+Migration `20270101020000_AddProductReviews` follows display-name migration `20270101010000_AddCustomerDisplayName`. Additive empty table only; no review backfill and no change to products, customers, prices or orders. Existing migration guard remains enabled. The reviewed `010Reviews` wrapper accepts the exact 11-migration `009Social` history directly (it rehearses and applies both additive 12 and 13 migrations in order), the exact 12-migration display-name history, or the already-current 13-migration history. Any earlier or unexpected history is rejected. No public consent or reviews are backfilled.
  
 After stopping Visual Studio/debugging, run the reviewed script from the repository root on Windows:
  
