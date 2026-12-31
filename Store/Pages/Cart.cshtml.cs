@@ -4,8 +4,9 @@ using Store.Services;
 
 namespace Store.Pages;
 
-public sealed class CartModel(CartService cart,CartSession session,ICatalog catalog,CartPriceReview prices) : PageModel
+public sealed class CartModel(CartService cart,CartSession session,ICatalog catalog,CartPriceReview prices,OrderRehearsalPolicy orders) : PageModel
 {
+    public bool OrderRehearsalEnabled=>orders.Enabled;
     public CartView Cart {get;private set;}=new([],false,false);
     [TempData] public string? CartNotice {get;set;}
     public CartPriceState PriceState {get;private set;}=new(null,false,false,null);
@@ -18,7 +19,7 @@ public sealed class CartModel(CartService cart,CartSession session,ICatalog cata
     {
         var current=await cart.ReadAsync(HttpContext,ct);
         CartNotice=ModelState.IsValid&&prices.Acknowledge(HttpContext,current,quoteToken)
-            ?"مبلغ فعلی کالاهای سبد را بررسی و تأیید کردید. ثبت سفارش هنوز فعال نیست."
+            ?(orders.Enabled?"مبلغ فعلی کالاهای سبد تأیید شد.":"مبلغ فعلی کالاهای سبد را بررسی و تأیید کردید. ثبت سفارش هنوز فعال نیست.")
             :"قیمت، تعداد یا وضعیت سبد ممکن است تغییر کرده باشد؛ مبلغ فعلی را دوباره بررسی کنید.";
         return RedirectToPage();
     }

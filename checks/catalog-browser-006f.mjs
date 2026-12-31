@@ -66,11 +66,12 @@ async function layout(name,width,admin=false){
     const state=await evaluate(`(()=>{
         const doc=document.documentElement;
         const main=document.querySelector('main');
+        const toolbar=document.querySelector('.home-header,.storefront-light-header');
         const tables=[...document.querySelectorAll('.admin-table-wrap')];
         const fields=[...document.querySelectorAll('label[for]')];
         const ids=[...document.querySelectorAll('[id]')].map(e=>e.id).filter(Boolean);
         return {rtl:getComputedStyle(document.body).direction==='rtl',lang:doc.lang,viewport:doc.clientWidth,windowWidth:innerWidth,scroll:doc.scrollWidth,
-            mainWidth:main?.getBoundingClientRect().width,missingLabels:fields.filter(l=>!document.getElementById(l.htmlFor)).map(l=>l.htmlFor),
+            toolbarBlur:toolbar?getComputedStyle(toolbar).backdropFilter:null,mainWidth:main?.getBoundingClientRect().width,missingLabels:fields.filter(l=>!document.getElementById(l.htmlFor)).map(l=>l.htmlFor),
             duplicateIds:ids.filter((id,i)=>ids.indexOf(id)!==i),
             tables:tables.map(t=>({width:t.clientWidth,scroll:t.scrollWidth,tabindex:t.tabIndex,overflow:getComputedStyle(t).overflowX,role:t.getAttribute('role')})),
             font:[...document.fonts].some(f=>f.family.includes('Vazirmatn')&&f.status==='loaded'),
@@ -84,6 +85,7 @@ async function layout(name,width,admin=false){
     assert.deepEqual(state.duplicateIds,[],name+' unique IDs');
     assert.ok(state.font,name+' actual Vazirmatn loaded');
     assert.equal(state.adminScript,admin,name+' admin script isolated');
+    if(state.toolbarBlur!==null)assert.ok(state.toolbarBlur.includes('blur(20px)'),name+' shared frosted toolbar');
     if(admin&&width<600)assert.ok(state.mainWidth>=state.viewport-4,name+' mobile main uses full width');
     for(const table of state.tables){assert.equal(table.role,'region');assert.equal(table.tabindex,0);assert.ok(['auto','scroll'].includes(table.overflow));}
     await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
@@ -96,7 +98,31 @@ try{
     await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.method==='Fetch.requestPaused'){if(holdDocument){heldDocument=message.params.requestId;}else void command('Fetch.continueRequest',{requestId:message.params.requestId});return;}const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
-    if(process.argv.includes('--home-preview')){
+    if(process.argv.includes('--order-preview')){
+        assert.equal(process.env.Orders__EnableRehearsal,'true');
+        await viewport(1440,900);await navigate('/customer/login');
+        await evaluate("document.querySelector('[name=Phone]').value='09120000023';true");await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname==='/customer/verify'&&document.readyState==='complete'"),'rehearsal customer OTP');
+        const otp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000023 ')).at(-1)?.split(' ')[1];assert.match(otp,/^\d{6}$/);
+        await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(otp)};true`);await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'verified customer');
+        await navigate('/customer/addresses?add=true');
+        await evaluate(`(()=>{const values={Title:'CI checkout',RecipientName:'CI Test',RecipientPhone:'09120000023',Province:'Zanjan',City:'Zanjan',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values))document.querySelector('[name="Input.'+k+'"]').value=v;return true;})()`);
+        await click('.address-editor button[type="submit"]');await eventually(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('.address-card')"),'address saved');
+        const catalog=(await(await fetch(base+'/api/catalog/ci-c-test')).json()).variants.find(v=>v.sku==='CI-C-NEW');
+        await navigate('/product/ci-c-test?variantId='+catalog.id+'&quantity=1');
+        await click('#add-to-cart');await eventually(()=>evaluate("location.pathname==='/cart'&&document.readyState==='complete'"),'add order fixture');
+        await click('a[href="/cart/checkout"]');await eventually(()=>evaluate("location.pathname==='/cart/checkout'&&document.readyState==='complete'"),'checkout page');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:900);await layout('checkout-rehearsal-'+width,width);
+            const state=await evaluate(`(()=>{const h=document.querySelector('.home-header'),a=document.querySelector('.order-address-panel').getBoundingClientRect(),b=document.querySelector('.order-summary').getBoundingClientRect();return {header:getComputedStyle(h).backdropFilter,checked:!!document.querySelector('[name=addressKey]:checked'),cols:${width}>760?Math.abs(a.top-b.top)<2:b.top>=a.bottom,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            assert.ok(state.header.includes('blur(20px)')&&state.checked&&state.cols&&state.overflow<=3,'real responsive checkout with frosted header');
+        }
+        await click('.order-summary button[type="submit"]');await eventually(()=>evaluate("location.pathname.startsWith('/cart/order/')&&document.querySelector('[data-order-status]')?.dataset.orderStatus==='Reserved'"),'actual reserved receipt');
+        await layout('order-receipt-mobile',390);await viewport(1440,900);await layout('order-receipt-desktop',1440);
+        await click('.order-cancel button');await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'actual browser cancellation');
+        console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation and shared glass header');
+    } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
         for (const width of [1440,390]) {
@@ -290,12 +316,12 @@ try{
                 const r=e=>e.getBoundingClientRect(),root=document.documentElement;
                 const list=document.querySelector('.cart-products-panel'),sum=document.querySelector('.cart-price-summary'),lr=r(list),sr=r(sum);
                 const rows=[...document.querySelectorAll('.cart-line')];
-                return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('cart-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),
+                return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('cart-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),headerBlur:getComputedStyle(document.querySelector('.home-header')).backdropFilter,cover:Number.parseFloat(getComputedStyle(document.querySelector('main'),'::before').top),headerHeight:r(document.querySelector('.home-header')).height,
                     list:{left:lr.left,top:lr.top,width:lr.width,bottom:lr.bottom},summary:{left:sr.left,top:sr.top,width:sr.width},
                     rows:rows.map(c=>{const mr=r(c.querySelector('.cart-line-media')),q=[...c.querySelectorAll('.cart-quantity-control button')].map(r);return {height:r(c).height,width:r(c).width,photo:[mr.width,mr.height],qty:[q[0].width,q[1].width],total:Number(c.dataset.cartTotalIrr),remove:!!c.querySelector('button[formaction*="Remove"]')};}),
                     final:Number(sum.dataset.cartFinalIrr),checkout:document.querySelector('.cart-checkout-button')?.disabled,checkoutType:document.querySelector('.cart-checkout-button')?.type};
             })()`);
-            assert.ok(state.glass&&state.header&&state.overflow<=3&&state.rows.length===3&&state.checkout&&state.checkoutType==='button','cart glass/no overflow/no fake checkout '+JSON.stringify(state));
+            assert.ok(state.glass&&state.header&&state.headerBlur.includes('blur(20px)')&&Math.abs(state.cover+state.headerHeight)<2&&state.overflow<=3&&state.rows.length===3&&state.checkout&&state.checkoutType==='button','cart glass/no overflow/no fake checkout '+JSON.stringify(state));
             assert.equal(state.final,state.rows.reduce((n,x)=>n+x.total,0),'actual server row amounts sum');
             if(width>1180){assert.ok(state.list.left>state.summary.left&&Math.abs(state.list.top-state.summary.top)<2&&state.list.width>state.summary.width*1.9,'desktop aligned two panels');}
             else {assert.ok(state.summary.top>=state.list.bottom&&Math.abs(state.list.width-state.summary.width)<2,'stacked panels');}
@@ -532,12 +558,12 @@ try{
             const img=stage.querySelector('img');await img.decode();
             const gr=r(gallery),pr=r(purchase),sr=r(stage);
             const buttons=[...document.querySelectorAll('[data-detail-tab]')].map(b=>r(b).width);
-            return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('product-detail-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),
+            return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('product-detail-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),headerBlur:getComputedStyle(document.querySelector('.home-header')).backdropFilter,cover:Number.parseFloat(getComputedStyle(document.querySelector('main'),'::before').top),headerHeight:r(document.querySelector('.home-header')).height,
                 gallery:{left:gr.left,top:gr.top,width:gr.width,height:gr.height,bottom:gr.bottom},purchase:{left:pr.left,top:pr.top,width:pr.width,height:pr.height},
                 square:[sr.width,sr.height],fit:getComputedStyle(img).objectFit,standard:img.classList.contains('product-image--detail')&&getComputedStyle(img).filter.includes('drop-shadow'),buttons,tabCount:document.querySelectorAll('[data-detail-tab][aria-selected="true"]').length,
                 visiblePanels:document.querySelectorAll('[data-detail-panel]:not([hidden])').length,related:[...document.querySelectorAll('.detail-related .product-card-link')].map(a=>a.getAttribute('href'))};
         })()`);
-        assert.ok(state.glass&&state.header&&state.overflow<=3,'detail glass scoped/no overflow '+JSON.stringify(state));
+        assert.ok(state.glass&&state.header&&state.overflow<=3&&state.headerBlur.includes('blur(20px)')&&Math.abs(state.cover+state.headerHeight)<2,'detail glass scoped/no overflow and continuous header '+JSON.stringify(state));
         assert.ok(Math.abs(state.square[0]-state.square[1])<2&&state.fit==='contain'&&state.standard,'fixed square gallery with shared reflection-free shadow');
         assert.equal(state.tabCount,1);assert.equal(state.visiblePanels,1);
         assert.ok(state.buttons.every(n=>Math.abs(n-state.buttons[0])<2),'equal tabs');

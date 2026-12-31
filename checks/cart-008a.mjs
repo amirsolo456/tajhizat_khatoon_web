@@ -135,5 +135,6 @@ const addressForm=await page(returning,addressPath+'?add=true'),addressCsrf=toke
 const concurrent=await Promise.all(['CI-PARALLEL-1','CI-PARALLEL-2'].map(title=>returning.request(addressPath+'?handler=Save',{...addressInput(title),__RequestVerificationToken:addressCsrf})));
 assert.ok(concurrent.every(r=>r.status===302));ar=listAddresses(await readAddresses(returning));assert.equal(ar.length,2);assert.equal(ar.filter(a=>a.isDefault).length,1,'parallel first creates share one default');
 console.log('PASS: 008-C address CRUD, normalized phone/postal, default promotion, stale revision, parallel create, CSRF, administrator/guest/owner isolation and XSS encoding');
+assert.equal((await returning.request('/cart/checkout')).status,404,'checkout disabled without explicit rehearsal opt-in');
 const after=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];assert.equal(after,before,'no stock, reservation, rowversion or movement changes');sql('check');
 console.log('PASS: 008-A CSRF, isolation, server price, exact variant, add/set/increase/decrease/remove, stock gate, parallel updates, OTP merge and review, persisted customer cart, logout, expiry and immutable inventory');

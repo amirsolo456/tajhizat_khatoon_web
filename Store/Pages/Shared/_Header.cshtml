@@ -25,7 +25,7 @@
 }
 else
 {
-<header><div class="wrap row">
+<header class="storefront-light-header"><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
 <div class="store-header-actions"><a href="/customer">@(customer?"حساب کاربری":"ورود / ثبت‌نام")</a><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>

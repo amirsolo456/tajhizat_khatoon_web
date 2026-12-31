@@ -18,7 +18,7 @@ public sealed class CartPriceReview(IDataProtectionProvider protection,IWebHostE
     private static readonly TimeSpan ReviewLifetime=TimeSpan.FromMinutes(15);
     private ITimeLimitedDataProtector Protector(string purpose)=>protection.CreateProtector(purpose).ToTimeLimitedDataProtector();
     private CookieOptions Options(HttpContext context)=>new(){HttpOnly=true,SameSite=SameSiteMode.Lax,Secure=context.Request.IsHttps||!environment.IsDevelopment(),IsEssential=true,Path="/cart"};
-    private static string? Snapshot(CartView cart,CartAmounts? amounts)
+    internal static string? Snapshot(CartView cart,CartAmounts? amounts)
     {
         if(cart.CartId is not long id||cart.Lines.Count==0||amounts is null)return null;
         // Exact cart id and ordered SKU quantities and prices. No customer/phone information.
@@ -64,6 +64,12 @@ public sealed class CartPriceReview(IDataProtectionProvider protection,IWebHostE
         }
         var changed=!string.Equals(baseline,current,StringComparison.Ordinal);
         return new(amounts,true,changed,changed?Protector(ReviewPurpose).Protect(current!,ReviewLifetime):null);
+    }
+    internal bool IsAcknowledged(HttpContext context,CartView cart)
+    {
+        var current=Snapshot(cart,cart.Amounts);
+        return !cart.NeedsReview&&!cart.MergePending&&current is not null
+            &&string.Equals(current,Unprotect(context.Request.Cookies[CookieName],BaselinePurpose),StringComparison.Ordinal);
     }
     public bool Acknowledge(HttpContext context,CartView cart,string? token)
     {

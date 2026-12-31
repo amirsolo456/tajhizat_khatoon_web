@@ -134,6 +134,23 @@ jobs:
           done
           if [ "$cart_ready" != 1 ] || ! node checks/cart-008a.mjs; then cat "$RUNNER_TEMP/khatoon-cart-server.log"; exit 1; fi
 
+          # Isolate real order tests from prior browser/cart scenarios. Explicit
+          # test-only flag on the disposable SQL database, never on a real DB.
+          kill "$server_pid"
+          wait "$server_pid" || true
+          server_pid=""
+          export Orders__EnableRehearsal=true
+          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5187) > "$RUNNER_TEMP/khatoon-order-server.log" 2>&1 &
+          server_pid=$!
+          order_ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5187/ >/dev/null; then order_ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
+          export Orders__EnableRehearsal=false
+
           # Rehearse an upgrade with data produced by the exact prior branch revision.
           kill "$server_pid"
           wait "$server_pid" || true
@@ -180,7 +197,7 @@ jobs:
           start_store "$PWD/Store" "$RUNNER_TEMP/upgrade.log"
           fingerprint > "$RUNNER_TEMP/upgrade-after.txt"
           cmp "$RUNNER_TEMP/upgrade-before.txt" "$RUNNER_TEMP/upgrade-after.txt"
-          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 7 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Customers','U') IS NULL OR OBJECT_ID('dbo.CustomerOtps','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230190500_AddCustomerPhoneAuth') THROW 51000, 'Missing additive customer auth migration', 1; IF EXISTS (SELECT 1 FROM dbo.Customers) OR EXISTS (SELECT 1 FROM dbo.CustomerOtps) THROW 51000, 'Unexpected customer records on legacy upgrade', 1; IF OBJECT_ID('dbo.Carts','U') IS NULL OR OBJECT_ID('dbo.CartItems','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230203500_AddShoppingCart') THROW 51000, 'Missing additive cart migration', 1; IF EXISTS (SELECT 1 FROM dbo.Carts) OR EXISTS (SELECT 1 FROM dbo.CartItems) THROW 51000, 'Unexpected cart rows on legacy upgrade', 1; IF OBJECT_ID('dbo.CustomerAddresses','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231113000_AddCustomerAddresses') THROW 51000, 'Missing additive address migration', 1; IF EXISTS (SELECT 1 FROM dbo.CustomerAddresses) THROW 51000, 'Unexpected address rows on legacy upgrade', 1;"
+          sql_upgrade "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 8 OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230124917_ReconcileCatalogSchema') THROW 51000, 'Missing reconciliation history', 1; IF NOT EXISTS (SELECT 1 FROM sys.check_constraints WHERE name='CK_PriceTier_Quantity' AND is_disabled=0 AND is_not_trusted=0) THROW 51000, 'Missing trusted price tier check', 1; IF OBJECT_ID('dbo.ProductVideos','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230181300_AddProductVideos') THROW 51000, 'Missing additive ProductVideos migration', 1; IF EXISTS (SELECT 1 FROM dbo.ProductVideos) THROW 51000, 'Unexpected video rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Customers','U') IS NULL OR OBJECT_ID('dbo.CustomerOtps','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230190500_AddCustomerPhoneAuth') THROW 51000, 'Missing additive customer auth migration', 1; IF EXISTS (SELECT 1 FROM dbo.Customers) OR EXISTS (SELECT 1 FROM dbo.CustomerOtps) THROW 51000, 'Unexpected customer records on legacy upgrade', 1; IF OBJECT_ID('dbo.Carts','U') IS NULL OR OBJECT_ID('dbo.CartItems','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261230203500_AddShoppingCart') THROW 51000, 'Missing additive cart migration', 1; IF EXISTS (SELECT 1 FROM dbo.Carts) OR EXISTS (SELECT 1 FROM dbo.CartItems) THROW 51000, 'Unexpected cart rows on legacy upgrade', 1; IF OBJECT_ID('dbo.CustomerAddresses','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231113000_AddCustomerAddresses') THROW 51000, 'Missing additive address migration', 1; IF EXISTS (SELECT 1 FROM dbo.CustomerAddresses) THROW 51000, 'Unexpected address rows on legacy upgrade', 1; IF OBJECT_ID('dbo.Orders','U') IS NULL OR OBJECT_ID('dbo.OrderItems','U') IS NULL OR OBJECT_ID('dbo.OrderReservations','U') IS NULL OR OBJECT_ID('dbo.OrderSettings','U') IS NULL OR NOT EXISTS (SELECT 1 FROM dbo.__EFMigrationsHistory WHERE MigrationId='20261231120000_AddOrderReservations') THROW 51000, 'Missing additive order migration', 1; IF EXISTS (SELECT 1 FROM dbo.Orders) OR EXISTS (SELECT 1 FROM dbo.OrderItems) OR EXISTS (SELECT 1 FROM dbo.OrderReservations) OR EXISTS (SELECT 1 FROM dbo.OrderSettings) THROW 51000, 'Unexpected order rows on legacy upgrade', 1;"
           node design/smoke.mjs http://127.0.0.1:5187
           KHATOON_VERIFY_EXISTING_DRAFT=true node checks/catalog-integration.mjs
           node checks/customer-auth-disabled.mjs
@@ -266,5 +283,16 @@ jobs:
           try {
             $connection.Open(); $cmd = $connection.CreateCommand()
             $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 7 OR OBJECT_ID('dbo.CustomerAddresses','U') IS NULL OR EXISTS (SELECT 1 FROM dbo.CustomerAddresses) OR NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Slug='upgrade-fixture') THROW 51000, 'Address migration or legacy row missing', 1;"
+            [void]$cmd.ExecuteNonQuery()
+          } finally { $connection.Dispose() }
+
+          # Add order tables and global setting, without inserting any test orders into the previous database.
+          & .\scripts\Upgrade-LocalMain008D.ps1 -ApplyToMain
+          if ($LASTEXITCODE -ne 0) { throw 'CI LocalDB order migration failed' }
+          $localCs = $env:ConnectionStrings__KhatoonEquipmentDb -replace 'Encrypt=True','Encrypt=False'
+          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+          try {
+            $connection.Open(); $cmd = $connection.CreateCommand()
+            $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 8 OR OBJECT_ID('dbo.Orders','U') IS NULL OR OBJECT_ID('dbo.OrderItems','U') IS NULL OR OBJECT_ID('dbo.OrderReservations','U') IS NULL OR OBJECT_ID('dbo.OrderSettings','U') IS NULL OR EXISTS (SELECT 1 FROM dbo.Orders) OR EXISTS (SELECT 1 FROM dbo.OrderSettings) OR NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Slug='upgrade-fixture') THROW 51000, 'Order migration or legacy row missing', 1;"
             [void]$cmd.ExecuteNonQuery()
           } finally { $connection.Dispose() }

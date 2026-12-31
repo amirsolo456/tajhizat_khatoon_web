@@ -1,0 +1,39 @@
+@page "/cart/order/{number}"
+@model Store.Pages.OrderReceiptModel
+@using Store.Data
+@{
+    ViewData["Title"]="رسید سفارش آزمایشی";
+    ViewData["NoIndex"]=true;
+    ViewData["CartGlass"]=true;
+    var o=Model.Order;
+    var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>DateTime.UtcNow;
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    var label=o.Status switch {OrderStatus.Reserved=>active?"رزرو موقت":"مهلت رزرو پایان یافته؛ در حال آزادسازی",OrderStatus.Cancelled=>"لغو شده",OrderStatus.Expired=>"منقضی شده",OrderStatus.Paid=>"آزمون کسر موجودی (بدون پرداخت واقعی)",_=>"نامشخص"};
+}
+<section class="order-page" data-order-number="@o.Number" data-order-status="@o.Status" data-order-total-irr="@o.TotalIrr" data-order-created="@o.CreatedUtc.ToString("O")" data-order-expires="@o.ExpiresUtc.ToString("O")">
+    <div class="cart-heading"><h1>رسید سفارش آزمایشی</h1><p>شماره سفارش: <bdi>@o.Number</bdi> · @label</p></div>
+    @if(Model.Notice is string notice){<p class="address-message" role="status">@notice</p>}
+    <div class="order-checkout-form">
+        <section class="cart-glass-panel order-address-panel"><h2>نشانی ثبت‌شده در سفارش</h2>
+            <p>@o.AddressTitle · @o.RecipientName</p><p>@o.Province، @o.City، @o.AddressLine@if(o.Plaque is string plaque){<text>، پلاک @plaque</text>}@if(o.Unit is string unit){<text>، واحد @unit</text>}</p>
+            <p>موبایل: <bdi>@o.RecipientPhone</bdi> · کد پستی: <bdi>@o.PostalCode</bdi></p>
+            <p>انقضای رزرو: <bdi>@Number((long)Math.Max(0,Math.Ceiling((o.ExpiresUtc-DateTime.UtcNow).TotalMinutes)))</bdi> دقیقه باقی‌مانده (در زمان بارگذاری صفحه)</p>
+            <p class="cart-checkout-note">این سفارش فقط آزمایشی است؛ هیچ پرداخت، ارسال یا فاکتور واقعی وجود ندارد.</p>
+            @if(active)
+            {
+                <form method="post" asp-page-handler="Cancel" asp-antiforgery="true" class="order-cancel"><button type="submit" class="address-action address-danger">لغو سفارش و آزادسازی رزرو</button></form>
+            }
+            <a class="address-action" href="/cart">بازگشت به سبد خرید</a>
+        </section>
+        <section class="cart-glass-panel order-summary"><h2>اقلام ثبت‌شده</h2>
+            @foreach(var i in o.Items.OrderBy(x=>x.ProductVariantId))
+            {
+                <div class="order-summary-line"><div><strong>@i.ProductName</strong><small>@i.VariantLabel · <bdi>@i.Sku</bdi> · @Number(i.Quantity) عدد</small></div><partial name="_PriceDisplay" model="i.TotalIrr"/></div>
+            }
+            <dl class="cart-totals"><div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
+                @if(o.DiscountIrr>0){<div><dt>تخفیف</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>}
+                @if(o.PremiumIrr>0){<div><dt>افزایش پلکانی</dt><dd><partial name="_PriceDisplay" model="o.PremiumIrr"/></dd></div>}
+                <div class="cart-total-final"><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div></dl>
+        </section>
+    </div>
+</section>

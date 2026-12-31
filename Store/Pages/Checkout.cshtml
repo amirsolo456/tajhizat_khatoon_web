@@ -1,0 +1,56 @@
+@page "/cart/checkout"
+@model Store.Pages.CheckoutModel
+@{
+    ViewData["Title"]="ثبت سفارش آزمایشی";
+    ViewData["NoIndex"]=true;
+    ViewData["CartGlass"]=true;
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
+<section class="order-page" aria-labelledby="checkout-title">
+    <div class="cart-heading"><a href="/cart" class="address-back">← بازگشت به سبد خرید</a><h1 id="checkout-title">بررسی نهایی سفارش</h1><p>محیط آزمایشی: هیچ پرداخت یا ارسال واقعی انجام نمی‌شود.</p></div>
+    <form method="post" asp-page-handler="Place" asp-antiforgery="true" class="order-checkout-form">
+        <section class="cart-glass-panel order-address-panel" aria-labelledby="delivery-title">
+            <h2 id="delivery-title">آدرس تحویل</h2>
+            @if(Model.Addresses.Count==0)
+            {
+                <p>برای ثبت سفارش ابتدا یک آدرس تحویل اضافه کنید.</p>
+            }
+            else
+            {
+                <div class="order-address-options">
+                    @foreach(var a in Model.Addresses)
+                    {
+                        <label class="order-address-option" for="order-address-@a.Id">
+                            <input id="order-address-@a.Id" type="radio" name="addressKey" value="@(a.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)+":"+Convert.ToBase64String(a.RowVersion))" checked="@a.IsDefault" required/>
+                            <span><strong>@a.Title</strong> @if(a.IsDefault){<small>پیش‌فرض</small>}
+                            <span>@a.Province، @a.City، @a.AddressLine@if(a.Plaque is string plaque){<text>، پلاک @plaque</text>}@if(a.Unit is string unit){<text>، واحد @unit</text>}</span>
+                            <span>@a.RecipientName · <bdi>@a.RecipientPhone</bdi></span><span>کدپستی: <bdi>@a.PostalCode</bdi></span></span>
+                        </label>
+                    }
+                </div>
+            }
+            <a class="address-action" asp-page="/Customer/Addresses">مدیریت آدرس‌ها</a>
+        </section>
+        <section class="cart-glass-panel order-summary" aria-labelledby="order-review-title">
+            <h2 id="order-review-title">اقلام و مبلغ سفارش</h2>
+            @foreach(var line in Model.Cart.Lines)
+            {
+                <div class="order-summary-line"><div><strong>@line.Name</strong><small>@line.VariantLabel · <bdi>@line.Sku</bdi> · @Number(line.Quantity) عدد</small><small>هر واحد: <partial name="_PriceDisplay" model="line.UnitIrr!.Value"/></small></div><partial name="_PriceDisplay" model="line.Amounts!.TotalIrr"/></div>
+            }
+            @if(Model.Cart.Amounts is {} amounts)
+            {
+                <dl class="cart-totals"><div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="amounts.RetailIrr"/></dd></div>
+                @if(amounts.DiscountIrr>0){<div><dt>تخفیف تعدادی</dt><dd><partial name="_PriceDisplay" model="amounts.DiscountIrr"/></dd></div>}
+                @if(amounts.PremiumIrr>0){<div><dt>افزایش پلکانی</dt><dd><partial name="_PriceDisplay" model="amounts.PremiumIrr"/></dd></div>}
+                <div class="cart-total-final"><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="amounts.TotalIrr"/></dd></div></dl>
+            }
+            <p class="cart-checkout-note">مدت رزرو جدید: @Number(Model.ReservationMinutes) دقیقه. هزینه ارسال محاسبه نشده است. سفارش آزمایشی پرداخت نمی‌شود.</p>
+            @if(Model.CheckoutToken is string token)
+            {
+                <input type="hidden" name="checkoutToken" value="@token"/>
+                <button type="submit" class="cart-checkout-button purchase-cta">ثبت سفارش آزمایشی و رزرو موجودی</button>
+            }
+            else{<button type="button" class="cart-checkout-button" disabled>ابتدا آدرس اضافه کنید</button>}
+        </section>
+    </form>
+</section>

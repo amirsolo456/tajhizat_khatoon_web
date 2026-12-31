@@ -118,6 +118,12 @@ builder.Services.AddScoped<CartSession>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<CustomerAddressService>();
 builder.Services.AddScoped<CartPriceReview>();
+builder.Services.AddScoped<OrderSettingsService>();
+builder.Services.AddScoped<OrderRehearsalPolicy>();
+builder.Services.AddScoped<OrderCheckoutToken>();
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<OrderLifecycleService>();
+builder.Services.AddHostedService<OrderExpiryWorker>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
 

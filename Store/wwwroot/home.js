@@ -3,16 +3,6 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const visible = () => document.visibilityState === 'visible';
 const hero = document.querySelector('[data-hero-carousel]');
 const showcase = document.querySelector('[data-home-showcase]');
-// Keep the one scene continuous behind the shared translucent header, including
-// the two-row mobile header and any font/viewport-driven height changes.
-const header = document.querySelector('.home-header');
-if (showcase && header) {
-    const syncHeader = () => document.body.style.setProperty('--home-header-cover',header.getBoundingClientRect().height+'px');
-    syncHeader();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(syncHeader).observe(header);
-    window.addEventListener('resize',syncHeader,{passive:true});
-}
-
 if (hero) {
     const slides = [...hero.querySelectorAll('[data-hero-slide]')];
     const dots = [...hero.querySelectorAll('[data-hero-dot]')];

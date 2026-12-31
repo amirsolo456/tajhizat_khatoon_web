@@ -1,0 +1,87 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
+using Store.Data;
+using Store.Services;
+using System.Text.Json;
+
+internal static class OrderSqlChecks
+{
+    internal static async Task RunAsync(string mode)
+    {
+        if(Environment.GetEnvironmentVariable("KHATOON_INTEGRATION_TEST")!="disposable-ci")throw new InvalidOperationException("Disposable CI only");
+        var cs=new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("ConnectionStrings__KhatoonEquipmentDb")??"");
+        if(cs.InitialCatalog!="KhatoonDisposableCi"||!cs.DataSource.StartsWith("127.0.0.1,",StringComparison.Ordinal))throw new InvalidOperationException("Refuse non-disposable database");
+        await using var db=new KhatoonDbContext(new DbContextOptionsBuilder<KhatoonDbContext>().UseSqlServer(cs.ConnectionString).Options);
+        const string sku="CI-C-NEW";
+        var variant=await db.ProductVariants.SingleAsync(v=>v.Sku==sku);
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"Orders:EnableRehearsal","true"}}).Build();
+        var env=new TestEnvironment();
+        var policy=new OrderRehearsalPolicy(db,config,env);
+        var inventory=new InventoryService(db);
+        var settings=new OrderSettingsService(db);
+        var life=new OrderLifecycleService(db,settings,policy,inventory);
+        if(mode=="prepare")
+        {
+            if(!policy.Enabled)throw new InvalidOperationException("Rehearsal gate disabled");
+            env.EnvironmentName="Production";if(policy.Enabled)throw new InvalidOperationException("Production order gate bypass");env.EnvironmentName="Development";
+            var mainCs=new SqlConnectionStringBuilder(cs.ConnectionString){InitialCatalog="KhatoonEquipmentDb"};
+            await using var main=new KhatoonDbContext(new DbContextOptionsBuilder<KhatoonDbContext>().UseSqlServer(mainCs.ConnectionString).Options);
+            if(new OrderRehearsalPolicy(main,config,env).Enabled)throw new InvalidOperationException("Original database gate bypass");
+            var balance=await db.InventoryBalances.SingleAsync(b=>b.ProductVariantId==variant.Id);
+            if(balance.OnHandQuantity!=5||balance.ReservedQuantity!=0)throw new InvalidOperationException("Unexpected synthetic SKU stock");
+            var w=new Warehouse{Name="Order CI warehouse",Code="ORDER-CI"};db.Warehouses.Add(w);
+            balance.OnHandQuantity=2;
+            db.InventoryBalances.Add(new InventoryBalance{ProductVariantId=variant.Id,Warehouse=w,OnHandQuantity=3});
+            await db.SaveChangesAsync();
+            Console.WriteLine("PASS: original/production gates closed and two synthetic warehouses prepared");
+        }
+        else if(mode=="state")
+        {
+            var balances=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).OrderBy(b=>b.WarehouseId)
+                .Select(b=>new{physical=b.OnHandQuantity,reserved=b.ReservedQuantity}).ToListAsync();
+            var orders=await db.Orders.AsNoTracking().OrderBy(o=>o.Id).Select(o=>new{number=o.Number,status=(byte)o.Status,total=o.TotalIrr,created=o.CreatedUtc,expires=o.ExpiresUtc,customer=o.CustomerId}).ToListAsync();
+            var reservations=await db.OrderReservations.AsNoTracking().OrderBy(r=>r.OrderId).ThenBy(r=>r.WarehouseId).Select(r=>new{orderId=r.OrderId,quantity=r.Quantity,status=(byte)r.Status}).ToListAsync();
+            var sales=await db.InventoryTransactions.CountAsync(t=>t.ProductVariantId==variant.Id&&t.TransactionType=="OrderSale");
+            Console.WriteLine("ORDER-STATE:"+JsonSerializer.Serialize(new{balances,orders,reservations,sales}));
+        }
+        else if(mode=="expire")
+        {
+            var order=await db.Orders.SingleAsync(o=>o.Status==OrderStatus.Reserved);
+            order.CreatedUtc=DateTime.UtcNow.AddMinutes(-60);order.ExpiresUtc=DateTime.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+        }
+        else if(mode=="pay")
+        {
+            var order=await db.Orders.AsNoTracking().SingleAsync(o=>o.Status==OrderStatus.Reserved);
+            var amount=order.TotalIrr;var number=order.Number;var reference="CI-VERIFIED-"+Guid.NewGuid().ToString("N");
+            var before=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).SumAsync(b=>b.OnHandQuantity);
+            var reserved=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).SumAsync(b=>b.ReservedQuantity);
+            if(reserved!=2)throw new InvalidOperationException("Expected 2 reserved items");
+            var wrong=await life.CompleteVerifiedRehearsalPaymentAsync(number,amount+1,reference,default);
+            if(wrong.Outcome!=OrderOutcome.Conflict)throw new InvalidOperationException("Wrong verified amount accepted");
+            db.ChangeTracker.Clear();
+            if((await life.CompleteVerifiedRehearsalPaymentAsync(number,amount,reference,default)).Outcome!=OrderOutcome.Saved)throw new InvalidOperationException("Deduction failed");
+            db.ChangeTracker.Clear();
+            if((await life.CompleteVerifiedRehearsalPaymentAsync(number,amount,reference,default)).Outcome!=OrderOutcome.Saved)throw new InvalidOperationException("Duplicate receipt failed");
+            db.ChangeTracker.Clear();
+            var after=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).SumAsync(b=>b.OnHandQuantity);
+            var holds=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).SumAsync(b=>b.ReservedQuantity);
+            if(after!=before-2||holds!=0)throw new InvalidOperationException("Incorrect deduction/release");
+            if(await db.InventoryTransactions.Where(t=>t.TransactionType=="OrderSale"&&t.Reference=="008D|"+number).SumAsync(t=>t.QuantityDelta)!=-2)throw new InvalidOperationException("Missing or repeated sale ledger");
+            Console.WriteLine("PASS: exact verified test amount, one physical deduction, release and idempotent internal receipt (no payment provider)");
+        }
+        else throw new InvalidOperationException("Unknown order check");
+    }
+    private sealed class TestEnvironment:IWebHostEnvironment
+    {
+        public string EnvironmentName {get;set;}="Development";
+        public string ApplicationName {get;set;}="Store.Checks";
+        public string ContentRootPath {get;set;}="";
+        public string WebRootPath {get;set;}="";
+        public IFileProvider ContentRootFileProvider {get;set;}=new NullFileProvider();
+        public IFileProvider WebRootFileProvider {get;set;}=new NullFileProvider();
+    }
+}

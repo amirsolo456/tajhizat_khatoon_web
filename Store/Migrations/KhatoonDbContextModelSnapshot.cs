@@ -748,6 +748,258 @@ namespace Store.Migrations
                     b.ToTable("InventoryTransactions", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.Order", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("AddressLine")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("AddressTitle")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<long>("CartId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("City")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CustomerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DiscountIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRehearsal")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Plaque")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("PostalCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<long>("PremiumIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Province")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RecipientPhone")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("nvarchar(13)");
+
+                    b.Property<long>("RetailIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<long>("SourceAddressId")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long>("TotalIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CartId");
+
+                    b.HasIndex("CustomerId", "OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerId", "Id");
+
+                    b.HasIndex("Number")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "ExpiresUtc");
+
+                    b.HasIndex("PaymentReference")
+                        .IsUnique()
+                        .HasFilter("[PaymentReference] IS NOT NULL");
+
+                    b.ToTable("Orders", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Orders_Status", "[Status] IN (1, 2, 3, 4) AND (([Status] = 4 AND [PaymentReference] IS NOT NULL) OR ([Status] <> 4 AND [PaymentReference] IS NULL))");
+                            t.HasCheckConstraint("CK_Orders_Amounts", "[RetailIrr] > 0 AND [TotalIrr] > 0 AND [DiscountIrr] >= 0 AND [PremiumIrr] >= 0 AND CONVERT(decimal(38,0),[RetailIrr])+[PremiumIrr]-[DiscountIrr]=[TotalIrr]");
+                            t.HasCheckConstraint("CK_Orders_Expiry", "[ExpiresUtc] > [CreatedUtc]");
+                            t.HasCheckConstraint("CK_Orders_PostalCode", "LEN([PostalCode]) = 10 AND [PostalCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%'");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.OrderItem", b =>
+                {
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProductVariantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DiscountIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PremiumIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ProductSlug")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<long>("RetailUnitIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Sku")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long>("TotalIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UnitIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VariantLabel")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("OrderId", "ProductVariantId");
+
+                    b.HasIndex("ProductVariantId");
+
+                    b.ToTable("OrderItems", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderItems_Amounts", "[Quantity] > 0 AND [RetailUnitIrr] > 0 AND [UnitIrr] > 0 AND [TotalIrr] > 0 AND [DiscountIrr] >= 0 AND [PremiumIrr] >= 0 AND CONVERT(decimal(38,0),[UnitIrr])*[Quantity]=[TotalIrr] AND CONVERT(decimal(38,0),[RetailUnitIrr])*[Quantity]+[PremiumIrr]-[DiscountIrr]=[TotalIrr]");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.OrderReservation", b =>
+                {
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ProductVariantId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("WarehouseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("CompletedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("OrderId", "ProductVariantId", "WarehouseId");
+
+                    b.HasIndex("ProductVariantId", "WarehouseId");
+
+                    b.ToTable("OrderReservations", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderReservations_Quantity", "[Quantity] > 0");
+                            t.HasCheckConstraint("CK_OrderReservations_Status", "([Status] = 1 AND [CompletedUtc] IS NULL) OR ([Status] IN (2, 3) AND [CompletedUtc] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.OrderSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("ReservationMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("OrderSettings", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderSettings_Singleton", "[Id] = 1 AND [ReservationMinutes] >= 1 AND [ReservationMinutes] <= 1440");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.PriceTier", b =>
                 {
                     b.Property<long>("Id")
@@ -1303,6 +1555,64 @@ namespace Store.Migrations
                     b.Navigation("Warehouse");
                 });
 
+            modelBuilder.Entity("Store.Data.Order", b =>
+                {
+                    b.HasOne("Store.Data.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_Orders_Customers");
+
+                    b.HasOne("Store.Data.Cart", "Cart")
+                        .WithMany()
+                        .HasForeignKey("CartId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_Orders_Carts");
+
+                    b.Navigation("Customer");
+                    b.Navigation("Cart");
+                });
+
+            modelBuilder.Entity("Store.Data.OrderItem", b =>
+                {
+                    b.HasOne("Store.Data.Order", "Order")
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderItems_Orders");
+
+                    b.HasOne("Store.Data.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderItems_ProductVariants");
+
+                    b.Navigation("Order");
+                    b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("Store.Data.OrderReservation", b =>
+                {
+                    b.HasOne("Store.Data.OrderItem", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId", "ProductVariantId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderReservations_OrderItems");
+
+                    b.HasOne("Store.Data.InventoryBalance", null)
+                        .WithMany()
+                        .HasForeignKey("ProductVariantId", "WarehouseId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderReservations_InventoryBalances");
+
+                });
+
             modelBuilder.Entity("Store.Data.PriceTier", b =>
                 {
                     b.HasOne("Store.Data.ProductVariant", "Variant")
@@ -1441,6 +1751,11 @@ namespace Store.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("ProductCategories");
+                });
+
+            modelBuilder.Entity("Store.Data.Order", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Store.Data.Product", b =>

@@ -37,7 +37,71 @@ public sealed class InventoryService(KhatoonDbContext db)
         return rows.ToDictionary(v=>v.VariantId);
     }
 
-    public static string KindLabel(string kind)=>kind switch {"Intake"=>"ورود کالا","Reduction"=>"خروج کالا","Adjustment"=>"اصلاح موجودی",_=>"گردش ثبت‌شده"};
+    // Order stock changes share the exact same per-pair locks and database
+    // transaction as manual stock adjustments. The caller owns commit/rollback.
+    private async Task LockOrderPairsAsync(IEnumerable<(long Variant,long Warehouse)> pairs,CancellationToken ct)
+    {
+        if(db.Database.CurrentTransaction is null)throw new InvalidOperationException("Order inventory requires a transaction.");
+        foreach(var pair in pairs.Distinct().OrderBy(x=>x.Variant).ThenBy(x=>x.Warehouse))
+        {
+            var resource=$"KhatoonInventory:{pair.Variant}:{pair.Warehouse}";
+            await db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
+                IF @result < 0 THROW 51001, 'Order inventory lock unavailable', 1;",ct);
+        }
+    }
+
+    internal async Task<bool> ReserveOrderAsync(Order order,DateTime now,CancellationToken ct)
+    {
+        var ids=order.Items.Select(i=>i.ProductVariantId).ToArray();
+        var candidates=await db.InventoryBalances.AsNoTracking().Where(b=>ids.Contains(b.ProductVariantId)&&b.IsActive&&!b.IsArchived
+            &&b.Warehouse.IsActive&&!b.Warehouse.IsArchived).Select(b=>new{b.ProductVariantId,b.WarehouseId}).ToListAsync(ct);
+        await LockOrderPairsAsync(candidates.Select(b=>(b.ProductVariantId,b.WarehouseId)),ct);
+        var balances=await db.InventoryBalances.Where(b=>ids.Contains(b.ProductVariantId)&&b.IsActive&&!b.IsArchived
+            &&b.Warehouse.IsActive&&!b.Warehouse.IsArchived).OrderBy(b=>b.ProductVariantId).ThenBy(b=>b.WarehouseId).ToListAsync(ct);
+        var allowed=candidates.Select(b=>(b.ProductVariantId,b.WarehouseId)).ToHashSet();
+        foreach(var item in order.Items.OrderBy(i=>i.ProductVariantId))
+        {
+            var remaining=item.Quantity;
+            foreach(var balance in balances.Where(b=>b.ProductVariantId==item.ProductVariantId&&allowed.Contains((b.ProductVariantId,b.WarehouseId))))
+            {
+                var take=(int)Math.Min(remaining,balance.OnHandQuantity-balance.ReservedQuantity);
+                if(take<=0)continue;
+                balance.ReservedQuantity=checked(balance.ReservedQuantity+take);
+                db.OrderReservations.Add(new OrderReservation{OrderId=order.Id,ProductVariantId=item.ProductVariantId,
+                    WarehouseId=balance.WarehouseId,Quantity=take,Status=OrderReservationStatus.Held,CreatedUtc=now});
+                remaining-=take;if(remaining==0)break;
+            }
+            if(remaining!=0)return false; // entire transaction rolls back, including previous lines.
+        }
+        return true;
+    }
+
+    internal async Task<bool> CompleteOrderReservationsAsync(Order order,bool consume,DateTime now,CancellationToken ct)
+    {
+        var reservations=await db.OrderReservations.Where(r=>r.OrderId==order.Id).OrderBy(r=>r.ProductVariantId).ThenBy(r=>r.WarehouseId).ToListAsync(ct);
+        if(reservations.Count==0||reservations.Any(r=>r.Status!=OrderReservationStatus.Held||r.Quantity<=0)
+            ||reservations.Select(r=>r.ProductVariantId).Distinct().Count()!=order.Items.Count
+            ||order.Items.Any(i=>reservations.Where(r=>r.ProductVariantId==i.ProductVariantId).Sum(r=>(long)r.Quantity)!=i.Quantity))return false;
+        await LockOrderPairsAsync(reservations.Select(r=>(r.ProductVariantId,r.WarehouseId)),ct);
+        foreach(var r in reservations)
+        {
+            var balance=await db.InventoryBalances.SingleOrDefaultAsync(b=>b.ProductVariantId==r.ProductVariantId&&b.WarehouseId==r.WarehouseId,ct);
+            if(balance is null||balance.ReservedQuantity<r.Quantity||balance.OnHandQuantity<r.Quantity)return false;
+            balance.ReservedQuantity-=r.Quantity;
+            if(consume)
+            {
+                balance.OnHandQuantity-=r.Quantity;
+                db.InventoryTransactions.Add(new InventoryTransaction{ProductVariantId=r.ProductVariantId,WarehouseId=r.WarehouseId,
+                    QuantityDelta=-r.Quantity,TransactionType="OrderSale",Reference="008D|"+order.Number,CreatedUtc=now});
+            }
+            r.Status=consume?OrderReservationStatus.Consumed:OrderReservationStatus.Released;
+            r.CompletedUtc=now;
+        }
+        return true;
+    }
+
+    public static string KindLabel(string kind)=>kind switch {"Intake"=>"ورود کالا","Reduction"=>"خروج کالا","Adjustment"=>"اصلاح موجودی","OrderSale"=>"خروج سفارش",_=>"گردش ثبت‌شده"};
     public static string MovementReason(string? reference)
     {
         if(reference is null)return "—";

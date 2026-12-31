@@ -18,6 +18,11 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<Cart> Carts => Set<Cart>();
     public DbSet<CartItem> CartItems => Set<CartItem>();
 
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
+    public DbSet<OrderSettings> OrderSettings => Set<OrderSettings>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
@@ -77,6 +82,79 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_CartItems_Carts");
             e.HasOne(x=>x.Variant).WithMany().HasForeignKey(x=>x.ProductVariantId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_CartItems_ProductVariants");
+        });
+
+        b.Entity<Order>(e =>
+        {
+            e.ToTable("Orders", t =>
+            {
+                t.HasCheckConstraint("CK_Orders_Status", "[Status] IN (1, 2, 3, 4) AND (([Status] = 4 AND [PaymentReference] IS NOT NULL) OR ([Status] <> 4 AND [PaymentReference] IS NULL))");
+                t.HasCheckConstraint("CK_Orders_Amounts", "[RetailIrr] > 0 AND [TotalIrr] > 0 AND [DiscountIrr] >= 0 AND [PremiumIrr] >= 0 AND CONVERT(decimal(38,0),[RetailIrr])+[PremiumIrr]-[DiscountIrr]=[TotalIrr]");
+                t.HasCheckConstraint("CK_Orders_Expiry", "[ExpiresUtc] > [CreatedUtc]");
+                t.HasCheckConstraint("CK_Orders_PostalCode", "LEN([PostalCode]) = 10 AND [PostalCode] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%'");
+            });
+            e.Property(x=>x.Number).HasMaxLength(40);
+            e.Property(x=>x.AddressTitle).HasMaxLength(80);
+            e.Property(x=>x.RecipientName).HasMaxLength(200);
+            e.Property(x=>x.RecipientPhone).HasMaxLength(13);
+            e.Property(x=>x.Province).HasMaxLength(100);
+            e.Property(x=>x.City).HasMaxLength(100);
+            e.Property(x=>x.AddressLine).HasMaxLength(500);
+            e.Property(x=>x.Plaque).HasMaxLength(30);
+            e.Property(x=>x.Unit).HasMaxLength(30);
+            e.Property(x=>x.PostalCode).HasMaxLength(10).IsUnicode(false);
+            e.Property(x=>x.PaymentReference).HasMaxLength(100);
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>x.CartId);
+            e.HasIndex(x=>new {x.CustomerId,x.OperationId}).IsUnique();
+            e.HasIndex(x=>new {x.CustomerId,x.Id});
+            e.HasIndex(x=>x.Number).IsUnique();
+            e.HasIndex(x=>new {x.Status,x.ExpiresUtc});
+            e.HasIndex(x=>x.PaymentReference).IsUnique().HasFilter("[PaymentReference] IS NOT NULL");
+            e.HasOne(x=>x.Customer).WithMany().HasForeignKey(x=>x.CustomerId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Customers");
+            e.HasOne(x=>x.Cart).WithMany().HasForeignKey(x=>x.CartId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Carts");
+        });
+        b.Entity<OrderItem>(e =>
+        {
+            e.ToTable("OrderItems", t =>
+            {
+                t.HasCheckConstraint("CK_OrderItems_Amounts", "[Quantity] > 0 AND [RetailUnitIrr] > 0 AND [UnitIrr] > 0 AND [TotalIrr] > 0 AND [DiscountIrr] >= 0 AND [PremiumIrr] >= 0 AND CONVERT(decimal(38,0),[UnitIrr])*[Quantity]=[TotalIrr] AND CONVERT(decimal(38,0),[RetailUnitIrr])*[Quantity]+[PremiumIrr]-[DiscountIrr]=[TotalIrr]");
+            });
+            e.HasKey(x=>new {x.OrderId,x.ProductVariantId});
+            e.Property(x=>x.ProductName).HasMaxLength(300);
+            e.Property(x=>x.ProductSlug).HasMaxLength(200);
+            e.Property(x=>x.Sku).HasMaxLength(200);
+            e.HasIndex(x=>x.ProductVariantId);
+            e.HasOne(x=>x.Order).WithMany(x=>x.Items).HasForeignKey(x=>x.OrderId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderItems_Orders");
+            e.HasOne(x=>x.Variant).WithMany().HasForeignKey(x=>x.ProductVariantId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderItems_ProductVariants");
+        });
+        b.Entity<OrderReservation>(e =>
+        {
+            e.ToTable("OrderReservations", t =>
+            {
+                t.HasCheckConstraint("CK_OrderReservations_Quantity", "[Quantity] > 0");
+                t.HasCheckConstraint("CK_OrderReservations_Status", "([Status] = 1 AND [CompletedUtc] IS NULL) OR ([Status] IN (2, 3) AND [CompletedUtc] IS NOT NULL)");
+            });
+            e.HasKey(x=>new {x.OrderId,x.ProductVariantId,x.WarehouseId});
+            e.HasIndex(x=>new {x.ProductVariantId,x.WarehouseId});
+            e.HasOne<OrderItem>().WithMany().HasForeignKey(x=>new {x.OrderId,x.ProductVariantId})
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_OrderItems");
+            e.HasOne<InventoryBalance>().WithMany().HasForeignKey(x=>new {x.ProductVariantId,x.WarehouseId})
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_InventoryBalances");
+        });
+        b.Entity<OrderSettings>(e =>
+        {
+            e.ToTable("OrderSettings", t =>
+            {
+                t.HasCheckConstraint("CK_OrderSettings_Singleton", "[Id] = 1 AND [ReservationMinutes] >= 1 AND [ReservationMinutes] <= 1440");
+            });
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.Property(x=>x.ModifiedBy).HasMaxLength(100);
+            e.Property(x=>x.RowVersion).IsRowVersion();
         });
 
         // Match the existing handwritten migrations and the inspected LocalDB schema.
