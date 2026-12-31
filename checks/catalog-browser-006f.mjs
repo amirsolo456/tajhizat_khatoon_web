@@ -1159,7 +1159,11 @@ try{
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
         await click('form button[type="submit"]');
-        await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'storefront home after verified OTP');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/display-name'&&document.readyState==='complete'"),'verified OTP opens one-time name choice');
+        await evaluate('document.fonts.ready.then(()=>true)');
+        await layout('customer-display-name-skip-mobile',390);
+        await click('.display-name-skip-form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'storefront home after verified OTP and optional skip');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-home-after-login-mobile',390);
         assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'3','guest browser cart preserved after OTP');
