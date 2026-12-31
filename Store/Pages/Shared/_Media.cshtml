@@ -18,6 +18,8 @@
             @if(first.Video){<video src="@first.Url" poster="@first.Thumbnail" controls preload="none" playsinline aria-label="@first.Title"></video>}
             else {<img src="@first.Url" alt="@first.Title" decoding="async" width="640" height="640"/>}
         </div>
+        @if(items.Count>1)
+        {
         <div class="gallery-thumbnails" aria-label="آلبوم تصاویر و فیلم‌ها">
             @foreach(var item in items)
             {
@@ -29,6 +31,7 @@
             }
         </div>
         <noscript><div>@foreach(var item in items){<a href="@item.Url">@item.Title</a> <span> | </span>}</div></noscript>
+        }
     }
     else {<div class="media"><partial name="_Icon" model="p.Category"/><small>طرح نمونه</small></div>}
 </div>

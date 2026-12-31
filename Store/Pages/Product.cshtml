@@ -21,50 +21,141 @@
     PriceQuote? quote=null;
     if(selected is not null&&error is null){try{quote=PricingService.Quote(selected,quantity);}catch(OverflowException){error="مبلغ کل خارج از محدوده مجاز است.";}}
     if(error is not null&&p is not null)Response.StatusCode=400;
+    if(p is not null) ViewData["DetailGlass"]=true;
 }
 @if (p is not null)
 {
-    <article class="detail">
-        <partial name="_Media" model="new ProductMedia(p,true)"/>
-        <div>
-            <a href="/category/@Uri.EscapeDataString(p.Category.Slug)">@p.Category.Name</a>
-            <h1>@p.Name</h1><small>کد کالا <bdi>@(selected?.Sku??p.Sku)</bdi></small>
-            <p>@p.Description</p>
-            @if(p.Brand is not null){<partial name="_BrandCard" model="p.Brand"/>}
-            @if(p.Specifications is { Count: > 0 })
-            {
-                <h2>مشخصات فنی</h2>
-                <dl>@foreach(var spec in p.Specifications){<dt>@spec.Name</dt><dd>@spec.Value @spec.Unit</dd>}</dl>
-            }
-            @if(selected is not null)
-            {
-                <form method="post" asp-page="/Cart" asp-page-handler="Add" class="product-quote-form">
-                    <input type="hidden" name="productSlug" value="@p.Slug"/>
-                    <label for="variantId">انتخاب تنوع</label>
-                    <select id="variantId" name="variantId">@foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)).Append(v.Sku))</option>}</select>
-                    <label for="quantity">تعداد</label><input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
-                    <div class="product-cart-actions">
-                        <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary">محاسبۀ قیمت</button>
-                        <button id="add-to-cart" type="submit" disabled="@(!available.Any(v=>v.AvailableQuantity>0))">افزودن به سبد خرید</button>
-                    </div>
-                </form>
-                @if(error is not null){<p role="alert">@error</p>}
-                @if(quote is not null)
-                {
-                    <div data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr"><p>قیمت هر واحد: <partial name="_PriceDisplay" model="quote.UnitIrr"/></p><p>مبلغ کل: <partial name="_PriceDisplay" model="quote.TotalIrr"/></p></div>
-                    <p>@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
-                    <p>موجودی قابل فروش: @quote.AvailableQuantity</p>
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    string VariantLabel(CatalogVariantInfo v)=>string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)).Append(v.Sku));
+    var specs=new List<(string Name,string Value)>();
+    if(p.Specifications is not null) specs.AddRange(p.Specifications.Select(x=>(x.Name,string.Join(" ",new[]{x.Value,x.Unit}.Where(s=>!string.IsNullOrWhiteSpace(s))))));
+    if(selected is not null)
+    {
+        foreach(var field in new[]{("مدل",selected.Model),("رنگ",selected.Color),("ظرفیت",selected.Capacity),("توان",selected.Power),("اندازه",selected.Size)})
+            if(!string.IsNullOrWhiteSpace(field.Item2)) specs.Add((field.Item1,field.Item2));
+        foreach(var attribute in selected.Attributes)
+        {
+            var split=attribute.Split(": ",2,StringSplitOptions.None);
+            specs.Add(split.Length==2?(split[0],split[1]):("ویژگی تنوع",attribute));
+        }
+    }
+    // Related presentation uses the existing bounded published-catalog query only.
+    var related=(await Catalog.SearchPageAsync(categorySlug:p.Category.Slug,pageSize:4,cancellationToken:HttpContext.RequestAborted)).Items
+        .Where(x=>x.Slug!=p.Slug).Take(3).ToList();
+    <div class="product-detail-page">
+        <nav class="detail-breadcrumb" aria-label="مسیر پیمایش">
+            <a href="/">خانه</a><span aria-hidden="true">/</span>
+            <a href="/category/@Uri.EscapeDataString(p.Category.Slug)">@p.Category.Name</a><span aria-hidden="true">/</span>
+            <span aria-current="page">@p.Name</span>
+        </nav>
+        <div class="product-detail-grid">
+            <section class="product-detail-panel detail-gallery-panel" aria-label="تصاویر و ویدئوهای محصول">
+                <partial name="_Media" model="new ProductMedia(p,true)"/>
+            </section>
+            <section class="product-detail-panel detail-purchase-panel" aria-labelledby="product-name">
+                <h1 id="product-name">@p.Name</h1>
+                @if(selected is not null && available.Count>1){<p class="detail-selected-variant">@VariantLabel(selected)</p>}
+                else {<small class="detail-selected-variant">کد کالا <bdi>@(selected?.Sku??p.Sku)</bdi></small>}
+                @{
+                    var stock=selected?.AvailableQuantity??p.AvailableQuantity;
                 }
-                @if(selected.Tiers.Count>0)
+                <div class="detail-stock @(stock>0?"detail-in-stock":"detail-out-of-stock")"><span aria-hidden="true"></span>@(stock>0?"موجود در انبار":"ناموجود")</div>
+                @if(!string.IsNullOrWhiteSpace(p.Description)){<p class="detail-short-description">@p.Description</p>}
+                @if(p.Brand is not null){<div class="detail-brand"><partial name="_BrandCard" model="p.Brand"/></div>}
+                @if(selected is not null)
                 {
-                    <h2>قیمت عمده (هر واحد)</h2>
-                    <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr><td>@tier.MinimumQuantity</td><td>@(tier.MaximumQuantity?.ToString()??"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
+                    <form method="post" asp-page="/Cart" asp-page-handler="Add" class="product-quote-form detail-quote-form" data-detail-quote data-detail-stock="@selected.AvailableQuantity">
+                        <input type="hidden" name="productSlug" value="@p.Slug"/>
+                        @if(available.Count>1)
+                        {
+                            <div class="detail-variant-area">
+                                <label for="variantId" data-variant-label>انتخاب تنوع</label>
+                                <select id="variantId" name="variantId" data-variant-native>
+                                    @foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@VariantLabel(v) @(v.AvailableQuantity>0?"":"(ناموجود)")</option>}
+                                </select>
+                                <div class="detail-variant-options" data-variant-options hidden aria-label="تنوع‌های محصول">
+                                    @foreach(var v in available)
+                                    {
+                                        <button type="button" class="variant-option @(v.Id==selected.Id?"active":null) @(v.AvailableQuantity<=0?"variant-unavailable":null)" data-detail-variant="@v.Id" aria-pressed="@(v.Id==selected.Id?"true":"false")">@VariantLabel(v) @if(v.AvailableQuantity<=0){<small>ناموجود</small>}</button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else {<input type="hidden" id="variantId" name="variantId" value="@selected.Id"/>}
+                        @if(error is not null){<p class="detail-error" role="alert">@error</p>}
+                        @if(quote is not null)
+                        {
+                            <div class="detail-price" data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr">
+                                @if(quote.UnitIrr<selected.RetailIrr){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="selected.RetailIrr"/></del><small>قیمت عادی هر واحد</small></div>}
+                                <small>قیمت هر واحد</small>
+                                <partial name="_PriceDisplay" model="quote.UnitIrr"/>
+                                <div class="detail-price-total"><span>مبلغ کل</span><partial name="_PriceDisplay" model="quote.TotalIrr"/></div>
+                            </div>
+                            <p class="detail-stock-copy @(quote.AvailableQuantity<quote.Quantity?"detail-error":null)">@(quote.AvailableQuantity>=quote.Quantity?"تعداد انتخابی قابل فروش است.":quote.AvailableQuantity>0?"موجودی قابل فروش کمتر از تعداد انتخابی است.":"مدل نمایش‌داده‌شده ناموجود است.")</p>
+                        }
+                        <div class="detail-quantity">
+                            <label for="quantity">تعداد</label>
+                            <div class="detail-quantity-pill">
+                                <button type="button" data-detail-step="-1" aria-label="کاهش تعداد" hidden disabled="@(quantity<=1)">−</button>
+                                <input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
+                                <button type="button" data-detail-step="1" aria-label="افزایش تعداد" hidden disabled="@(quantity==int.MaxValue||quantity>=stock)">+</button>
+                            </div>
+                            <small>موجودی قابل فروش: @Number(stock)</small>
+                        </div>
+                        <div class="product-cart-actions detail-cart-actions">
+                            <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary" data-detail-quote-button>محاسبۀ قیمت</button>
+                            <button id="add-to-cart" type="submit" disabled="@(stock<quantity||stock<=0)"><partial name="_HomeIcon" model='("bag")'/> افزودن به سبد خرید</button>
+                        </div>
+                    </form>
+                    @if(selected.Tiers.Count>0)
+                    {
+                        <div class="detail-tier-wrap">
+                            <h2>قیمت عمده (هر واحد)</h2>
+                            <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr><td>@Number(tier.MinimumQuantity)</td><td>@(tier.MaximumQuantity is int max?Number(max):"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
+                        </div>
+                    }
                 }
-            }
-            else { <partial name="_PriceDisplay" model="p.Irr"/> }
-            <p>افزودن به سبد خرید موجودی را رزرو نمی‌کند. ثبت سفارش و پرداخت آنلاین هنوز فعال نیست.</p>
+                else {<div class="detail-price"><partial name="_PriceDisplay" model="p.Irr"/></div>}
+                <p id="product-purchase-note" class="detail-purchase-note">افزودن به سبد خرید موجودی را رزرو نمی‌کند. ثبت سفارش و پرداخت آنلاین هنوز فعال نیست.</p>
+                <div class="detail-quick-links">
+                    <a href="#product-specifications" data-detail-tab-link="specifications"><partial name="_HomeIcon" model='("list")'/>مشخصات محصول</a>
+                    <a href="#product-purchase-note"><partial name="_HomeIcon" model='("book")'/>راهنمای خرید</a>
+                    <a href="/category/@Uri.EscapeDataString(p.Category.Slug)"><partial name="_HomeIcon" model='("category")'/>دسته‌بندی محصول</a>
+                </div>
+            </section>
         </div>
-    </article>
+        <section class="product-detail-panel detail-information" data-detail-tabs data-default-tab="@(specs.Count>0?"specifications":"intro")" aria-label="اطلاعات محصول">
+            <div class="detail-tablist" role="tablist" aria-label="اطلاعات محصول" hidden>
+                <button type="button" role="tab" id="detail-tab-intro" aria-controls="product-intro" aria-selected="true" data-detail-tab="intro">معرفی محصول</button>
+                <button type="button" role="tab" id="detail-tab-specifications" aria-controls="product-specifications" aria-selected="false" data-detail-tab="specifications">مشخصات فنی</button>
+                <button type="button" role="tab" id="detail-tab-reviews" aria-controls="product-reviews" aria-selected="false" data-detail-tab="reviews">نظرات مشتریان</button>
+            </div>
+            <section id="product-intro" class="detail-tab-panel" data-detail-panel="intro" aria-labelledby="detail-intro-title">
+                <h2 id="detail-intro-title">معرفی محصول</h2>
+                @if(!string.IsNullOrWhiteSpace(p.Description)){<p class="detail-full-description">@p.Description</p>}
+                else{<p class="detail-empty">توضیحی برای این محصول ثبت نشده است.</p>}
+            </section>
+            <section id="product-specifications" class="detail-tab-panel" data-detail-panel="specifications" aria-labelledby="detail-specs-title">
+                <h2 id="detail-specs-title">مشخصات فنی</h2>
+                @if(specs.Count>0)
+                {
+                    <table class="detail-spec-table"><tbody>@foreach(var spec in specs){<tr><th scope="row">@spec.Name</th><td>@spec.Value</td></tr>}</tbody></table>
+                }
+                else{<p class="detail-empty">مشخصات فنی این محصول هنوز ثبت نشده است.</p>}
+            </section>
+            <section id="product-reviews" class="detail-tab-panel" data-detail-panel="reviews" aria-labelledby="detail-reviews-title">
+                <h2 id="detail-reviews-title">نظرات مشتریان</h2><p class="detail-empty">نمایش نظرات مشتریان هنوز فعال نشده است.</p>
+            </section>
+        </section>
+        @if(related.Count>0)
+        {
+            <section class="home-section home-products detail-related" aria-labelledby="related-title">
+                <h2 class="home-section-title" id="related-title">محصولات مرتبط</h2>
+                <partial name="_ProductGrid" model="related"/>
+            </section>
+        }
+    </div>
+    <script src="~/product-gallery.js" asp-append-version="true" defer></script>
+    <script src="~/product-detail.js" asp-append-version="true" defer></script>
 }
 else { <h1>@ViewData["Title"]</h1> }
-<script src="~/product-gallery.js" defer></script>

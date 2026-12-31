@@ -106,6 +106,13 @@ try{
             await writeFile(join(screenshots,'home-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
         }
         console.log('PASS: clean disposable development catalog homepage screenshots');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:1000);await navigate('/product/shears-500');
+            const metrics=await command('Page.getLayoutMetrics');
+            const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+            await writeFile(join(screenshots,'detail-clean-preview-'+width+'.png'),Buffer.from(full.data,'base64'));
+        }
+
     } else {
 
     await viewport(1366,900);
@@ -318,6 +325,51 @@ try{
     catch(e){console.error('Keyboard diagnostics',await evaluate("({active:document.activeElement?.outerHTML,stage:document.querySelector('[data-gallery-stage]')?.innerHTML})"));throw e;}
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(photo)}).getAttribute('aria-pressed')`),'true');
     // Verify central confirmation both cancels and can be accepted with the real browser.
+    // Detail glass: actual media fixture, two panels, scoped shared theme, real tabs and variants.
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    for(const width of [1920,1440,1024,768,390]){
+        await viewport(width,width<600?844:1000);await navigate('/product/ci-video-product');
+        const state=await evaluate(`(async()=>{
+            const root=document.documentElement,r=e=>e.getBoundingClientRect();
+            const gallery=document.querySelector('.detail-gallery-panel'),purchase=document.querySelector('.detail-purchase-panel'),stage=gallery.querySelector('[data-gallery-stage]');
+            const img=stage.querySelector('img');await img.decode();
+            const gr=r(gallery),pr=r(purchase),sr=r(stage);
+            const buttons=[...document.querySelectorAll('[data-detail-tab]')].map(b=>r(b).width);
+            return {overflow:root.scrollWidth-root.clientWidth,glass:document.body.classList.contains('product-detail-glass'),header:!!document.querySelector('.home-header [data-cart-count]'),
+                gallery:{left:gr.left,top:gr.top,width:gr.width,height:gr.height,bottom:gr.bottom},purchase:{left:pr.left,top:pr.top,width:pr.width,height:pr.height},
+                square:[sr.width,sr.height],fit:getComputedStyle(img).objectFit,buttons,tabCount:document.querySelectorAll('[data-detail-tab][aria-selected="true"]').length,
+                visiblePanels:document.querySelectorAll('[data-detail-panel]:not([hidden])').length,related:[...document.querySelectorAll('.detail-related .product-card-link')].map(a=>a.getAttribute('href'))};
+        })()`);
+        assert.ok(state.glass&&state.header&&state.overflow<=3,'detail glass scoped/no overflow '+JSON.stringify(state));
+        assert.ok(Math.abs(state.square[0]-state.square[1])<2&&state.fit==='contain','fixed square gallery');
+        assert.equal(state.tabCount,1);assert.equal(state.visiblePanels,1);
+        assert.ok(state.buttons.every(n=>Math.abs(n-state.buttons[0])<2),'equal tabs');
+        if(width>740){assert.ok(state.gallery.left<state.purchase.left&&Math.abs(state.gallery.top-state.purchase.top)<2&&Math.abs(state.gallery.height-state.purchase.height)<2,'equal gallery/purchase panels');}
+        else {assert.ok(state.gallery.bottom<=state.purchase.top&&Math.abs(state.gallery.width-state.purchase.width)<2,'mobile gallery above purchase');}
+        assert.ok(state.related.length<=3&&!state.related.includes('/product/ci-video-product'));
+        const metrics=await command('Page.getLayoutMetrics');
+        const full=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,fromSurface:true,clip:{x:0,y:0,width:metrics.cssContentSize.width,height:metrics.cssContentSize.height,scale:1}});
+        await writeFile(join(screenshots,'detail-glass-full-'+width+'.png'),Buffer.from(full.data,'base64'));
+        console.log('PASS: detail glass '+width+'px');
+    }
+    await click('[data-detail-tab="reviews"]');
+    assert.equal(await evaluate("document.querySelector('#product-reviews').hidden"),false);
+    assert.equal(await evaluate("document.querySelector('#product-intro').hidden"),true);
+    await key('[data-detail-tab="reviews"]','ArrowRight','ArrowRight',39);
+    assert.equal(await evaluate("document.querySelector('#product-specifications').hidden"),false);
+    await navigate('/product/ci-c-test');
+    const changedVariant=await evaluate("document.querySelector('[data-detail-variant]:not([aria-pressed=true])').dataset.detailVariant");
+    await click('[data-detail-variant="'+changedVariant+'"]');
+    await eventually(()=>evaluate("new URLSearchParams(location.search).get('variantId')==="+JSON.stringify(changedVariant)+"&&document.readyState==='complete'"),'actual variant quote updates');
+    assert.equal(await evaluate("document.querySelector('[data-detail-variant][aria-pressed=true]').dataset.detailVariant"),changedVariant);
+    const qres=await fetch(base+'/api/catalog/ci-c-test/quote?variantId='+changedVariant+'&quantity=1');assert.equal(qres.status,200);const qexpected=await qres.json();
+    assert.equal(await evaluate("Number(document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr)"),qexpected.unitIrr);
+    await navigate('/product/injector-5');
+    await click('[data-detail-step="1"]');
+    await eventually(()=>evaluate("new URLSearchParams(location.search).get('quantity')==='2'&&document.readyState==='complete'"),'quantity step recalculates through existing server quote');
+    assert.equal(await evaluate("Number(document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr)"),2*Number(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr")));
+    await command('Emulation.setEmulatedMedia',{features:[]});
+    console.log('PASS: product details tabs, keyboard, real variant/quantity quote and responsive panels');
     await navigate('/admin/products?q=CI-VIDEO-SKU');
     const archive=await evaluate(`(()=>{const form=[...document.querySelectorAll('tr[data-product-id] form')].find(f=>f.querySelector('[name=action][value=archive]'));if(!form)return false;form.querySelector('button').id='archive-test-button';return true;})()`);assert.equal(archive,true);
     await click('#archive-test-button');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'confirmation opens');

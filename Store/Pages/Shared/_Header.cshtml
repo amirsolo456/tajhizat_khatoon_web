@@ -2,13 +2,13 @@
 @using Store.Services
 @inject CartService Cart
 @{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; var count=await Cart.CountAsync(Context,Context.RequestAborted); }
-@if(ViewData["HomeGlass"] is true)
+@if((ViewData["HomeGlass"] is true || ViewData["DetailGlass"] is true))
 {
     <header class="home-header"><div class="wrap home-header-row">
         <partial name="_Logo"/>
         <nav class="home-nav" aria-label="منوی اصلی">
-            <a href="/" aria-current="page">خانه</a>
-            <a href="/products">محصولات</a>
+            <a href="/" aria-current="@(ViewData["HomeGlass"] is true?"page":null)">خانه</a>
+            <a href="/products" aria-current="@(ViewData["DetailGlass"] is true?"location":null)">محصولات</a>
             <details class="home-nav-categories">
                 <summary>دسته‌بندی‌ها</summary>
                 <div class="home-nav-menu">
