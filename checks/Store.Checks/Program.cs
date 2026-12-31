@@ -56,5 +56,5 @@ Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone"
 foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","check"})
     if(args.Contains("--cart-"+mode+"-sql",StringComparer.Ordinal))await CartSqlChecks.RunAsync(mode);
 
-foreach(var mode in new[]{"prepare","state","expire","pay"})
+foreach(var mode in new[]{"prepare","state","expire","pay","history"})
     if(args.Contains("--order-"+mode+"-sql",StringComparer.Ordinal))await OrderSqlChecks.RunAsync(mode);

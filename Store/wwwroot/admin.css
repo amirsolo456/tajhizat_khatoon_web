@@ -220,3 +220,17 @@
     .admin-form > .admin-row-actions{grid-template-columns:minmax(0,1fr)}
     .admin-media-row > form:not(.admin-form),.admin-media-row > form:not(.admin-form) > .admin-button{width:100%}
 }
+
+/* Orders: use existing management tokens and tables; balanced detail panels stack on mobile. */
+.admin-order-panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start;margin-block:16px 24px}
+.admin-order-panel{background:var(--white);border:1px solid #dfe9e2;border-radius:12px;padding:clamp(14px,2vw,24px);min-width:0}
+.admin-order-panel h2{margin:0 0 12px;color:var(--dark)}
+.admin-order-panel p{margin-block:0 12px}
+.admin-order-details{display:grid;gap:0;margin:0}
+.admin-order-details>div{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:10px;padding-block:9px;border-block-end:1px solid #edf2ef}
+.admin-order-details>div:last-child{border:0}.admin-order-details dt{color:#567060;font-weight:600}.admin-order-details dd{margin:0;min-width:0;overflow-wrap:anywhere;text-align:start}
+.admin-order-details dd strong{color:var(--dark);text-align:start}
+.admin-order-section{margin-block:24px}.admin-order-section h2{margin-block:0 12px;color:var(--dark)}
+.admin-order-section .admin-form{width:100%;max-width:none}.admin-order-section .admin-form textarea{min-height:84px;resize:vertical}
+.admin-order-danger{border-color:#a63836;color:#a63836}.admin-order-danger:hover{background:#a63836;color:white}
+@media(max-width:850px){.admin-order-panels{grid-template-columns:minmax(0,1fr)}}

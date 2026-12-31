@@ -123,3 +123,7 @@ The detail live-quote placeholder is a small green/gold ring in the existing tot
 ## 008-D review and shared header
 
 The rehearsal checkout uses two balanced RTL glass panels, radio-address selection, exact price breakdown and explicit test-only wording. On phones the panels stack; the receipt exposes the persisted snapshot, reservation state, expiry and cancellation. The administration setting is one full-width bounded numeric field in the existing management shell. The existing dark toolbar uses one shared 68% deep-olive glass surface and 20px blur on every page that renders it; the detail/cart housing scene extends its single existing pseudo-element underneath, and the welcome/auth scene extends its single existing image without repeating it. Shared measured header height preserves navigation flow; the light catalog retains its existing light surface with matching frosted blur rather than changing the approved light product cards.
+
+## 008-E order management
+
+Use the canonical admin shell, status badges, two-column/full-width filter row, accessible scrollable tables, pagination and confirmation dialog. Order detail aligns status/price and delivery snapshot in equal-width panels and stacks them on mobile. Tables show real lines, warehouse reservations and history, explicitly distinguishing rehearsal and actual orders. Administrative cancellation has a full-width required reason, destructive-styled button and explicit confirmation; there is no misleading enabled payment or shipment action. Existing storefront appearance remains unchanged.

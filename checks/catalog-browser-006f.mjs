@@ -120,7 +120,34 @@ try{
         }
         await click('.order-summary button[type="submit"]');await eventually(()=>evaluate("location.pathname.startsWith('/cart/order/')&&document.querySelector('[data-order-status]')?.dataset.orderStatus==='Reserved'"),'actual reserved receipt');
         await layout('order-receipt-mobile',390);await viewport(1440,900);await layout('order-receipt-desktop',1440);
-        await click('.order-cancel button');await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'actual browser cancellation');
+        const receiptUrl=await evaluate("location.pathname"),orderNumber=await evaluate("document.querySelector('[data-order-number]').dataset.orderNumber");
+        // Admin and customer cookies remain separate; the admin uses the real
+        // protected list/detail and the shared native confirmation dialog.
+        await navigate('/account/login');
+        await evaluate(`(()=>{document.querySelector('[name="Input.Email"]').value=${JSON.stringify(process.env.AdminBootstrap__Email)};
+            document.querySelector('[name="Input.Password"]').value=${JSON.stringify(process.env.AdminBootstrap__Password)};
+            document.querySelector('form').requestSubmit();return true;})()`);
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/admin'&&document.readyState==='complete'"),'administrator login for orders');
+        await navigate('/admin/orders?q='+encodeURIComponent(orderNumber));
+        await layout('admin-orders-desktop',1440,true);
+        assert.equal(await evaluate("document.querySelector('[data-order-count]').dataset.orderCount"),'1');
+        await viewport(390,844);await layout('admin-orders-mobile',390,true);
+        await viewport(1440,900);
+        await click('tr[data-order-id] a.admin-button');
+        await eventually(()=>evaluate("document.querySelector('.admin-order-panels')?.dataset.orderStatus==='Reserved'"),'actual administrator order detail');
+        await layout('admin-order-detail-desktop',1440,true);await viewport(390,844);await layout('admin-order-detail-mobile',390,true);
+        await viewport(1440,900);
+        await evaluate("document.querySelector('#reason').value='CI browser administrator cancellation';true");
+        await click('.admin-order-danger');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'order cancellation confirmation');
+        await click('#admin-confirmation button[value="cancel"]');
+        await eventually(()=>evaluate("!document.getElementById('admin-confirmation').open&&document.querySelector('.admin-order-panels').dataset.orderStatus==='Reserved'"),'dismiss leaves reservation intact');
+        await click('.admin-order-danger');await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'confirmation reopens');
+        await click('#admin-confirmation button[value="confirm"]');
+        await eventually(()=>evaluate("document.querySelector('.admin-order-panels')?.dataset.orderStatus==='Cancelled'&&!!document.querySelector('[data-history-actor=Administrator]')"),'admin cancellation and event committed');
+        await layout('admin-order-cancelled',1440,true);
+        await navigate(receiptUrl);await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'customer sees administrative cancellation');
+        console.log('PASS: 008-E actual admin desktop/mobile list/detail, native confirmation dismiss/accept, audit and customer-visible cancellation');
+
         console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation and shared glass header');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.

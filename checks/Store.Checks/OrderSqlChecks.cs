@@ -42,10 +42,12 @@ internal static class OrderSqlChecks
         {
             var balances=await db.InventoryBalances.AsNoTracking().Where(b=>b.ProductVariantId==variant.Id).OrderBy(b=>b.WarehouseId)
                 .Select(b=>new{physical=b.OnHandQuantity,reserved=b.ReservedQuantity}).ToListAsync();
-            var orders=await db.Orders.AsNoTracking().OrderBy(o=>o.Id).Select(o=>new{number=o.Number,status=(byte)o.Status,total=o.TotalIrr,created=o.CreatedUtc,expires=o.ExpiresUtc,customer=o.CustomerId}).ToListAsync();
+            var orders=await db.Orders.AsNoTracking().OrderBy(o=>o.Id).Select(o=>new{id=o.Id,number=o.Number,status=(byte)o.Status,total=o.TotalIrr,created=o.CreatedUtc,expires=o.ExpiresUtc,customer=o.CustomerId}).ToListAsync();
             var reservations=await db.OrderReservations.AsNoTracking().OrderBy(r=>r.OrderId).ThenBy(r=>r.WarehouseId).Select(r=>new{orderId=r.OrderId,quantity=r.Quantity,status=(byte)r.Status}).ToListAsync();
             var sales=await db.InventoryTransactions.CountAsync(t=>t.ProductVariantId==variant.Id&&t.TransactionType=="OrderSale");
-            Console.WriteLine("ORDER-STATE:"+JsonSerializer.Serialize(new{balances,orders,reservations,sales}));
+            var history=await db.OrderStatusHistory.AsNoTracking().OrderBy(h=>h.Id)
+                .Select(h=>new{orderId=h.OrderId,from=h.FromStatus,to=h.ToStatus,actor=h.Actor,actorId=h.ActorId,actorLabel=h.ActorLabel,reason=h.Reason}).ToListAsync();
+            Console.WriteLine("ORDER-STATE:"+JsonSerializer.Serialize(new{balances,orders,reservations,sales,history}));
         }
         else if(mode=="expire")
         {
@@ -72,6 +74,35 @@ internal static class OrderSqlChecks
             if(after!=before-2||holds!=0)throw new InvalidOperationException("Incorrect deduction/release");
             if(await db.InventoryTransactions.Where(t=>t.TransactionType=="OrderSale"&&t.Reference=="008D|"+number).SumAsync(t=>t.QuantityDelta)!=-2)throw new InvalidOperationException("Missing or repeated sale ledger");
             Console.WriteLine("PASS: exact verified test amount, one physical deduction, release and idempotent internal receipt (no payment provider)");
+        }
+        else if(mode=="history")
+        {
+            var orders=await db.Orders.AsNoTracking().ToListAsync();
+            var history=await db.OrderStatusHistory.AsNoTracking().OrderBy(h=>h.Id).ToListAsync();
+            foreach(var order in orders)
+            {
+                var events=history.Where(h=>h.OrderId==order.Id).ToList();
+                if(events.Count!=(order.Status==OrderStatus.Reserved?1:2)||events[0].FromStatus is not null||events[0].ToStatus!=OrderStatus.Reserved
+                    ||events[0].Actor!=OrderHistoryActor.Customer||events[^1].ToStatus!=order.Status)
+                    throw new InvalidOperationException("Order history does not match actual lifecycle");
+                if(events.Count==2&&events[1].FromStatus!=OrderStatus.Reserved)throw new InvalidOperationException("Missing actual previous status");
+            }
+            var eventRow=await db.OrderStatusHistory.FirstAsync();
+            var rejected=false;eventRow.Reason="tamper CI history";
+            try{await db.SaveChangesAsync();}catch(InvalidOperationException e)when(e.Message.Contains("تاریخچه سفارش")){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("History modification accepted");
+            db.ChangeTracker.Clear();rejected=false;db.OrderStatusHistory.Remove(await db.OrderStatusHistory.FirstAsync());
+            try{await db.SaveChangesAsync();}catch(InvalidOperationException e)when(e.Message.Contains("تاریخچه سفارش")){rejected=true;}
+            if(!rejected)throw new InvalidOperationException("History deletion accepted");
+            db.ChangeTracker.Clear();
+            if(await db.OrderStatusHistory.CountAsync()!=history.Count)throw new InvalidOperationException("History row count changed");
+            try
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.OrderStatusHistory(OrderId,FromStatus,ToStatus,Actor,RecordedUtc) VALUES({orders[0].Id},NULL,4,4,SYSUTCDATETIME());");
+                throw new InvalidOperationException("Invalid actor/transition accepted");
+            }
+            catch(SqlException e)when(e.Number==547){}
+            Console.WriteLine("PASS: order audit chain, immutable history, no false actor/state or duplicate events");
         }
         else throw new InvalidOperationException("Unknown order check");
     }

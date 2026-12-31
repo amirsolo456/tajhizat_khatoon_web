@@ -22,6 +22,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
     public DbSet<OrderSettings> OrderSettings => Set<OrderSettings>();
+    public DbSet<OrderHistory> OrderStatusHistory => Set<OrderHistory>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -155,6 +156,21 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.Id).ValueGeneratedNever();
             e.Property(x=>x.ModifiedBy).HasMaxLength(100);
             e.Property(x=>x.RowVersion).IsRowVersion();
+        });
+
+        b.Entity<OrderHistory>(e =>
+        {
+            e.ToTable("OrderStatusHistory", t =>
+            {
+                t.HasCheckConstraint("CK_OrderStatusHistory_Status", "[ToStatus] IN (1, 2, 3, 4) AND (([FromStatus] IS NULL AND (([Actor] = 1 AND [ToStatus] = 1) OR [Actor] = 5)) OR ([FromStatus] IS NOT NULL AND [FromStatus] = 1 AND (([ToStatus] = 2 AND [Actor] IN (1, 2)) OR ([ToStatus] = 3 AND [Actor] = 3) OR ([ToStatus] = 4 AND [Actor] = 4))))");
+                t.HasCheckConstraint("CK_OrderStatusHistory_Actor", "[Actor] IN (1, 2, 3, 4, 5) AND (([Actor] IN (1, 2) AND [ActorId] IS NOT NULL AND LEN([ActorId]) > 0) OR ([Actor] IN (3, 4, 5) AND [ActorId] IS NULL)) AND ([Actor] <> 2 OR ([ActorLabel] IS NOT NULL AND LEN([ActorLabel]) > 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+            });
+            e.Property(x=>x.ActorId).HasMaxLength(100);
+            e.Property(x=>x.ActorLabel).HasMaxLength(256);
+            e.Property(x=>x.Reason).HasMaxLength(500);
+            e.HasIndex(x=>new {x.OrderId,x.Id});
+            e.HasOne(x=>x.Order).WithMany().HasForeignKey(x=>x.OrderId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderStatusHistory_Orders");
         });
 
         // Match the existing handwritten migrations and the inspected LocalDB schema.
@@ -344,6 +360,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     {
         if (ChangeTracker.Entries<InventoryTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
+        if (ChangeTracker.Entries<OrderHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
         foreach (var e in ChangeTracker.Entries<AuditedEntity>().Where(x => x.State is EntityState.Added or EntityState.Modified)) e.Entity.ModifiedUtc = DateTime.UtcNow;
     }
 }

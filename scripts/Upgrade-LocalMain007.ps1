@@ -2,7 +2,7 @@
 # Default is rehearsal only. -ApplyToMain applies the explicitly selected approved
 # phase to original LOCALDB after backup and fresh-copy verification. The 007 entry point defaults to 007.
 [CmdletBinding()]
-param([switch]$ApplyToMain, [ValidateSet('007','008','008C','008D')][string]$TargetPhase = '007')
+param([switch]$ApplyToMain, [ValidateSet('007','008','008C','008D','008E')][string]$TargetPhase = '007')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'This script is for Windows LocalDB only.' }
@@ -16,9 +16,10 @@ $backup = Join-Path $backupRoot 'Main.bak'
 $mediaRoot = Join-Path $env:LOCALAPPDATA 'KhatoonEquipment\CatalogMedia'
 $knownMediaRoots = @($mediaRoot, 'D:\KhatoonMedia', 'D:\KhatoonMedia_Rehearsal', $env:Media__StoragePath) | Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique
 $expected = @('202603010001_InitialCatalog','202603240001_AddAdminIdentity','20261230124917_ReconcileCatalogSchema','20261230181300_AddProductVideos','20261230190500_AddCustomerPhoneAuth')
-if ($TargetPhase -in @('008','008C','008D')) { $expected += '20261230203500_AddShoppingCart' }
-if ($TargetPhase -in @('008C','008D')) { $expected += '20261231113000_AddCustomerAddresses' }
-if ($TargetPhase -eq '008D') { $expected += '20261231120000_AddOrderReservations' }
+if ($TargetPhase -in @('008','008C','008D','008E')) { $expected += '20261230203500_AddShoppingCart' }
+if ($TargetPhase -in @('008C','008D','008E')) { $expected += '20261231113000_AddCustomerAddresses' }
+if ($TargetPhase -in @('008D','008E')) { $expected += '20261231120000_AddOrderReservations' }
+if ($TargetPhase -eq '008E') { $expected += '20261231123500_AddOrderStatusHistory' }
 $targetMigration = $expected[-1]
 function ConnectionString([string]$Database) {
     "Server=(localdb)\MSSQLLocalDB;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=10"
@@ -91,7 +92,7 @@ try {
     if (!(Test-Path (Join-Path $project "Migrations\$targetMigration.cs"))) { throw "Pull the approved phase $TargetPhase branch first." }
     $beforeHistory = @(Get-KhatoonMigrationHistory $main)
     if ($beforeHistory.Count -lt 2 -or $beforeHistory.Count -gt $expected.Count -or ($beforeHistory -join '|') -ne ($expected[0..($beforeHistory.Count-1)] -join '|')) { throw 'Unexpected original database migration history; no changes made.' }
-    if ($TargetPhase -in @('008','008C','008D') -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
+    if ($TargetPhase -in @('008','008C','008D','008E') -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
     Invoke-Dotnet @('restore',$project)
     Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
     $before = RowCounts $main
@@ -116,19 +117,25 @@ try {
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $copy))
     AssertHistory $copy
     AssertCounts $before (RowCounts $copy)
-    if ($TargetPhase -in @('008','008C','008D') -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('008','008C','008D','008E') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $copy
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected new cart rows; stop before original migration.' }
     }
-    if ($TargetPhase -in @('008C','008D') -and $beforeHistory.Count -lt 7) {
+    if ($TargetPhase -in @('008C','008D','008E') -and $beforeHistory.Count -lt 7) {
         $addressCounts = RowCounts $copy
         if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
-    if ($TargetPhase -eq '008D' -and $beforeHistory.Count -lt 8) {
+    if ($TargetPhase -in @('008D','008E') -and $beforeHistory.Count -lt 8) {
         $orderCounts = RowCounts $copy
         foreach ($orderTable in @('[dbo].[Orders]','[dbo].[OrderItems]','[dbo].[OrderReservations]','[dbo].[OrderSettings]')) {
             if (!$orderCounts.ContainsKey($orderTable) -or $orderCounts[$orderTable] -ne 0) { throw 'Unexpected new order/settings rows; inspect original backup.' }
         }
+    }
+    if ($TargetPhase -eq '008E' -and $beforeHistory.Count -lt 9) {
+        $existingOrderCount = if ($before.ContainsKey('[dbo].[Orders]')) { [long]$before['[dbo].[Orders]'] } else { 0L }
+        $historyCounts = RowCounts $copy
+        if (!$historyCounts.ContainsKey('[dbo].[OrderStatusHistory]') -or $historyCounts['[dbo].[OrderStatusHistory]'] -ne $existingOrderCount) { throw 'Unexpected status history baseline; inspect original backup.' }
+        Sql $copy "IF EXISTS (SELECT 1 FROM dbo.OrderStatusHistory h JOIN dbo.Orders o ON h.OrderId=o.Id WHERE h.Actor<>5 OR h.FromStatus IS NOT NULL OR h.ToStatus<>o.Status) OR EXISTS (SELECT 1 FROM dbo.Orders o WHERE (SELECT COUNT(*) FROM dbo.OrderStatusHistory h WHERE h.OrderId=o.Id)<>1) THROW 51000, 'Invalid order history baseline', 1;" | Out-Null
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $copy) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     Write-Host 'Fresh restored copy: migration history, row counts, and CHECKDB passed.'
@@ -168,19 +175,25 @@ try {
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $main))
     AssertHistory $main
     AssertCounts $before (RowCounts $main)
-    if ($TargetPhase -in @('008','008C','008D') -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('008','008C','008D','008E') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $main
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected cart table state; inspect the original backup.' }
     }
-    if ($TargetPhase -in @('008C','008D') -and $beforeHistory.Count -lt 7) {
+    if ($TargetPhase -in @('008C','008D','008E') -and $beforeHistory.Count -lt 7) {
         $addressCounts = RowCounts $main
         if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
-    if ($TargetPhase -eq '008D' -and $beforeHistory.Count -lt 8) {
+    if ($TargetPhase -in @('008D','008E') -and $beforeHistory.Count -lt 8) {
         $orderCounts = RowCounts $main
         foreach ($orderTable in @('[dbo].[Orders]','[dbo].[OrderItems]','[dbo].[OrderReservations]','[dbo].[OrderSettings]')) {
             if (!$orderCounts.ContainsKey($orderTable) -or $orderCounts[$orderTable] -ne 0) { throw 'Unexpected new order/settings rows; inspect original backup.' }
         }
+    }
+    if ($TargetPhase -eq '008E' -and $beforeHistory.Count -lt 9) {
+        $existingOrderCount = if ($before.ContainsKey('[dbo].[Orders]')) { [long]$before['[dbo].[Orders]'] } else { 0L }
+        $historyCounts = RowCounts $main
+        if (!$historyCounts.ContainsKey('[dbo].[OrderStatusHistory]') -or $historyCounts['[dbo].[OrderStatusHistory]'] -ne $existingOrderCount) { throw 'Unexpected status history baseline; inspect original backup.' }
+        Sql $main "IF EXISTS (SELECT 1 FROM dbo.OrderStatusHistory h JOIN dbo.Orders o ON h.OrderId=o.Id WHERE h.Actor<>5 OR h.FromStatus IS NOT NULL OR h.ToStatus<>o.Status) OR EXISTS (SELECT 1 FROM dbo.Orders o WHERE (SELECT COUNT(*) FROM dbo.OrderStatusHistory h WHERE h.OrderId=o.Id)<>1) THROW 51000, 'Invalid order history baseline', 1;" | Out-Null
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $main) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     # Machine-specific settings belong to local user secrets, never the tracked repo.

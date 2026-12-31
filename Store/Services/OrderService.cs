@@ -68,6 +68,7 @@ public sealed class OrderService(KhatoonDbContext db,CartService cart,CartSessio
             if(!await inventory.ReserveOrderAsync(order,now,ct))return new(OrderOutcome.Conflict,"موجودی کافی نیست؛ سفارش ثبت نشد.");
             var ownedCart=await db.Carts.Include(c=>c.Items).SingleAsync(c=>c.Id==cartId&&c.CustomerId==id&&c.Status==CartStatus.Active,ct);
             db.CartItems.RemoveRange(ownedCart.Items);ownedCart.ModifiedUtc=now;
+            OrderHistoryWriter.Record(db,order,null,OrderHistoryIdentity.Customer(id,"سفارش آزمایشی ثبت و موجودی رزرو شد."),now);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
             return new(OrderOutcome.Saved,"سفارش آزمایشی ثبت و موجودی موقتاً رزرو شد.",order.Number);
         }

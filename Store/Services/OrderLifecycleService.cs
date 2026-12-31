@@ -7,12 +7,24 @@ namespace Store.Services;
 
 public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsService settings,OrderRehearsalPolicy policy,InventoryService inventory)
 {
-    public Task<OrderResult> CancelAsync(long customerId,string number,CancellationToken ct)=>TransitionAsync(number,customerId,OrderStatus.Cancelled,null,null,ct);
+    public Task<OrderResult> CancelAsync(long customerId,string number,CancellationToken ct)=>TransitionAsync(number,customerId,OrderStatus.Cancelled,null,null,OrderHistoryIdentity.Customer(customerId,"لغو به درخواست مشتری"),null,ct);
+    // Called only by the AdminOnly page; identity comes from the authenticated
+    // administrator principal, not posted form fields. No general status setter.
+    public Task<OrderResult> CancelByAdminAsync(string number,string? revision,string? reason,string adminId,string adminLabel,CancellationToken ct)
+    {
+        var cleaned=reason?.Replace("\r\n"," ").Replace('\r',' ').Replace('\n',' ').Trim();
+        if(string.IsNullOrEmpty(cleaned)||cleaned.Length>500||cleaned.Any(char.IsControl)
+            ||string.IsNullOrWhiteSpace(adminId)||adminId.Length>100||string.IsNullOrWhiteSpace(adminLabel)||adminLabel.Length>256
+            ||string.IsNullOrEmpty(revision)||revision.Length!=12)
+            return Task.FromResult(new OrderResult(OrderOutcome.Invalid,"دلیل لغو معتبر (حداکثر ۵۰۰ نویسه) و نسخه سفارش لازم است."));
+        return TransitionAsync(number,null,OrderStatus.Cancelled,null,null,
+            new(OrderHistoryActor.Administrator,adminId,adminLabel,cleaned),revision,ct);
+    }
     // Not exposed through HTTP, and never invokes or simulates a payment provider.
     // The future verified payment integration must call this only after real provider verification.
     // In 008-D only the disposable integration harness checks the deduction transition.
     public Task<OrderResult> CompleteVerifiedRehearsalPaymentAsync(string number,long verifiedAmountIrr,string reference,CancellationToken ct)
-        =>TransitionAsync(number,null,OrderStatus.Paid,verifiedAmountIrr,reference,ct);
+        =>TransitionAsync(number,null,OrderStatus.Paid,verifiedAmountIrr,reference,OrderHistoryIdentity.VerifiedRehearsal(),null,ct);
 
     public async Task<int> ExpireDueAsync(CancellationToken ct)
     {
@@ -23,14 +35,14 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
         var count=0;
         foreach(var number in numbers)
         {
-            var result=await TransitionAsync(number,null,OrderStatus.Expired,null,null,ct);
+            var result=await TransitionAsync(number,null,OrderStatus.Expired,null,null,OrderHistoryIdentity.System("مهلت رزرو به پایان رسید."),null,ct);
             if(result.Outcome==OrderOutcome.Saved)count++;
             db.ChangeTracker.Clear();
         }
         return count;
     }
 
-    private async Task<OrderResult> TransitionAsync(string number,long? customerId,OrderStatus target,long? amount,string? reference,CancellationToken ct)
+    private async Task<OrderResult> TransitionAsync(string number,long? customerId,OrderStatus target,long? amount,string? reference,OrderHistoryIdentity actor,string? revision,CancellationToken ct)
     {
         if(!policy.IsRehearsalDatabase||(target==OrderStatus.Paid&&!policy.Enabled))return new(OrderOutcome.Forbidden,"عملیات فقط در محیط آزمایشی مجاز است.");
         if(string.IsNullOrEmpty(number)||number.Length>40)return new(OrderOutcome.NotFound,"سفارش پیدا نشد.");
@@ -44,6 +56,8 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
             if(customerId is long id)query=query.Where(o=>o.CustomerId==id&&o.Customer.IsActive);
             var order=await query.Include(o=>o.Items).SingleOrDefaultAsync(ct);
             if(order is null)return new(OrderOutcome.NotFound,"سفارش پیدا نشد.");
+            if(revision is not null&&revision!=Convert.ToBase64String(order.RowVersion))
+                return new(OrderOutcome.Conflict,"سفارش همزمان تغییر کرده است؛ جزئیات را دوباره بررسی کنید.");
             if(order.Status!=OrderStatus.Reserved)
             {
                 if(order.Status==target&&(target!=OrderStatus.Paid||(order.TotalIrr==amount&&order.PaymentReference==reference)))
@@ -53,13 +67,14 @@ public sealed class OrderLifecycleService(KhatoonDbContext db,OrderSettingsServi
             var now=DateTime.UtcNow;
             if(target==OrderStatus.Expired&&order.ExpiresUtc>now)return new(OrderOutcome.Conflict,"رزرو هنوز منقضی نشده است.");
             var latePayment=target==OrderStatus.Paid&&order.ExpiresUtc<=now;
-            if(order.ExpiresUtc<=now)target=OrderStatus.Expired;
+            if(order.ExpiresUtc<=now){target=OrderStatus.Expired;actor=OrderHistoryIdentity.System("مهلت رزرو به پایان رسید.");}
             if(target==OrderStatus.Paid&&(order.TotalIrr!=amount||
                 await db.Orders.AnyAsync(o=>o.PaymentReference==reference&&o.Id!=order.Id,ct)))
                 return new(OrderOutcome.Conflict,"مبلغ تأییدشده یا شناسه پرداخت مطابقت ندارد.");
             if(!await inventory.CompleteOrderReservationsAsync(order,target==OrderStatus.Paid,now,ct))
                 return new(OrderOutcome.Conflict,"رزرو با موجودی مطابقت ندارد؛ نیاز به بررسی دارد.");
-            order.Status=target;order.ModifiedUtc=now;
+            var previous=order.Status;order.Status=target;order.ModifiedUtc=now;
+            OrderHistoryWriter.Record(db,order,previous,actor,now);
             if(target==OrderStatus.Paid)order.PaymentReference=reference;
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
             if(latePayment)return new(OrderOutcome.Conflict,"مهلت رزرو پایان یافته؛ پرداخت پذیرفته نشد.",order.Number);

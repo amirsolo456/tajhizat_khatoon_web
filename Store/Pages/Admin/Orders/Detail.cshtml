@@ -1,0 +1,94 @@
+@page "/admin/orders/{id:long}"
+@model Store.Pages.Admin.Orders.DetailModel
+@using Store.Services
+@{
+    ViewData["Title"]="جزئیات سفارش";
+    var d=Model.Detail;var o=d.Order;
+    var now=DateTime.UtcNow;
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
+<div class="admin-title-row">
+    <div><h1>جزئیات سفارش</h1><p class="admin-muted"><bdi>@o.Number</bdi> · @(o.IsRehearsal?"آزمایشی (بدون پرداخت و ارسال واقعی)":"واقعی")</p></div>
+    <partial name="_AdminButton" model='new ActionButton("بازگشت به سفارش‌ها","/admin/orders",CssClass:"admin-button")'/>
+</div>
+@if(Model.Notice is string notice){<partial name="_AdminNotification" model='new AdminNotice(notice)'/>}
+@if(Model.Failure is string failure){<partial name="_AdminNotification" model='new AdminNotice(failure,"warning")'/>}
+<div class="admin-order-panels" data-order-id="@o.Id" data-order-status="@o.Status" data-order-rehearsal="@(o.IsRehearsal?"true":"false")">
+    <section class="admin-order-panel" aria-labelledby="order-overview">
+        <h2 id="order-overview">وضعیت و مبالغ</h2>
+        <dl class="admin-order-details">
+            <div><dt>وضعیت</dt><dd><partial name="_AdminStatusBadge" model='new AdminStatus(OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now),OrderPresentation.StatusClass(o.Status))'/></dd></div>
+            <div><dt>زمان ثبت (UTC)</dt><dd><bdi>@o.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
+            <div><dt>انقضای رزرو (UTC)</dt><dd><bdi>@o.ExpiresUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
+            <div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
+            <div><dt>تخفیف تعدادی</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>
+            @if(o.PremiumIrr>0){<div><dt>افزایش پلکانی</dt><dd><partial name="_PriceDisplay" model="o.PremiumIrr"/></dd></div>}
+            <div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div>
+            <div><dt>ارسال</dt><dd>هنوز محاسبه و فعال نشده</dd></div>
+        </dl>
+    </section>
+    <section class="admin-order-panel" aria-labelledby="order-address">
+        <h2 id="order-address">اطلاعات تحویل</h2>
+        <p class="admin-muted">این اطلاعات در لحظه ثبت سفارش ذخیره شده‌اند و با تغییر آدرس مشتری تغییر نمی‌کنند.</p>
+        <dl class="admin-order-details">
+            <div><dt>حساب مشتری</dt><dd>@(o.Customer.Name??"—") · <bdi>@o.Customer.Phone</bdi></dd></div>
+            <div><dt>عنوان آدرس</dt><dd>@o.AddressTitle</dd></div>
+            <div><dt>تحویل‌گیرنده</dt><dd>@o.RecipientName</dd></div>
+            <div><dt>موبایل</dt><dd><bdi>@o.RecipientPhone</bdi></dd></div>
+            <div><dt>استان و شهر</dt><dd>@o.Province، @o.City</dd></div>
+            <div><dt>نشانی</dt><dd>@o.AddressLine@if(o.Plaque is string plaque){<text>، پلاک @plaque</text>}@if(o.Unit is string unit){<text>، واحد @unit</text>}</dd></div>
+            <div><dt>کدپستی</dt><dd><bdi>@o.PostalCode</bdi></dd></div>
+        </dl>
+    </section>
+</div>
+<section class="admin-order-section">
+    <h2>اقلام و قیمت‌های ثبت‌شده</h2>
+    <table admin-table="اقلام سفارش">
+        <thead><tr><th scope="col">محصول و تنوع</th><th scope="col">تعداد</th><th scope="col">قیمت عادی واحد</th><th scope="col">قیمت واحد</th><th scope="col">تخفیف / افزایش</th><th scope="col">مبلغ ردیف</th></tr></thead>
+        <tbody>
+        @foreach(var i in o.Items.OrderBy(i=>i.ProductVariantId))
+        {
+            <tr><td>@i.ProductName<br/><small>@i.VariantLabel · <bdi>@i.Sku</bdi></small></td><td>@Number(i.Quantity)</td>
+                <td><partial name="_PriceDisplay" model="i.RetailUnitIrr"/></td>
+                <td><partial name="_PriceDisplay" model="i.UnitIrr"/></td>
+                <td>@if(i.DiscountIrr>0){<span>تخفیف: <partial name="_PriceDisplay" model="i.DiscountIrr"/></span>}else if(i.PremiumIrr>0){<span>افزایش: <partial name="_PriceDisplay" model="i.PremiumIrr"/></span>}else{<span>—</span>}</td>
+                <td><partial name="_PriceDisplay" model="i.TotalIrr"/></td></tr>
+        }
+        </tbody>
+    </table>
+</section>
+<section class="admin-order-section">
+    <h2>تخصیص موجودی به تفکیک انبار</h2>
+    <table admin-table="رزروهای سفارش"><thead><tr><th scope="col">تنوع</th><th scope="col">انبار</th><th scope="col">تعداد</th><th scope="col">وضعیت</th><th scope="col">تکمیل / آزادسازی (UTC)</th></tr></thead>
+    <tbody>@foreach(var a in d.Allocations){<tr data-allocation-status="@a.Status"><td><bdi>@a.Sku</bdi></td><td>@a.Warehouse · <bdi>@a.WarehouseCode</bdi></td><td>@Number(a.Quantity)</td><td>@OrderPresentation.AllocationLabel(a.Status)</td><td><bdi>@(a.CompletedUtc?.ToString("yyyy-MM-dd HH:mm:ss")??"—")</bdi></td></tr>}</tbody></table>
+    @if(d.Allocations.Count==0){<partial name="_AdminEmptyState" model='new string("تخصیص موجودی برای این سفارش ثبت نشده است.")'/>}
+</section>
+<section class="admin-order-section">
+    <h2>تاریخچه وضعیت سفارش</h2>
+    <p class="admin-muted">سوابق ثبت‌شده قابل ویرایش یا حذف نیستند.</p>
+    <table admin-table="تاریخچه سفارش"><thead><tr><th scope="col">زمان ثبت (UTC)</th><th scope="col">وضعیت قبلی</th><th scope="col">وضعیت جدید</th><th scope="col">ثبت‌کننده</th><th scope="col">دلیل</th></tr></thead>
+        <tbody>@foreach(var h in d.History)
+        {
+            <tr data-history-id="@h.Id" data-history-actor="@h.Actor" data-history-status="@h.ToStatus"><td><bdi>@h.RecordedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></td>
+                <td>@(h.FromStatus.HasValue?OrderPresentation.StatusLabel(h.FromStatus.Value,o.IsRehearsal):"—")</td><td>@OrderPresentation.StatusLabel(h.ToStatus,o.IsRehearsal)</td>
+                <td>@OrderPresentation.ActorLabel(h)</td><td>@(h.Reason??"—")</td></tr>
+        }</tbody>
+    </table>
+    @if(d.History.Count==0){<partial name="_AdminEmptyState" model='new string("تاریخچه‌ای ثبت نشده است.")'/>}
+</section>
+@if(d.CanCancel)
+{
+    <section class="admin-order-section">
+        <h2>لغو سفارش و آزادسازی رزرو</h2>
+        <p class="admin-muted">فقط رزرو فعال آزمایشی آزاد می‌شود. هیچ کسر فیزیکی یا پرداختی بازنویسی نمی‌شود.</p>
+        <form method="post" asp-page-handler="Cancel" asp-antiforgery="true" class="admin-form">
+            <input type="hidden" name="revision" value="@Convert.ToBase64String(o.RowVersion)"/>
+            <div class="admin-field"><label for="reason">دلیل لغو (ضروری)</label><textarea id="reason" name="reason" maxlength="500" rows="3" required></textarea></div>
+            <div admin-row-actions><partial name="_AdminButton" model='new ActionButton("لغو سفارش آزمایشی",CssClass:"admin-button admin-order-danger",Confirmation:"رزرو این سفارش آزاد و سفارش لغو شود؟ این عملیات قابل بازگشت نیست.")'/></div>
+        </form>
+    </section>
+}
+else
+{
+    <p class="admin-muted">لغو مدیریتی برای سفارش بدون رزرو فعال آزمایشی مجاز نیست. پرداخت و ارسال واقعی در این مرحله قابل تغییر نیستند.</p>
+}

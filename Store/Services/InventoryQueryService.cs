@@ -30,7 +30,7 @@ public sealed class InventoryQueryService(KhatoonDbContext db)
         var q=db.InventoryTransactions.AsNoTracking();var term=CatalogRules.SearchText(search);
         if(term.Length>0)q=q.Where(x=>x.Variant.Sku.Contains(term)||x.Variant.Product.PersianName.Replace("ي","ی").Replace("ك","ک").Contains(term));
         if(warehouseId.HasValue)q=q.Where(x=>x.WarehouseId==warehouseId);
-        if(kind is "Intake" or "Reduction" or "Adjustment")q=q.Where(x=>x.TransactionType==kind);
+        if(kind is "Intake" or "Reduction" or "Adjustment" or "OrderSale")q=q.Where(x=>x.TransactionType==kind);
         var pages=Math.Max(1,(int)Math.Ceiling((double)await q.CountAsync(ct)/20));page=Math.Clamp(page,1,pages);
         return new(await q.OrderByDescending(x=>x.CreatedUtc).ThenByDescending(x=>x.Id).Skip((page-1)*20).Take(20)
             .Select(x=>new MovementRow(x.Id,x.ProductVariantId,x.WarehouseId,x.Variant.Product.PersianName,x.Variant.Sku,x.Warehouse.Name,x.QuantityDelta,x.TransactionType,x.Reference,x.CreatedUtc)).ToListAsync(ct),page,pages);

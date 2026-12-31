@@ -17,14 +17,14 @@ async function login(request,email,password,returnUrl=''){
     const h=await (await request(path)).text();
     return request(path,{'Input.Email':email,'Input.Password':password,__RequestVerificationToken:token(h)});
 }
-const routes=['/admin','/admin/products','/admin/products/create','/admin/products/edit/1','/admin/products/variants?scopeId=1','/admin/products/specifications?scopeId=1','/admin/products/attributes?scopeId=1','/admin/categories','/admin/brands','/admin/attributes','/admin/attributes/values?scopeId=1','/admin/pricing','/admin/pricing/tiers?variantId=1','/admin/inventory','/admin/inventory/warehouses','/admin/inventory/movements','/admin/inventory/adjust','/admin/media/product/1','/admin/media/video/1','/admin/media/file/'+'a'.repeat(32)+'.webp','/admin/media/video-file/'+'a'.repeat(32)+'.mp4'];
+const routes=['/admin','/admin/products','/admin/products/create','/admin/products/edit/1','/admin/products/variants?scopeId=1','/admin/products/specifications?scopeId=1','/admin/products/attributes?scopeId=1','/admin/categories','/admin/brands','/admin/attributes','/admin/attributes/values?scopeId=1','/admin/pricing','/admin/pricing/tiers?variantId=1','/admin/inventory','/admin/inventory/warehouses','/admin/inventory/movements','/admin/inventory/adjust','/admin/orders','/admin/orders/1','/admin/orders/settings','/admin/media/product/1','/admin/media/video/1','/admin/media/file/'+'a'.repeat(32)+'.webp','/admin/media/video-file/'+'a'.repeat(32)+'.mp4'];
 const guest=session();
 for(const route of routes){const r=await guest(route);assert.ok([302,401].includes(r.status),route);if(r.status===302)assert.match(r.headers.get('location'),/\/account\/login/i);}
 const limited=session();
 let r=await login(limited,'ci-nonadmin@example.invalid',process.env.KHATOON_CI_NONADMIN_PASSWORD);
 assert.equal(r.status,302);assert.ok(r.headers.getSetCookie().some(c=>c.startsWith('Khatoon.Admin=')&&/httponly/i.test(c)),'authenticated nonadmin cookie');
 for(const route of routes){const r=await limited(route);assert.ok([302,403].includes(r.status),route);if(r.status===302)assert.match(r.headers.get('location'),/\/account\/access-denied/i);}
-for(const path of ['/admin/products/create','/admin/products?handler=Transition','/admin/inventory/adjust','/admin/media/video/1?handler=Save']){
+for(const path of ['/admin/products/create','/admin/products?handler=Transition','/admin/inventory/adjust','/admin/orders/1?handler=Cancel','/admin/media/video/1?handler=Save']){
     r=await limited(path,{'Input.PersianName':'Unauthorized'});
     assert.ok([302,403].includes(r.status),path);
 }

@@ -1,0 +1,39 @@
+@page "/admin/orders"
+@model Store.Pages.Admin.Orders.IndexModel
+@using Store.Services
+@{
+    ViewData["Title"]="مدیریت سفارش‌ها";
+    var statuses=new List<AdminOption>{new("","همه وضعیت‌ها"),new("reserved","رزرو موقت"),new("cancelled","لغوشده"),new("expired","منقضی‌شده"),new("paid","پرداخت تأییدشده / آزمون کسر")};
+    var kinds=new List<AdminOption>{new("","همه سفارش‌ها"),new("rehearsal","آزمایشی"),new("live","واقعی")};
+    var filters=new Dictionary<string,string?>{["status"]=Model.Status,["kind"]=Model.Kind};
+    var now=DateTime.UtcNow;
+}
+<div class="admin-title-row">
+    <div><h1>مدیریت سفارش‌ها</h1><p class="admin-muted">سفارش‌های ثبت‌شده، وضعیت رزرو و جزئیات تحویل. ثبت سفارش واقعی و درگاه هنوز فعال نیستند.</p></div>
+    <partial name="_AdminButton" model='new ActionButton("تنظیمات رزرو","/admin/orders/settings",CssClass:"admin-button primary")'/>
+</div>
+<form method="get" admin-filter-bar>
+    <partial name="_AdminTextField" model='new AdminField("q","جستجو",Model.Query,Placeholder:"شماره سفارش، نام، موبایل یا SKU")'/>
+    <partial name="_AdminSelect" model='new AdminSelectModel("status","وضعیت",statuses,Model.Status)'/>
+    <partial name="_AdminSelect" model='new AdminSelectModel("kind","نوع سفارش",kinds,Model.Kind)'/>
+    <partial name="_AdminButton" model='new ActionButton("جستجو",CssClass:"admin-button primary")'/>
+</form>
+<p class="admin-muted" data-order-count="@Model.Listing.Total">تعداد نتایج: @CatalogRules.PersianDigits(Model.Listing.Total.ToString(System.Globalization.CultureInfo.InvariantCulture))</p>
+<table admin-table="سفارش‌ها">
+<thead><tr><th scope="col">شماره سفارش</th><th scope="col">تحویل‌گیرنده</th><th scope="col">مبلغ کالاها</th><th scope="col">تعداد</th><th scope="col">وضعیت</th><th scope="col">زمان ثبت (UTC)</th><th scope="col">عملیات</th></tr></thead>
+<tbody>
+@foreach(var row in Model.Listing.Rows)
+{
+    <tr data-order-id="@row.Id" data-order-status="@row.Status" data-order-rehearsal="@(row.IsRehearsal?"true":"false")">
+        <td><bdi>@row.Number</bdi><br/><small>@(row.IsRehearsal?"آزمایشی":"واقعی")</small></td>
+        <td>@row.RecipientName<br/><small><bdi>@row.RecipientPhone</bdi></small></td>
+        <td><partial name="_PriceDisplay" model="row.TotalIrr"/></td>
+        <td>@CatalogRules.PersianDigits(row.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture))</td>
+        <td><partial name="_AdminStatusBadge" model='new AdminStatus(OrderPresentation.StatusLabel(row.Status,row.IsRehearsal,row.ExpiresUtc<=now),OrderPresentation.StatusClass(row.Status))'/></td>
+        <td><bdi>@row.CreatedUtc.ToString("yyyy-MM-dd HH:mm")</bdi></td>
+        <td><partial name="_AdminButton" model='new ActionButton("جزئیات",$"/admin/orders/{row.Id}",CssClass:"admin-button")'/></td>
+    </tr>
+}
+</tbody></table>
+@if(Model.Listing.Rows.Count==0){<partial name="_AdminEmptyState" model='new string("سفارشی مطابق این فیلترها یافت نشد.")'/>}
+<partial name="_AdminPagination" model='new Pagination(Model.PageNumber,Model.Listing.Pages,"/admin/orders",Model.Query,Filters:filters)'/>
