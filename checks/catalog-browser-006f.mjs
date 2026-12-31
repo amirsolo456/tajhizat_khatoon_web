@@ -10,7 +10,7 @@ const screenshots=process.env.KHATOON_BROWSER_SCREENSHOTS||join(profile,'screens
 await mkdir(screenshots,{recursive:true});
 const chrome=spawn(process.env.CHROME_BIN||'google-chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
 let spawnError;chrome.on('error',e=>spawnError=e);
-let socket,sequence=0;
+let socket,sequence=0,heldDocument=null,holdDocument=false;
 const waiting=new Map();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function eventually(fn,label,timeout=15000){
@@ -94,7 +94,7 @@ try{
     const target=pages.find(p=>p.type==='page');assert.ok(target?.webSocketDebuggerUrl);
     socket=new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
-    socket.addEventListener('message',event=>{const message=JSON.parse(event.data);const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
+    socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.method==='Fetch.requestPaused'){if(holdDocument){heldDocument=message.params.requestId;}else void command('Fetch.continueRequest',{requestId:message.params.requestId});return;}const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
     if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
@@ -173,18 +173,29 @@ try{
             const newImage=await evaluate(`(()=>{const i=document.querySelector('.home-category-art'),r=i.getBoundingClientRect();return {w:r.width,h:r.height,animation:getComputedStyle(i).animationName};})()`);
             assert.equal(newImage.w,oldImage.w);assert.equal(newImage.h,oldImage.h);assert.equal(newImage.animation,'none','reduced motion is static');
             await eventually(()=>evaluate("document.querySelector('.home-category-art').complete&&!document.querySelector('.home-category-art').hasAttribute('data-store-image-loading')"),'image skeleton removed after load');
-            await click('.home-all-products');
-            await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-loading]').hidden&&document.querySelector('[data-store-loading]').dataset.loadingKind==='catalog'&&document.querySelector('[data-store-main]').getAttribute('aria-busy')==='true'"),'real slow navigation skeleton');
-            await screenshot('skeleton-catalog-desktop');
         }finally{await command('Network.emulateNetworkConditions',normal);await command('Network.setCacheDisabled',{cacheDisabled:false});}
+        // Hold the real document request at the network boundary. Chrome's ordinary
+        // throttling can leave localhost document navigations too quick to observe.
+        async function heldNavigation(selector,path,kind,screenshotName){
+            heldDocument=null;holdDocument=true;
+            await command('Fetch.enable',{patterns:[{urlPattern:base+path,resourceType:'Document',requestStage:'Request'}]});
+            try{
+                await click(selector);
+                await eventually(()=>heldDocument,'native document request held');
+                try{
+                    await eventually(()=>evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return !!o&&!o.hidden&&o.dataset.loadingKind===${JSON.stringify(kind)}&&document.querySelector('[data-store-main]').getAttribute('aria-busy')==='true';})()`),'slow '+kind+' navigation skeleton');
+                }catch(e){console.error('Navigation skeleton diagnostics',await evaluate(`(()=>{const o=document.querySelector('[data-store-loading]');return {url:location.href,visibility:document.visibilityState,hidden:o?.hidden,kind:o?.dataset.loadingKind,aria:document.querySelector('[data-store-main]')?.getAttribute('aria-busy'),status:document.querySelector('[data-store-loading-status]')?.textContent};})()`));throw e;}
+                await screenshot(screenshotName);
+            }finally{
+                holdDocument=false;
+                if(heldDocument)await command('Fetch.continueRequest',{requestId:heldDocument});
+                await command('Fetch.disable');heldDocument=null;
+            }
+        }
+        await heldNavigation('.home-all-products','/products*','catalog','skeleton-catalog-desktop');
         await eventually(()=>evaluate("location.pathname==='/products'&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'catalog loaded and placeholder cleared');
         await viewport(390,844);
-        try{
-            await command('Network.emulateNetworkConditions',slow);
-            await click('.product-card-link');
-            await eventually(()=>evaluate("location.pathname==='/products'&&!document.querySelector('[data-store-loading]').hidden&&document.querySelector('[data-store-loading]').dataset.loadingKind==='detail'"),'real mobile product navigation skeleton');
-            await screenshot('skeleton-detail-mobile');
-        }finally{await command('Network.emulateNetworkConditions',normal);}
+        await heldNavigation('.product-card-link','/product/*','detail','skeleton-detail-mobile');
         await eventually(()=>evaluate("location.pathname.startsWith('/product/')&&document.readyState==='complete'&&document.querySelector('[data-store-loading]').hidden"),'detail loaded and placeholder cleared');
         console.log('PASS: genuine slow image and native page navigation skeleton, desktop/mobile, stable dimensions, reduced motion and final content');
         for(const width of [1440,390]){
