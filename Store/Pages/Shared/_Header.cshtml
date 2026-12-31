@@ -1,7 +1,18 @@
 @using Microsoft.AspNetCore.Authentication
 @using Store.Services
 @inject CartService Cart
-@{ var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted); var customer=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded; var count=await Cart.CountAsync(Context,Context.RequestAborted); var mobile=new MobileNavigationView(categories,customer,count); }
+@inject CustomerDisplayNameService DisplayNames
+@{
+    var categories=await Catalog.GetCategoriesAsync(Context.RequestAborted);
+    var authentication=await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme);
+    var customer=authentication.Succeeded;
+    string? displayName=null;
+    if(customer&&long.TryParse(authentication.Principal?.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value,out var ownerId)&&ownerId>0)
+        displayName=await DisplayNames.ReadHeaderAsync(ownerId,Context.RequestAborted);
+    var account=new HeaderAccountView(customer,displayName);
+    var count=await Cart.CountAsync(Context,Context.RequestAborted);
+    var mobile=new MobileNavigationView(categories,customer,count);
+}
 @if((ViewData["HomeGlass"] is true || ViewData["CatalogGlass"] is true || ViewData["DetailGlass"] is true || ViewData["CartGlass"] is true || ViewData["AuthGlass"] is true || ViewData["AddressGlass"] is true))
 {
     <header class="home-header"><div class="wrap home-header-row">
@@ -12,7 +23,7 @@
             <partial name="_CategoryMenu" model="categories"/>
         </nav>
         <div class="home-header-actions">
-            <partial name="_HeaderAccount" model="customer"/>
+            <partial name="_HeaderAccount" model="account"/>
             <a href="/cart" class="header-cart" aria-current="@(ViewData["CartGlass"] is true?"page":null)" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><partial name="_HomeIcon" model='("cart")'/><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a>
         </div>
     </div><partial name="_MobileHeaderBar" model="mobile"/></header>
@@ -22,7 +33,7 @@ else
 <header class="storefront-light-header"><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
-<div class="store-header-actions"><partial name="_HeaderAccount" model="customer"/><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><partial name="_HomeIcon" model='("cart")'/><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
+<div class="store-header-actions"><partial name="_HeaderAccount" model="account"/><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><partial name="_HomeIcon" model='("cart")'/><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
 <nav class="wrap storefront-light-category-nav" aria-label="دسته‌های محصولات"><partial name="_CategoryMenu" model="categories"/></nav><partial name="_MobileHeaderBar" model="mobile"/></header>
 
 }

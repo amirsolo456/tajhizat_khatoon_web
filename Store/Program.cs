@@ -71,6 +71,7 @@ builder.Services.AddSingleton<ICustomerOtpSender>(services=>
         :new DevelopmentCustomerOtpSender(config,environment);
 });
 builder.Services.AddScoped<CustomerPhoneAuth>();
+builder.Services.AddScoped<CustomerDisplayNameService>();
 builder.Services.AddScoped<CartSession>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<CustomerAddressService>();

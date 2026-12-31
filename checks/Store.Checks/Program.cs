@@ -47,6 +47,14 @@ Check(PricingService.Overlaps(9,10,new DateTime(2026,1,31),null,tier),"inclusive
 Check(!PricingService.Overlaps(9,10,new DateTime(2026,2,1),null,tier),"disjoint time window");
 if(args.Contains("--inventory-sql",StringComparer.Ordinal))await InventorySqlChecks.RunAsync();
 if(args.Contains("--security-sql",StringComparer.Ordinal))await SecuritySqlChecks.CreateNonAdministratorAsync();
+foreach(var mode in new[]{"prepare-display","display-consent","display-withdrawn"})
+    if(args.Contains("--customer-"+mode+"-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync(mode);
+Check(CustomerDisplayNameRules.Normalize("  امیر   خاتون ")=="امیر خاتون","normalize Persian display name");
+Check(CustomerDisplayNameRules.Normalize("محمد\u200cعلی")=="محمد\u200cعلی","allow Persian zero-width non-joiner in names");
+Check(CustomerDisplayNameRules.Normalize("09120000003") is null&&CustomerDisplayNameRules.Normalize("۰۹۱۲۰۰۰۰۰۰۳") is null&&CustomerDisplayNameRules.Normalize("٠٩١٢٠٠٠٠٠٠٣") is null,"all normal phone digits refused");
+Check(CustomerDisplayNameRules.Normalize("Amir\u202e") is null&&CustomerDisplayNameRules.Normalize("<script>") is null&&CustomerDisplayNameRules.Normalize("a@b.com") is null,"reject bidi controls and markup or identifiers");
+Check(CustomerDisplayNameRules.PublicAttribution("Amir",null)==CustomerDisplayNameRules.Anonymous&&CustomerDisplayNameRules.PublicAttribution("09120000003",DateTime.UtcNow)==CustomerDisplayNameRules.Anonymous,"public attribution requires valid label and explicit consent");
+Check(CustomerDisplayNameRules.PublicAttribution("Amir",DateTime.UtcNow)=="Amir","explicit consent only uses display label");
 if(args.Contains("--customer-expire-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("expire");
 if(args.Contains("--customer-resend-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("resend");
 if(args.Contains("--customer-check-sql",StringComparer.Ordinal))await CustomerAuthSqlChecks.RunAsync("check");

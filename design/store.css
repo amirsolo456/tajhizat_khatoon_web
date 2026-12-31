@@ -1256,3 +1256,15 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 @keyframes mobile-social-in{from{transform:translateY(7px) scale(.98);opacity:.85}60%{transform:translateY(-2px) scale(1.015);box-shadow:0 8px 18px #0003}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.mobile-dialog,.mobile-dialog::backdrop,.mobile-dialog[data-closing],.mobile-dialog[data-closing]::backdrop,.mobile-social-card,.mobile-social-card .social-app-icon{animation:none!important;transition:none!important;transform:none!important}}
 
+
+/* Owner-only display label; desktop beside account icon, never changes mobile dock. */
+.glass-dropdown .store-account-display-name{max-inline-size:clamp(68px,10vw,148px);min-inline-size:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.88rem;font-weight:650;line-height:1.55}
+@media(max-width:BREAKPOINT){.glass-dropdown .store-account-display-name{display:none}}
+.customer-login-panel .display-name-consent,.auth-card .display-name-consent{display:flex;align-items:flex-start;gap:8px;line-height:1.7;text-align:start}
+.customer-login-panel .display-name-consent input[type=checkbox],.auth-card .display-name-consent input[type=checkbox]{inline-size:20px;block-size:20px;min-inline-size:20px;flex:none;margin:3px 0 0;padding:0;appearance:auto;accent-color:#176b3a}
+.display-name-privacy{font-size:.875rem;line-height:1.8;text-align:start;margin:4px 0}
+.customer-auth-glass .customer-login-panel .display-name-skip-form{margin:0}
+.display-name-skip{border:0;background:transparent;color:inherit;text-decoration:underline;font:inherit;min-height:44px;cursor:pointer;text-underline-offset:4px}
+.display-name-settings{border-block-start:1px solid #d5e0d8;margin-block:20px;padding-block-start:14px}
+.display-name-settings h2{font-size:1.15rem;margin:0 0 8px}
+.display-name-settings p{line-height:1.7}

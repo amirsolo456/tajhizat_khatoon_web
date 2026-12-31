@@ -81,3 +81,8 @@ After owner approval and successful rehearsal, `powershell.exe -NoProfile -File 
 
 ### Store branding (additive, tenth migration)
 The `20261231132000_AddStoreBranding` migration creates only the singleton branding table and inserts its truthful default local relative logo path. Stop Store/VS debugging. From the repository root, run `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Upgrade-LocalMain008Branding.ps1` to back up and rehearse a fresh named copy. Verify migration history, existing row counts, CHECKDB and the singleton row; upload a logo only on the named rehearsal database when testing. Only after approval run the same command with `-ApplyToMain` (which repeats backup/restore and validates the original). The persistent media audit and the isolated rehearsal launcher now include uploaded branding image and thumbnail references; the bundled default is a Git asset, not a file in the mutable catalog media directory. Never restore a test copy over the original database.
+
+
+## 010-C customer display name (after 009Social)
+
+Use the explicit local-only wrapper `scripts/Upgrade-LocalMain010DisplayName.ps1` without `-ApplyToMain` first. The restored copy must preserve all private customer fields and leave new display-name/consent/decision fields NULL for existing customers. Only after separate approval may the wrapper target original LOCALDB. See docs/phases/010-C-CUSTOMER-DISPLAY-NAME.md. Production/server migration remains a separate reviewed batch; never infer public consent from a private Name.

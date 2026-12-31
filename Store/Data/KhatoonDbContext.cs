@@ -31,9 +31,10 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
         b.HasDefaultSchema("dbo");
         b.Entity<Customer>(e =>
         {
-            e.ToTable("Customers");
+            e.ToTable("Customers",t=>t.HasCheckConstraint("CK_Customers_DisplayNameDecision","(([DisplayNameDecisionUtc] IS NULL AND [DisplayName] IS NULL AND [DisplayNameConsentUtc] IS NULL) OR ([DisplayNameDecisionUtc] IS NOT NULL AND (([DisplayName] IS NULL AND [DisplayNameConsentUtc] IS NULL) OR ([DisplayName] IS NOT NULL AND LEN([DisplayName]) BETWEEN 2 AND 80 AND [DisplayName] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[0-9۰-۹٠-٩]%' AND ([DisplayNameConsentUtc] IS NULL OR [DisplayNameConsentUtc] <= [DisplayNameDecisionUtc])))))"));
             e.Property(x=>x.Phone).HasMaxLength(13);
             e.Property(x=>x.Name).HasMaxLength(200);
+            e.Property(x=>x.DisplayName).HasMaxLength(80);
             e.HasIndex(x=>x.Phone).IsUnique();
         });
         b.Entity<CustomerAddress>(e =>

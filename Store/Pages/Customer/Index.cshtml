@@ -7,10 +7,24 @@
     <p>شماره تأییدشده: <bdi>@Model.Phone</bdi></p>
     <form method="post" asp-antiforgery="true">
         <partial name="_AdminValidationSummary"/>
-        <label asp-for="Name">نام و نام خانوادگی</label>
+        <label asp-for="Name">نام و نام خانوادگی (خصوصی)</label>
         <input asp-for="Name" autocomplete="name" maxlength="200" required/>
         <button type="submit" class="button">ذخیره اطلاعات</button>
     </form>
+    <section class="display-name-settings" aria-labelledby="display-name-settings-title">
+        <h2 id="display-name-settings-title">نام نمایشی</h2>
+        <p>نام نمایشی در حساب خودتان دیده می‌شود. شماره موبایل و نام خصوصی در نظرات عمومی استفاده نمی‌شود.</p>
+        <p class="display-name-current" role="status">نمایش عمومی نام: @(Model.PublicConsentActive?"فعال":"غیرفعال")</p>
+        <form method="post" asp-page-handler="DisplayName" asp-antiforgery="true" data-display-name-form>
+            <input asp-for="DisplayRevision" type="hidden"/>
+            <label asp-for="DisplayName">نام نمایشی (اختیاری)</label>
+            <input asp-for="DisplayName" dir="auto" autocomplete="nickname" maxlength="80"/>
+            <span asp-validation-for="DisplayName"></span>
+            <label class="display-name-consent"><input asp-for="PublicConsent"/><span>موافقم این نام در نظرات عمومی من نمایش داده شود.</span></label>
+            <p class="display-name-privacy">برای ادامه نمایش عمومی، گزینه رضایت را انتخاب کنید. اگر نام را خالی بگذارید یا گزینه را انتخاب نکنید، اجازه نمایش عمومی ذخیره نمی‌شود.</p>
+            <button type="submit" class="button">ذخیره نام نمایشی و انتخاب حریم خصوصی</button>
+        </form>
+    </section>
     <p><a asp-page="/Customer/Orders" class="button">سفارش‌های من</a></p>
     <p><a asp-page="/Customer/Addresses" class="button">مدیریت آدرس‌های من</a></p>
     <p><a href="/">بازگشت به فروشگاه</a></p>

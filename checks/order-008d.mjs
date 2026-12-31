@@ -19,7 +19,7 @@ async function page(s,path){const r=await s.request(path);assert.equal(r.status,
 async function signIn(s,phone){
     const h=await page(s,'/customer/login');let r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});assert.equal(r.status,302);
     const otp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+98'+phone.slice(1)+' ')).at(-1)?.split(' ')[1];assert.match(otp,/^\d{6}$/);
-    const v=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:otp,__RequestVerificationToken:token(v)});assert.equal(r.status,302);
+    const v=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:otp,__RequestVerificationToken:token(v)});assert.equal(r.status,302);if(r.headers.get('location')?.toLowerCase()==='/customer/display-name'){const prompt=await page(s,'/customer/display-name');r=await s.request('/customer/display-name?handler=Skip',{__RequestVerificationToken:token(prompt)});assert.equal(r.status,302);}assert.equal(r.headers.get('location'),'/');
 }
 async function address(s,label,id='0',revision=''){
     const h=await page(s,'/customer/addresses?add=true');

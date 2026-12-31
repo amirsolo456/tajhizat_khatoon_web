@@ -497,6 +497,16 @@ namespace Store.Migrations
                     b.Property<DateTime>("CreatedUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime?>("DisplayNameConsentUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("DisplayNameDecisionUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -517,7 +527,10 @@ namespace Store.Migrations
                     b.HasIndex("Phone")
                         .IsUnique();
 
-                    b.ToTable("Customers", "dbo");
+                    b.ToTable("Customers", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Customers_DisplayNameDecision", "(([DisplayNameDecisionUtc] IS NULL AND [DisplayName] IS NULL AND [DisplayNameConsentUtc] IS NULL) OR ([DisplayNameDecisionUtc] IS NOT NULL AND (([DisplayName] IS NULL AND [DisplayNameConsentUtc] IS NULL) OR ([DisplayName] IS NOT NULL AND LEN([DisplayName]) BETWEEN 2 AND 80 AND [DisplayName] COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[0-9۰-۹٠-٩]%' AND ([DisplayNameConsentUtc] IS NULL OR [DisplayNameConsentUtc] <= [DisplayNameDecisionUtc])))))");
+                        });
                 });
 
             modelBuilder.Entity("Store.Data.CustomerAddress", b =>

@@ -17,12 +17,13 @@ function state(h){const rows=[...h.matchAll(/<article\b[^>]*data-cart-variant="(
 async function cart(s){const r=await s.request('/cart');assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);return state(await r.text());}
 async function add(s,p,v,qty,extra={}){const h=await page(s,'/product/'+p.slug);return s.request('/cart?handler=Add',{variantId:v.id,quantity:qty,productSlug:p.slug,__RequestVerificationToken:token(h),...extra});}
 async function change(s,handler,id,qty){let h=await page(s,'/cart');if(!h.includes('__RequestVerificationToken'))h=await page(s,'/product/injector-5');return s.request('/cart?handler='+handler,{variantId:id,...(qty!==undefined?{quantity:qty}:{}),__RequestVerificationToken:token(h)});}
+const nameDecisions=new Set();
 async function signIn(s,phone){let h=await page(s,'/customer/login');let r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});
     // Existing 007 tests share the same loopback IP; wait for its rate-limit window rather than bypass it.
     if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/login');r=await s.request('/customer/login',{Phone:phone,__RequestVerificationToken:token(h)});}
     assert.equal(r.status,302,'OTP request');const full='+98'+phone.slice(1);
     const value=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith(full+' ')).at(-1)?.split(' ')[1];assert.match(value??'',/^\d{6}$/);
-    h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});}assert.equal(r.status,302);assert.equal(r.headers.get('location'),'/');
+    h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});if(r.status===429){await new Promise(r=>setTimeout(r,61000));h=await page(s,'/customer/verify');r=await s.request('/customer/verify',{Code:value,__RequestVerificationToken:token(h)});}assert.equal(r.status,302);if(r.headers.get('location')?.toLowerCase()==='/customer/display-name'){assert.ok(!nameDecisions.has(phone),'skip decision must not be prompted again');h=await page(s,'/customer/display-name');r=await s.request('/customer/display-name?handler=Skip',{__RequestVerificationToken:token(h)});assert.equal(r.status,302);}assert.equal(r.headers.get('location'),'/');nameDecisions.add(phone);
 }
 async function logout(s){const h=await page(s,'/customer');const r=await s.request('/customer/logout',{__RequestVerificationToken:token(h)});assert.equal(r.status,302);}
 sql('prepare');const before=sql('snapshot').match(/CART-STOCK:([A-F0-9]+)/)[1];
@@ -51,7 +52,7 @@ await change(guest,'Set',va.id,9999);assert.equal((await cart(guest))[0].quantit
 await add(guest,multi,vnew,2);await add(guest,multi,vroot,1);rows=await cart(guest);assert.equal(rows.length,3);assert.equal(rows.find(r=>r.id===vnew.id).quantity,2);assert.match(rows.find(r=>r.id===vnew.id).tag,/data-cart-unit-irr="900"/);assert.ok(rows.some(r=>r.id===vroot.id),'separate variants of same product');
 await change(guest,'Remove',vnew.id);await change(guest,'Remove',vroot.id);assert.equal((await cart(guest)).length,1);
 const zero=(await(await fetch(base+'/api/catalog?pageSize=100')).json()).find(p=>p.availableQuantity===0);assert.ok(zero);const zp=await product(zero.slug);await add(guest,zp,zp.variants.find(v=>v.availableQuantity===0),1);assert.equal((await cart(guest)).length,1);
-await signIn(guest,'09120000011');assert.ok(!guest.cookies.has('Khatoon.Cart'));assert.equal((await cart(guest))[0].quantity,5,'guest cart transferred after OTP');
+await signIn(guest,'09120000011');assert.match(await page(guest,'/'),/class="cart-notice"/,'cart merge notice survives display-name skip');assert.ok(!guest.cookies.has('Khatoon.Cart'));assert.equal((await cart(guest))[0].quantity,5,'guest cart transferred after OTP');
 await logout(guest);assert.deepEqual(await cart(guest),[],'logout hides customer cart');
 const returning=session();await add(returning,a,va,7);await add(returning,b,vb,1);const staleCookie=returning.cookies.get('Khatoon.Cart');sql('resend');await signIn(returning,'09120000011');
 rows=await cart(returning);assert.equal(rows.length,2);assert.equal(rows.find(r=>r.id===va.id).quantity,12,'merged quantities retained even over stock');assert.match(rows.find(r=>r.id===va.id).tag,/data-cart-review="true"/);assert.ok(!returning.cookies.has('Khatoon.Cart'));

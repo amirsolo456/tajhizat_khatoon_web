@@ -14,6 +14,10 @@
         else
         {
             <partial name="_HomeIcon" model='("account")'/><span class="home-visually-hidden">@label</span>
+            @if(!string.IsNullOrEmpty(Model.AccountDisplayName))
+            {
+                <bdi dir="auto" class="store-account-display-name" data-customer-display-name title="@Model.AccountDisplayName">@Model.AccountDisplayName</bdi>
+            }
         }
         <svg class="glass-dropdown-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" width="12" height="12" aria-hidden="true" focusable="false"><path d="M5 14l7-7 7 7"/></svg>
     </summary>

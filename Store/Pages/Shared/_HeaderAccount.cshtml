@@ -1,7 +1,7 @@
-@model bool
-@if(Model)
+@model HeaderAccountView
+@if(Model.IsAuthenticated)
 {
-    <partial name="_GlassDropdown" model="new HeaderDropdownView(HeaderDropdownKind.Account)"/>
+    <partial name="_GlassDropdown" model="new HeaderDropdownView(HeaderDropdownKind.Account,AccountDisplayName:Model.DisplayName)"/>
 }
 else
 {

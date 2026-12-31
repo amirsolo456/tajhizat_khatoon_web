@@ -1,0 +1,24 @@
+@page "/customer/display-name"
+@model Store.Pages.Customer.DisplayNameModel
+@{ Layout="_CustomerAuthLayout"; ViewData["Title"]="نام نمایشی شما"; }
+<section class="auth-card customer-login-panel customer-display-name-panel" aria-labelledby="customer-auth-title" data-auth-step="display-name">
+    <partial name="_Logo"/>
+    <h1 id="customer-auth-title">خوش آمدید</h1>
+    <p class="customer-auth-intro">دوست دارید در خاتون شما را با چه نامی صدا کنیم؟</p>
+    <form method="post" asp-antiforgery="true" data-display-name-form>
+        <partial name="_AdminValidationSummary"/>
+        <label asp-for="DisplayName">نام نمایشی</label>
+        <div class="customer-auth-input">
+            <input asp-for="DisplayName" dir="auto" maxlength="80" autocomplete="nickname" placeholder="مثلاً امیر" required/>
+            <span class="customer-auth-field-icon"><partial name="_HomeIcon" model='("account")'/></span>
+        </div>
+        <span asp-validation-for="DisplayName" class="customer-auth-field-error"></span>
+        <p class="display-name-privacy">این نام در حساب خودتان نشان داده می‌شود. در صورت رضایت شما، در نظرات عمومی نیز به‌جای شماره موبایل نمایش داده خواهد شد.</p>
+        <label class="display-name-consent"><input asp-for="PublicConsent"/><span>موافقم این نام در نظرات عمومی من نمایش داده شود.</span></label>
+        <button type="submit" class="button customer-auth-submit">ذخیره و ورود به فروشگاه</button>
+    </form>
+    <form method="post" asp-page-handler="Skip" asp-antiforgery="true" class="display-name-skip-form">
+        <button type="submit" class="display-name-skip">فعلاً نه، ورود به فروشگاه</button>
+    </form>
+    <p class="display-name-privacy">هر زمان از اطلاعات حساب می‌توانید نام و اجازه نمایش عمومی را تغییر دهید.</p>
+</section>
