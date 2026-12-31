@@ -26,3 +26,14 @@ if(accountMenu){
     });
     window.addEventListener('pageshow',()=>{accountMenu.open=false;});
 }
+
+// The official seal remains the only badge. If its external image fails,
+// retain the same official verification link as readable text, not a copied badge.
+for(const link of document.querySelectorAll('[data-trust-seal]')){
+    const image=link.querySelector('img');
+    if(!image)continue;
+    const update=()=>{link.dataset.trustSealState=image.complete&&image.naturalWidth>0?'loaded':'unavailable';};
+    image.addEventListener('load',update);
+    image.addEventListener('error',update);
+    if(image.complete)update();
+}
