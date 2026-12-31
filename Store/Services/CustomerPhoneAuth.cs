@@ -95,7 +95,15 @@ public sealed class CustomerPhoneAuth(KhatoonDbContext db,ICustomerOtpSender sen
             }
             if(!await sender.SendAsync(phone,code,ct))
             {
-                await db.CustomerOtps.Where(x=>x.Phone==phone&&x.ChallengeId==id).ExecuteUpdateAsync(s=>s.SetProperty(x=>x.CodeHash,(string?)null),ct);
+                // The provider may fail because the browser disconnected. Invalidate this
+                // exact challenge with a separate bounded token even if the request was canceled.
+                // Keep the existing per-phone cooldown and hourly limits for failed/ambiguous sends.
+                using var invalidate=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                try
+                {
+                    await db.CustomerOtps.Where(x=>x.Phone==phone&&x.ChallengeId==id).ExecuteUpdateAsync(s=>s.SetProperty(x=>x.CodeHash,(string?)null),invalidate.Token);
+                }
+                catch(OperationCanceledException){/* No challenge is returned even if cleanup times out. */}
                 return new(null,null,"ارسال کد تأیید انجام نشد؛ بعداً تلاش کنید.");
             }
             return new(id,phone,"کد تأیید صادر شد.");

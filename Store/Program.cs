@@ -113,7 +113,14 @@ builder.Services.AddScoped<CatalogMediaService>();
 builder.Services.AddScoped<StoreBrandingService>();
 builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
 builder.Services.AddScoped<ProductVideoService>();
-builder.Services.AddSingleton<ICustomerOtpSender,DevelopmentCustomerOtpSender>();
+builder.Services.AddSingleton<ICustomerOtpSender>(services=>
+{
+    var config=services.GetRequiredService<IConfiguration>();
+    var environment=services.GetRequiredService<IWebHostEnvironment>();
+    return config["CustomerAuth:Provider"]=="Kavenegar"
+        ?KavenegarCustomerOtpSender.Create(config,environment)
+        :new DevelopmentCustomerOtpSender(config,environment);
+});
 builder.Services.AddScoped<CustomerPhoneAuth>();
 builder.Services.AddScoped<CartSession>();
 builder.Services.AddScoped<CartService>();

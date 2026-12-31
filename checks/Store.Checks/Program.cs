@@ -52,6 +52,7 @@ if(args.Contains("--customer-check-sql",StringComparer.Ordinal))await CustomerAu
 Check(CustomerPhone.Normalize("۰۹۱۲۰۰۰۰۰۰۳")=="+989120000003","normalize Persian customer phone");
 Check(CustomerPhone.Normalize("00989120000003")=="+989120000003","normalize international customer phone");
 Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone");
+await KavenegarSenderChecks.RunAsync();
 
 foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","check"})
     if(args.Contains("--cart-"+mode+"-sql",StringComparer.Ordinal))await CartSqlChecks.RunAsync(mode);
