@@ -1,0 +1,47 @@
+@model CatalogListingView
+@{
+    var categories = await Catalog.GetCategoriesAsync(Context.RequestAborted);
+    var result = Model.Result;
+}
+<section class="catalog-page home-section" aria-labelledby="catalog-title">
+    <nav class="detail-breadcrumb" aria-label="مسیر پیمایش">
+        <a href="/">خانه</a><span aria-hidden="true">/</span>
+        @if(Model.IsCategory || Model.Term.Length > 0){<a href="/products">همه محصولات</a><span aria-hidden="true">/</span>}
+        <span aria-current="page">@(Model.IsCategory ? Model.Category?.Name ?? "دسته پیدا نشد" : Model.Term.Length > 0 ? "جستجو" : "همه محصولات")</span>
+    </nav>
+    <div class="catalog-heading">
+        <div class="catalog-title-group">
+            @if(Model.Category?.ImageUrl is string image){<partial name="_ProductImage" model='new ProductImageView(image,"",ProductImageMode.Category,Size:96,ExtraClass:"catalog-category-image")'/>}
+            <div><h1 id="catalog-title">@ViewData["Title"]</h1>
+            @if(result is not null){<p class="catalog-result-count">@Store.Services.CatalogRules.PersianDigits(result.TotalCount.ToString(System.Globalization.CultureInfo.InvariantCulture)) محصول</p>}
+            </div>
+        </div>
+        <form action="/products" role="search" class="home-search catalog-search">
+            <input type="search" name="q" value="@Model.Term" autocomplete="off" placeholder="جستجوی محصولات فروشگاه" aria-label="جستجوی محصولات فروشگاه"/>
+            <button type="submit" aria-label="جستجو"><partial name="_HomeIcon" model='("search")'/></button>
+        </form>
+    </div>
+    <nav class="catalog-categories" aria-label="دسته‌بندی محصولات">
+        <a href="/products" aria-current="@(!Model.IsCategory && Model.Term.Length==0?"page":null)">همه محصولات</a>
+        @foreach(var category in categories)
+        {
+            <a href="/category/@Uri.EscapeDataString(category.Slug)" aria-current="@(Model.Category?.Slug==category.Slug?"page":null)">@category.Name</a>
+        }
+    </nav>
+    @if(result is null || result.Items.Count==0)
+    {
+        <section class="catalog-empty address-panel">
+            <partial name="_HomeIcon" model='("search")'/>
+            <h2>@(result is null?"دسته‌بندی مورد نظر پیدا نشد.":"کالایی پیدا نشد.")</h2>
+            <p>می‌توانید همه محصولات را ببینید یا دوباره جستجو کنید.</p>
+            <a href="/products" class="home-pill">مشاهده همه محصولات <span aria-hidden="true">←</span></a>
+        </section>
+    }
+    else
+    {
+        <div class="catalog-results">
+            <partial name="_ProductGrid" model="result.Items"/>
+        </div>
+        <partial name="_Pagination" model='new Pagination(result.Page,result.TotalPages,Model.IsCategory?"/category/"+Uri.EscapeDataString(Model.Category!.Slug):"/products",Model.Term)'/>
+    }
+</section>

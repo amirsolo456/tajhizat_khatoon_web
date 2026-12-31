@@ -1,5 +1,5 @@
 @model Product
-@{ var glass = (ViewData["HomeGlass"] is true || ViewData["DetailGlass"] is true); }
+@{ var glass = (ViewData["HomeGlass"] is true || ViewData["CatalogGlass"] is true || ViewData["DetailGlass"] is true); }
 <article class="product-card @(glass?"home-product-card":null)"><a class="product-card-link" href="/product/@Uri.EscapeDataString(Model.Slug)">
     <partial name="_Media" model="new ProductMedia(Model)"/>
     <h3 class="product-card-title" title="@Model.Name">@Model.Name</h3>

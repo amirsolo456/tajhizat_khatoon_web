@@ -4,13 +4,8 @@
     var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
     var result = await Catalog.SearchPageAsync(term, page: page, cancellationToken: HttpContext.RequestAborted);
     ViewData["Title"] = term.Length == 0 ? "همه محصولات" : $"نتایج جستجو برای «{term}»";
+    ViewData["CatalogGlass"] = true;
     ViewData["CanonicalPage"] = result.Page;
     if (term.Length > 0) ViewData["NoIndex"] = true;
 }
-<h1>@ViewData["Title"]</h1>
-@if (result.Items.Count == 0)
-{
-    <p>کالایی پیدا نشد. <a href="/products">همه محصولات را ببینید</a></p>
-}
-<partial name="_ProductGrid" model="result.Items"/>
-<partial name="_Pagination" model='new Pagination(result.Page, result.TotalPages, "/products", term)'/>
+<partial name="_CatalogListing" model="new CatalogListingView(result,term,null,false)"/>

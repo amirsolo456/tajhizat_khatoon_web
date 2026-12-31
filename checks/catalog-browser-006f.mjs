@@ -123,7 +123,8 @@ try{
         const receiptUrl=await evaluate("location.pathname"),orderNumber=await evaluate("document.querySelector('[data-order-number]').dataset.orderNumber");
         const clockBefore=await evaluate("document.querySelector('[data-reservation-remaining]').textContent");
         await eventually(()=>evaluate("document.querySelector('[data-reservation-remaining]').textContent!=="+JSON.stringify(clockBefore)),'real server expiry countdown ticks');
-        await navigate('/customer');await click('a[href="/customer/orders"]');
+        await navigate('/');await click('[data-store-account-menu] summary');await delay(280);
+        await click('.store-account-dropdown a[href="/customer/orders"]');
         await eventually(()=>evaluate("location.pathname==='/customer/orders'&&!!document.querySelector('[data-customer-order-number]')"),'profile link to actual order history');
         for(const width of [1440,390]){
             await viewport(width,width<600?844:900);await layout('customer-orders-'+width,width);
@@ -168,7 +169,11 @@ try{
         console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
 
 
-        console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation and shared glass header');
+        await click('[data-store-account-menu] summary');await delay(280);
+        await click('.store-account-dropdown button[type=submit]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual header POST logout');
+        await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'customer logout preserves separate admin session');
+        console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation, glass account menu and scoped POST logout');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
@@ -191,6 +196,25 @@ try{
                 assert.equal(await evaluate(`document.querySelectorAll('.home-featured-card')[${i}].offsetWidth`),motion.width,'same card dimensions');
             }
             console.log('PASS: alternating one-time featured entrance '+width+'px, no horizontal overflow');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});
+            await evaluate("document.querySelector('.home-products .product-card').scrollIntoView({block:'center',behavior:'instant'})");
+            const wave=await eventually(()=>evaluate(`(()=>{
+                const cards=[...document.querySelectorAll('.home-products .product-card')];
+                const animations=cards.slice(0,2).map(c=>c.getAnimations().find(a=>Number(a.effect.getKeyframes()[0]?.opacity)===.2));
+                if(animations.some(a=>!a))return null;
+                animations.forEach(a=>{a.pause();a.currentTime=180;});
+                return {delays:animations.map(a=>a.effect.getTiming().delay),distances:animations.map(a=>new DOMMatrix(a.effect.getKeyframes()[0].transform).m42),sizes:cards.map(c=>[c.offsetWidth,c.offsetHeight]),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+            })()`),'staggered ordinary product wave '+width);
+            assert.deepEqual(wave.delays,[0,85]);assert.deepEqual(wave.distances,[28,28]);assert.ok(wave.overflow<=3);
+            await screenshot('home-small-card-wave-'+width);
+            await evaluate("document.querySelectorAll('.home-products .product-card').forEach(c=>c.getAnimations().forEach(a=>a.finish()))");
+            await eventually(()=>evaluate("[...document.querySelectorAll('.home-products .product-card')].every(c=>!c.getAnimations().some(a=>Number(a.effect.getKeyframes()[0]?.opacity)===.2))"),'wave settles');
+            assert.deepEqual(await evaluate("[...document.querySelectorAll('.home-products .product-card')].map(c=>[c.offsetWidth,c.offsetHeight])"),wave.sizes);
+            await evaluate("window.scrollTo(0,0)");
+            await evaluate("document.querySelector('.home-products .product-card').scrollIntoView({block:'center',behavior:'instant'})");
+            await delay(110);
+            assert.ok(await evaluate("!document.querySelector('.home-products .product-card').getAnimations().some(a=>Number(a.effect.getKeyframes()[0]?.opacity)===.2)"),'wave only once per page');
+            console.log('PASS: one-time staggered upward small product wave '+width+'px, stable dimensions');
             await navigate('/product/shears-500');
         }
         await viewport(1440,900);await navigate('/product/shears-500');
@@ -250,7 +274,7 @@ try{
             await evaluate(`(async()=>{const c=document.querySelector(${sel}),m=c.querySelector('.media');
                 if(!m.querySelector('img')){m.classList.add('real-media');m.replaceChildren();const img=document.createElement('img');img.className='product-image product-image--${target.mode}';img.src='/images/category-art/lamps.webp';img.alt='Temporary transparent hover test';m.append(img);}
                 const img=m.querySelector('img');img.loading='eager';await img.decode();c.querySelector(${title}).scrollIntoView({block:'center',behavior:'instant'});return true;})()`);
-            await delay(400);
+            await delay(750);
             const state=()=>evaluate(`(()=>{const c=document.querySelector(${sel}),m=c.querySelector('.media'),img=m.querySelector('img'),t=c.querySelector(${title}),other=[...document.querySelectorAll(${sel})].find(x=>x!==c),r=t.getBoundingClientRect(),b=other.getBoundingClientRect();
                 return {x:r.x+r.width/2,y:r.y+r.height/2,hover:c.matches(':hover'),scale:new DOMMatrix(getComputedStyle(img).transform).m11,duration:getComputedStyle(img).transitionDuration,fit:getComputedStyle(img).objectFit,geometry:[c.offsetWidth,c.offsetHeight,m.offsetWidth,m.offsetHeight,t.offsetTop,other.offsetWidth,other.offsetHeight,b.x,b.y],overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
             const rest=await state();assert.equal(rest.scale,1);assert.equal(rest.fit,'contain');assert.equal(rest.duration,'0.275s');
@@ -271,7 +295,7 @@ try{
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
         for(const width of [1920,1440,1024,768,390]){
             await viewport(width,width<600?844:1000);await navigate('/');
-            assert.ok(await evaluate("[...document.querySelectorAll('.home-featured-card')].every(c=>c.getAnimations().length===0&&getComputedStyle(c).opacity==='1')"),'reduced motion cards immediately visible');
+            assert.ok(await evaluate("[...document.querySelectorAll('.home-featured-card,.home-products .product-card')].every(c=>c.getAnimations().length===0&&getComputedStyle(c).opacity==='1')"),'reduced motion cards immediately visible');
             const geometry=await evaluate(`(async()=>{
                 const scene=document.querySelector('[data-home-showcase]'),grid=document.querySelector('.home-products .product-card-grid'),featured=[...scene.querySelectorAll('.home-featured-card')],cards=[...grid.querySelectorAll('.home-product-card')];
                 const box=e=>e.getBoundingClientRect();await scene.querySelector('.home-showcase-image.is-current').decode();const imageDecode=[...scene.querySelectorAll('.home-category-art')];for(const im of imageDecode){im.loading='eager';await im.decode();}
@@ -350,6 +374,27 @@ try{
         await viewport(1440,1000);await navigate('/cart');
         assert.ok(await evaluate("document.body.classList.contains('cart-glass')&&!!document.querySelector('.cart-empty')&&!document.querySelector('.cart-price-summary')&&!document.querySelector('.cart-list')"),'empty cart no summary or purchase action');
         await screenshot('cart-empty-glass');
+        for(const width of [1440,390,320]){
+            await viewport(width,width<600?844:1000);await navigate('/cart');
+            assert.ok(await evaluate("!!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-account-menu]')"),'guest retains direct login action');
+            await click('.cart-empty-action');
+            await eventually(()=>evaluate("location.pathname==='/products'&&document.readyState==='complete'"),'actual empty cart store link');
+            await layout('empty-cart-to-catalog-'+width,width);
+            assert.ok(await evaluate("document.body.classList.contains('catalog-glass')&&!!document.querySelector('.home-header')&&!!document.querySelector('.home-footer')&&document.querySelectorAll('.catalog-results .home-product-card').length>=2&&!document.querySelector('[data-hero-carousel]')"),'approved shared glass cards/header/footer on actual catalog; not a second homepage');
+        }
+        await viewport(390,844);
+        const categoryUrl=await evaluate("document.querySelector('.catalog-categories a[href^=\"/category/\"]').getAttribute('href')");
+        await click('.catalog-categories a[href^="/category/"]');
+        await eventually(()=>evaluate("location.pathname==="+JSON.stringify(categoryUrl)+"&&document.readyState==='complete'"),'real category link');
+        await layout('glass-category-mobile',390);
+        assert.ok(await evaluate("document.body.classList.contains('catalog-glass')&&!!document.querySelector('.catalog-categories [aria-current=page]')"),'category uses same catalog and current selection');
+        await evaluate("document.querySelector('.catalog-search input').value='KHATOON-NO-MATCH-TEST-9F3';true");
+        await click('.catalog-search button');
+        await eventually(()=>evaluate("location.pathname==='/products'&&!!document.querySelector('.catalog-empty')"),'real no-results search');
+        assert.ok(await evaluate("document.body.classList.contains('catalog-glass')&&document.querySelector('meta[name=robots]').content.includes('noindex')"),'search noindex preserved');
+        await layout('glass-search-empty-mobile',390);
+        await viewport(1440,1000);
+        console.log('PASS: empty cart opens actual glass catalog; real category/search, no results and responsive shared cards');
         for(const slug of ['shears-500','waterer-steel','lamp-250']){
             await navigate('/product/'+slug);await click('#add-to-cart');
             await eventually(()=>evaluate("location.pathname==='/cart'&&document.readyState==='complete'"),'actual preview cart add');
@@ -559,7 +604,7 @@ try{
     await evaluate("document.querySelector('[data-hero-slide]:not([hidden]) input[type=search]').value='سرنگ';true");
     await click('[data-hero-slide]:not([hidden]) button[type=submit]');
     await eventually(()=>evaluate("location.pathname==='/products'&&location.search.includes('q=')&&document.readyState==='complete'"),'actual homepage search');
-    assert.equal(await evaluate("document.body.classList.contains('home-glass')"),false,'dark styling limited to homepage');
+    assert.ok(await evaluate("document.body.classList.contains('catalog-glass')&&!!document.querySelector('.catalog-search')&&!document.querySelector('[data-home-showcase]')"),'search uses shared glass catalog, not homepage');
     await navigate('/');
     const destination=await evaluate("document.querySelector('.home-product-card .product-card-link').getAttribute('href')");
     await click('.home-product-card .home-product-bag');
@@ -568,7 +613,7 @@ try{
     console.log('PASS: home hero controls, category navigation, real search, product destination, scoped design');
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/products');await checkCards(1366);
-    // Real mouse hover: 250ms lift/zoom, soft shadow, no sibling movement, reset on exit.
+    // Real glass card hover: 275ms lift/zoom, contour shadow, no sibling movement, reset on exit.
     const hoverSetup=await evaluate(`(()=>{
         const real=[...document.querySelectorAll('.product-card')].find(c=>c.querySelector('img[src^="/media/"]')),sibling=[...document.querySelectorAll('.product-card')].find(c=>c!==real);
         real.scrollIntoView({block:'center'});window.__hoverCard=real;window.__hoverSibling=sibling;
@@ -578,18 +623,18 @@ try{
     const hoverState=()=>evaluate(`(()=>{
         const c=window.__hoverCard,other=window.__hoverSibling,img=c.querySelector('.product-gallery img'),r=c.getBoundingClientRect(),s=other.getBoundingClientRect();
         const style=getComputedStyle(c),imageStyle=getComputedStyle(img),matrix=x=>x==='none'?new DOMMatrix():new DOMMatrix(x);
-        return {x:r.x+r.width/2,y:r.y+r.width/2,top:r.top,siblingTop:s.top,siblingLeft:s.left,hover:c.matches(':hover'),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.width/2)?.closest('.product-card')===c,media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],shadow:style.boxShadow,lift:matrix(style.transform).m42,scale:matrix(imageStyle.transform).m11,duration:style.transitionDuration,imageDuration:imageStyle.transitionDuration};
+        return {x:r.x+r.width/2,y:r.y+r.width/2,top:r.top,siblingTop:s.top,siblingLeft:s.left,hover:c.matches(':hover'),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.width/2)?.closest('.product-card')===c,media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],shadow:getComputedStyle(c,'::before').filter,lift:matrix(style.transform).m42,scale:matrix(imageStyle.transform).m11,duration:style.transitionDuration,imageDuration:imageStyle.transitionDuration};
     })()`);
-    const normal=await hoverState();assert.equal(normal.shadow,'none');assert.equal(normal.lift,0);assert.equal(normal.scale,1);assert.ok(normal.duration.split(',').every(t=>t.trim()==='0.25s'));assert.equal(normal.imageDuration,'0.25s');
+    const normal=await hoverState();assert.match(normal.shadow,/drop-shadow/);assert.equal(normal.lift,0);assert.equal(normal.scale,1);assert.ok(normal.duration.split(',').every(t=>t.trim()==='0.275s'));assert.equal(normal.imageDuration,'0.275s');
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:normal.x,y:normal.y});await delay(350);
-    const hovered=await hoverState();assert.ok(Math.abs(hovered.lift+5)<.2&&Math.abs(hovered.top-normal.top+5)<.3,'card lifts five pixels '+JSON.stringify({normal,hovered}));assert.ok(hovered.scale>1&&hovered.scale<=1.031,'subtle photo zoom');assert.notEqual(hovered.shadow,'none');assert.ok(Math.abs(hovered.siblingTop-normal.siblingTop)<.2&&Math.abs(hovered.siblingLeft-normal.siblingLeft)<.2,'neighbor does not move');
+    const hovered=await hoverState();assert.ok(Math.abs(hovered.lift+5)<.2&&Math.abs(hovered.top-normal.top+5)<.3,'card lifts five pixels '+JSON.stringify({normal,hovered}));assert.ok(hovered.scale>1&&hovered.scale<=1.071,'subtle photo zoom');assert.notEqual(hovered.shadow,normal.shadow);assert.ok(Math.abs(hovered.siblingTop-normal.siblingTop)<.2&&Math.abs(hovered.siblingLeft-normal.siblingLeft)<.2,'neighbor does not move');
     await screenshot('product-card-hover-desktop');
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
-    const reset=await hoverState();assert.equal(reset.shadow,'none');assert.equal(reset.lift,0);assert.equal(reset.scale,1);
+    const reset=await hoverState();assert.equal(reset.shadow,normal.shadow);assert.equal(reset.lift,0);assert.equal(reset.scale,1);
     await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:reset.x,y:reset.y});await delay(150);const reduced=await hoverState();assert.equal(reduced.lift,0);assert.equal(reduced.scale,1);
     await command('Emulation.setEmulatedMedia',{features:[]});await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:1,y:1});await delay(350);
-    console.log('PASS: product card hover, 250ms lift/zoom, shadow, no neighbor reflow, reduced motion and reset');
+    console.log('PASS: glass product card hover, 275ms lift/zoom, shadow, no neighbor reflow, reduced motion and reset');
     await navigate('/product/ci-video-product');await layout('product-detail-desktop',1366);
     await click(film);
     await eventually(()=>evaluate("!!document.querySelector('[data-gallery-stage] video')"),'desktop selects film');
@@ -765,8 +810,26 @@ try{
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-home-after-login-mobile',390);
         assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'3','guest browser cart preserved after OTP');
-        assert.equal(await evaluate("document.querySelector('header a[href=\"/customer\"]')?.textContent.trim().includes('حساب کاربری')"),true);
-        await click('header a[href="/customer"]');
+        for(const width of [390,1366]){
+            await viewport(width,width<600?844:900);await navigate('/');
+            assert.ok(await evaluate("!!document.querySelector('[data-store-account-menu]')&&!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-account-menu]').open"),'authenticated disclosure replaces guest link');
+            const trigger='[data-store-account-menu] summary';
+            if(width===390)await click(trigger);else await key(trigger,'Enter','Enter',13);
+            await eventually(()=>evaluate("document.querySelector('[data-store-account-menu]').open"),'actual native disclosure opens');
+            await delay(280);
+            const menu=await evaluate(`(()=>{const m=document.querySelector('.store-account-dropdown'),r=m.getBoundingClientRect();return {path:location.pathname,blur:getComputedStyle(m).backdropFilter,inside:r.left>=0&&r.right<=document.documentElement.clientWidth+1&&r.top>=0&&r.bottom<=innerHeight+1,links:[...m.querySelectorAll('a')].map(a=>a.getAttribute('href')),post:m.querySelector('form').method,token:!!m.querySelector('[name=__RequestVerificationToken]')};})()`);
+            assert.equal(menu.path,'/');assert.ok(menu.blur.includes('blur(20px)')&&menu.inside&&menu.token&&menu.post==='post',JSON.stringify(menu));
+            assert.deepEqual(menu.links,['/customer/orders','/customer/addresses','/customer']);
+            await layout('customer-header-menu-'+width,width);
+            await key(trigger,'Escape','Escape',27);
+            assert.equal(await evaluate("document.querySelector('[data-store-account-menu]').open"),false);
+            await click(trigger);await delay(280);
+            await click('.home-hero h1');
+            await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-account-menu]').open"),'outside closes account menu');
+            await click(trigger);await delay(280);
+        }
+        await viewport(390,844);await navigate('/');await click('[data-store-account-menu] summary');await delay(280);
+        await click('.store-account-dropdown a[href="/customer"]');
         await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account via header');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-account-mobile',390);await authAlignment();

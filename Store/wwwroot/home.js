@@ -139,3 +139,37 @@ if ('IntersectionObserver' in window && typeof Element.prototype.animate === 'fu
         running.clear();
     });
 }
+
+// The ordinary homepage cards rise from below, staggered across each row.
+// Observe only initially offscreen cards; no hidden markup / scroll handler.
+if ('IntersectionObserver' in window && typeof Element.prototype.animate === 'function' && !reduced.matches) {
+    const cards=[...document.querySelectorAll('.home-products .product-card')];
+    const running=new Map();
+    const observer=new IntersectionObserver(entries=>{
+        const entering=entries.filter(e=>e.isIntersecting).sort((a,b)=>cards.indexOf(a.target)-cards.indexOf(b.target));
+        for(const entry of entering){
+            const card=entry.target;
+            observer.unobserve(card);
+            if(reduced.matches||card.contains(document.activeElement))continue;
+            const cols=getComputedStyle(card.parentElement).gridTemplateColumns.split(' ').length;
+            const delay=(cards.indexOf(card)%Math.max(1,cols))*85;
+            const animation=card.animate([
+                {transform:'translateY(28px)',opacity:.2},
+                {transform:'translateY(0px)',opacity:1}
+            ],{duration:480,delay,easing:'cubic-bezier(.18,.72,.24,1)',fill:'backwards'});
+            running.set(card,animation);
+            const clear=()=>running.delete(card);
+            animation.onfinish=clear;animation.oncancel=clear;
+        }
+    },{threshold:.12});
+    for(const card of cards){
+        if(card.getBoundingClientRect().top>=document.documentElement.clientHeight)observer.observe(card);
+        card.addEventListener('focusin',()=>{observer.unobserve(card);running.get(card)?.cancel();});
+    }
+    reduced.addEventListener('change',()=>{
+        if(!reduced.matches)return;
+        observer.disconnect();
+        for(const animation of running.values())animation.cancel();
+        running.clear();
+    });
+}

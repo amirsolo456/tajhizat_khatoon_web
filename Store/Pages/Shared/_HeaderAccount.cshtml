@@ -1,0 +1,22 @@
+@model bool
+@if(Model)
+{
+    <details class="store-account-menu" data-store-account-menu>
+        <summary class="store-account-trigger" aria-label="حساب کاربری" title="حساب کاربری">
+            <partial name="_HomeIcon" model='("account")'/><span class="home-visually-hidden">حساب کاربری</span>
+        </summary>
+        <div class="store-account-dropdown">
+            <p class="store-account-caption">حساب کاربری</p>
+            <a href="/customer/orders"><partial name="_HomeIcon" model='("list")'/>سفارش‌های من</a>
+            <a href="/customer/addresses"><partial name="_HomeIcon" model='("book")'/>آدرس‌های من</a>
+            <a href="/customer"><partial name="_HomeIcon" model='("account")'/>اطلاعات حساب</a>
+            <form method="post" asp-page="/Customer/Logout" asp-antiforgery="true">
+                <button type="submit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="24" height="24" aria-hidden="true"><path d="M10 4H4v16h6M10 12h10m-4-4 4 4-4 4"/></svg>خروج از حساب</button>
+            </form>
+        </div>
+    </details>
+}
+else
+{
+    <a class="store-account-guest" href="/customer" aria-current="@(ViewData["AuthGlass"] is true?"page":null)" aria-label="ورود / ثبت‌نام"><partial name="_HomeIcon" model='("account")'/><span class="home-visually-hidden">ورود / ثبت‌نام</span></a>
+}

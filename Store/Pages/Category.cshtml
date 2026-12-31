@@ -5,13 +5,8 @@
     var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
     var result = c is null ? null : await Catalog.SearchPageAsync(categorySlug: c.Slug, page: page, cancellationToken: HttpContext.RequestAborted);
     if (c is null) Response.StatusCode = 404;
+    ViewData["CatalogGlass"] = true;
     ViewData["CanonicalPage"] = result?.Page ?? 1;
     ViewData["Title"] = c?.Name ?? "دسته پیدا نشد";
 }
-<h1>@ViewData["Title"]</h1>
-@if (c is not null && result is not null)
-{
-    @if(c.ImageUrl is not null){<partial name="_ProductImage" model='new ProductImageView(c.ImageUrl,"",ProductImageMode.Category,Size:128,ExtraClass:"category-detail-image")'/>}
-    <partial name="_ProductGrid" model="result.Items"/>
-    <partial name="_Pagination" model='new Pagination(result.Page, result.TotalPages, "/category/" + Uri.EscapeDataString(c.Slug))'/>
-}
+<partial name="_CatalogListing" model='new CatalogListingView(result,"",c,true)'/>

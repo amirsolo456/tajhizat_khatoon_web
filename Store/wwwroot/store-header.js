@@ -7,3 +7,20 @@ if(sharedHeader){
     if(typeof ResizeObserver==='function')new ResizeObserver(sync).observe(sharedHeader);
     window.addEventListener('resize',sync,{passive:true});
 }
+
+// Native details keeps links and POST logout usable without script. Close on
+// outside interaction, Escape or keyboard focus leaving the disclosure.
+const accountMenu=document.querySelector('[data-store-account-menu]');
+if(accountMenu){
+    const summary=accountMenu.querySelector('summary');
+    document.addEventListener('pointerdown',event=>{
+        if(accountMenu.open&&!accountMenu.contains(event.target))accountMenu.open=false;
+    });
+    document.addEventListener('focusin',event=>{
+        if(accountMenu.open&&!accountMenu.contains(event.target))accountMenu.open=false;
+    });
+    document.addEventListener('keydown',event=>{
+        if(event.key==='Escape'&&accountMenu.open){accountMenu.open=false;summary.focus();}
+    });
+    window.addEventListener('pageshow',()=>{accountMenu.open=false;});
+}
