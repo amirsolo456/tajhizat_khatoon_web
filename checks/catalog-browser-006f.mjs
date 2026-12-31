@@ -1179,7 +1179,7 @@ try{
             await delay(280);
             const menu=await evaluate(`(()=>{const m=document.querySelector('.store-account-dropdown'),r=m.getBoundingClientRect();return {path:location.pathname,blur:getComputedStyle(m).backdropFilter,inside:r.left>=0&&r.right<=document.documentElement.clientWidth+1&&r.top>=0&&r.bottom<=innerHeight+1,links:[...m.querySelectorAll('a')].map(a=>a.getAttribute('href')),post:m.querySelector('form').method,token:!!m.querySelector('[name=__RequestVerificationToken]')};})()`);
             assert.equal(menu.path,'/');assert.ok(menu.blur.includes('blur(20px)')&&menu.inside&&menu.token&&menu.post==='post',JSON.stringify(menu));
-            assert.deepEqual(menu.links,['/customer/orders','/customer/addresses','/customer']);
+            assert.deepEqual(menu.links,['/customer/orders','/customer/addresses','/customer/reviews','/customer']);
             const accountStyle=await evaluate("(()=>{const p=document.querySelector('[data-store-dropdown=account] .glass-dropdown-panel'),a=p.querySelector('a.glass-dropdown-item'),ps=getComputedStyle(p),as=getComputedStyle(a);return {panel:[ps.borderRadius,ps.borderColor,ps.backgroundImage,ps.boxShadow,ps.backdropFilter,ps.padding,ps.width,ps.scrollbarWidth],row:[as.minHeight,as.gap,as.borderRadius,as.fontSize,as.fontWeight,as.padding],arrow:new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-store-dropdown=account] .glass-dropdown-chevron')).transform).m11};})()");
             assert.ok(accountStyle.arrow<-.99,'profile open chevron points down');
             await layout('customer-header-menu-'+width,width);

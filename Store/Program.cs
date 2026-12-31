@@ -34,6 +34,10 @@ builder.Services.AddRateLimiter(options =>
         ?RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
             _=>new FixedWindowRateLimiterOptions{PermitLimit=20,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true})
         :RateLimitPartition.GetNoLimiter("customer-read"));
+    options.AddPolicy("customer-review",context=>HttpMethods.IsPost(context.Request.Method)
+        ?RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
+            _=>new FixedWindowRateLimiterOptions{PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true})
+        :RateLimitPartition.GetNoLimiter("review-read"));
     options.AddPolicy("admin-login", context =>
         HttpMethods.IsPost(context.Request.Method)
             ? RateLimitPartition.GetFixedWindowLimiter(
@@ -72,6 +76,7 @@ builder.Services.AddSingleton<ICustomerOtpSender>(services=>
 });
 builder.Services.AddScoped<CustomerPhoneAuth>();
 builder.Services.AddScoped<CustomerDisplayNameService>();
+builder.Services.AddScoped<ProductReviewService>();
 builder.Services.AddScoped<CartSession>();
 builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<CustomerAddressService>();
@@ -168,7 +173,7 @@ app.Use(async (context,next)=>
         }
         // Product forms contain antiforgery tokens; cart/account counts personalize public HTML.
         if(context.Response.ContentType?.StartsWith("text/html",StringComparison.OrdinalIgnoreCase)==true&&
-            (context.Request.Path.StartsWithSegments("/product")||context.Request.Cookies.ContainsKey(CartSession.CookieName)||context.Request.Cookies.ContainsKey("Khatoon.Customer")))
+            (context.Request.Path=="/"||context.Request.Path.StartsWithSegments("/product")||context.Request.Cookies.ContainsKey(CartSession.CookieName)||context.Request.Cookies.ContainsKey("Khatoon.Customer")))
             headers["Cache-Control"]="private, no-store";
         return Task.CompletedTask;
     });

@@ -1,6 +1,7 @@
 @page "/product/{slug}"
 @using Store.Services
 @inject CartSession CartSession
+@inject ProductReviewService Reviews
 @{
     var p = await Catalog.FindAsync(RouteData.Values["slug"]!.ToString()!, HttpContext.RequestAborted);
     if (p is null) Response.StatusCode = 404;
@@ -150,7 +151,9 @@
                 else{<p class="detail-empty">مشخصات فنی این محصول هنوز ثبت نشده است.</p>}
             </section>
             <section id="product-reviews" class="detail-tab-panel" data-detail-panel="reviews" aria-labelledby="detail-reviews-title">
-                <h2 id="detail-reviews-title">نظرات مشتریان</h2><p class="detail-empty">نمایش نظرات مشتریان هنوز فعال نشده است.</p>
+                <h2 id="detail-reviews-title">نظرات مشتریان</h2>
+                @{var reviewPage=int.TryParse(Request.Query["reviewPage"],out var requestedReviewPage)?requestedReviewPage:1;}
+                <partial name="_ProductReviews" model="new ProductReviewPresentation(p.Slug,await Reviews.ReadProductAsync(p.Slug,reviewPage,HttpContext.RequestAborted))"/>
             </section>
         </section>
         @if(related.Count>0)

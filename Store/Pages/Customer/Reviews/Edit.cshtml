@@ -1,0 +1,38 @@
+@page "/customer/reviews/{slug}"
+@model Store.Pages.Customer.Reviews.EditModel
+@using Store.Services
+@using Store.Data
+@{ViewData["Title"]="ثبت نظر محصول";ViewData["AddressGlass"]=true;ViewData["NoIndex"]=true;}
+<section class="customer-address-page customer-review-page" aria-labelledby="review-editor-title">
+    <div class="address-heading"><div><a asp-page="/Customer/Reviews/Index" class="address-back">← نظرات من</a><h1 id="review-editor-title">نظر درباره @Model.Editor.ProductName</h1><p>تجربه واقعی خود را برای کمک به سایر مشتریان بنویسید.</p></div></div>
+    <partial name="_CustomerAccountNav" model='new string("reviews")'/>
+    @if(Model.Error is not null){<p class="address-message address-error" role="alert">@Model.Error</p>}
+    <section class="address-panel review-editor" aria-labelledby="review-editor-heading">
+        <h2 id="review-editor-heading">@(Model.Editor.Review is null?"ثبت نظر":"مدیریت نظر")</h2>
+        @if(Model.Editor.Review is {} existing){<p class="review-status" data-review-status="@existing.Status">@ProductReviewRules.Label(existing.Status)</p>@if(existing.Reason is not null){<p class="review-owner-reason">پیام بررسی: @existing.Reason</p>}}
+        @if(Model.Editor.ProductAvailable)
+        {
+            <p class="review-public-name">نامی که اکنون در صورت انتشار دیده می‌شود: <strong dir="auto">@Model.Editor.PublicName</strong> <a asp-page="/Customer/Index">تنظیم نام نمایشی</a></p>
+            <form method="post" asp-antiforgery="true" class="review-editor-form">
+                <input type="hidden" asp-for="Input.Revision"/>
+                <div asp-validation-summary="All" role="alert"></div>
+                <fieldset class="review-rating-choose"><legend>امتیاز شما (از ۵)</legend>
+                    @for(var rating=1;rating<=5;rating++){<label><input type="radio" name="Input.Rating" value="@rating" checked="@(Model.Input.Rating==rating)" required/><span aria-label="@rating از ۵">★ @rating</span></label>}
+                </fieldset>
+                <label asp-for="Input.Text">متن نظر</label>
+                <textarea asp-for="Input.Text" required minlength="10" maxlength="1000" rows="5" dir="auto" placeholder="تجربه‌تان از این محصول را بنویسید…"></textarea>
+                <p class="review-privacy-note">۱۰ تا ۱۰۰۰ نویسه. شماره تلفن، نشانی ایمیل، لینک و اطلاعات شخصی نگذارید. متن بعد از تأیید مدیر عمومی است و ویرایش آن دوباره بررسی می‌شود.</p>
+                <label class="review-consent"><input asp-for="Input.PublicConsent" required/><span>موافقم متن و امتیاز این نظر پس از بررسی به صورت عمومی منتشر شود.</span></label>
+                <button type="submit" class="address-action address-primary">ارسال برای بررسی</button>
+            </form>
+        }
+        else {<p>این محصول فعلاً در دسترس نیست؛ فقط می‌توانید نظر قبلی خود را از نمایش عمومی خارج کنید.</p>}
+        @if(Model.Editor.Review is {} own&&own.Status!=ReviewStatus.Withdrawn)
+        {
+            <form method="post" asp-page-handler="Withdraw" asp-antiforgery="true" class="review-withdraw-form">
+                <input type="hidden" name="revision" value="@own.Revision"/>
+                <button type="submit" class="address-action review-danger">پس گرفتن نظر و توقف نمایش عمومی</button>
+            </form>
+        }
+    </section>
+</section>

@@ -111,7 +111,8 @@ if(tabs){
         if(focus)selected.focus({preventScroll:true});
     }
     list.hidden=false;
-    activate(tabs.dataset.defaultTab);
+    activate(location.hash==='#product-reviews'?'reviews':tabs.dataset.defaultTab);
+    window.addEventListener('hashchange',()=>{if(location.hash==='#product-reviews')activate('reviews');});
     buttons.forEach((b,i)=>{
         b.addEventListener('click',()=>activate(b.dataset.detailTab));
         b.addEventListener('keydown',e=>{

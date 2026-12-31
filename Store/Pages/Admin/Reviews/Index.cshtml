@@ -1,0 +1,50 @@
+@page "/admin/reviews"
+@model Store.Pages.Admin.Reviews.IndexModel
+@using Store.Services
+@using Store.Data
+@{ViewData["Title"]="نظرات محصولات";}
+<div class="admin-title-row"><div><h1>مدیریت نظرات مشتریان</h1><p class="admin-muted">فقط نظرات تأییدشده و منتخب واقعی در صفحه اصلی نمایش داده می‌شوند.</p></div></div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Failure is not null){<p role="alert" class="admin-notification admin-error">@Model.Failure</p>}
+<form method="get" class="admin-filter-bar">
+    <label for="review-query">جستجوی محصول یا متن نظر</label><input type="search" id="review-query" name="q" value="@Model.Query" maxlength="100"/>
+    <label for="review-status">وضعیت</label><select name="status" id="review-status">
+        @foreach(var option in new[]{("pending","در انتظار بررسی"),("approved","تأیید شده"),("rejected","منتشر نشده"),("withdrawn","پس گرفته شده"),("all","همه")})
+        {<option value="@option.Item1" selected="@(option.Item1==Model.Status)">@option.Item2</option>}
+    </select><button class="admin-button" type="submit">اعمال فیلتر</button>
+</form>
+<p class="admin-muted" data-review-total="@Model.Listing.Total">تعداد: @Model.Listing.Total</p>
+@if(Model.Listing.Items.Count==0){<p class="admin-empty">نظری در این وضعیت وجود ندارد.</p>}
+else
+{
+    <div class="admin-review-grid">
+    @foreach(var item in Model.Listing.Items)
+    {
+        <article class="admin-review-card" data-review-id="@item.Id" data-review-status="@item.Status" data-review-product="@item.ProductSlug" data-review-revision="@item.Revision" data-review-selected="@(item.Selected?"true":"false")">
+            <div class="admin-review-heading"><h2>@item.ProductName</h2><span class="admin-badge">@ProductReviewRules.Label(item.Status)</span>@if(item.Selected){<span class="admin-badge">منتخب صفحه اصلی</span>}</div>
+            <p><strong dir="auto" data-review-name>@item.Name</strong> · <span data-review-rating="@item.Rating">@item.Rating از ۵</span></p>
+            <p class="admin-review-text" dir="auto" data-review-text>@item.Text</p>
+            <p class="admin-muted">تاریخ ثبت (UTC): @item.SubmittedUtc.ToString("yyyy/MM/dd HH:mm",System.Globalization.CultureInfo.InvariantCulture) · @(item.PublicConsent?"رضایت انتشار متن ثبت شده":"رضایت انتشار متن وجود ندارد")</p>
+            @if(item.Reason is not null){<p class="admin-muted">دلیل بررسی: @item.Reason</p>}
+            @if(!item.Eligible){<p class="admin-muted">محصول یا حساب در دسترس انتشار عمومی نیست.</p>}
+            @if(item.Status==ReviewStatus.Pending||item.Status==ReviewStatus.Approved||item.Selected)
+            {
+                <form method="post" asp-page-handler="Moderate" asp-antiforgery="true" class="admin-review-actions">
+                    <input type="hidden" name="id" value="@item.Id"/><input type="hidden" name="revision" value="@item.Revision"/>
+                    <input type="hidden" name="status" value="@Model.Status"/><input type="hidden" name="q" value="@Model.Query"/><input type="hidden" name="p" value="@Model.PageNumber"/>
+                    <label for="reason-@item.Id">دلیل رد یا توقف نمایش (برای این دو عملیات اجباری)</label>
+                    <input id="reason-@item.Id" name="reason" maxlength="300"/>
+                    <div class="admin-review-buttons">
+                    @if(item.Status==ReviewStatus.Pending)
+                    {if(item.Eligible&&item.PublicConsent){<button class="admin-button" type="submit" name="action" value="approve">تأیید انتشار</button>}<button class="admin-button" type="submit" name="action" value="reject">رد نظر</button>}
+                    @if(item.Status==ReviewStatus.Approved)
+                    {if(item.Eligible&&item.PublicConsent&&!item.Selected){<button class="admin-button" type="submit" name="action" value="select">انتخاب برای صفحه اصلی</button>}<button class="admin-button" type="submit" name="action" value="hide">توقف نمایش عمومی</button>}
+                    @if(item.Selected){<button class="admin-button" type="submit" name="action" value="unselect">خروج از منتخب‌ها</button>}
+                    </div>
+                </form>
+            }
+        </article>
+    }
+    </div>
+    @if(Model.Listing.Pages>1){<nav class="admin-filter-bar" aria-label="صفحات نظرات">@if(Model.Listing.Page>1){<a class="admin-button" asp-route-status="@Model.Status" asp-route-q="@Model.Query" asp-route-p="@(Model.Listing.Page-1)">قبلی</a>}<span>صفحه @Model.Listing.Page از @Model.Listing.Pages</span>@if(Model.Listing.Page<Model.Listing.Pages){<a class="admin-button" asp-route-status="@Model.Status" asp-route-q="@Model.Query" asp-route-p="@(Model.Listing.Page+1)">بعدی</a>}</nav>}
+}

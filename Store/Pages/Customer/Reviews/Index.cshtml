@@ -1,0 +1,30 @@
+@page "/customer/reviews"
+@model Store.Pages.Customer.Reviews.IndexModel
+@using Store.Services
+@using Store.Data
+@{ViewData["Title"]="نظرات من";ViewData["AddressGlass"]=true;ViewData["NoIndex"]=true;}
+<section class="customer-address-page customer-review-page" aria-labelledby="own-reviews-title">
+    <div class="address-heading"><div><a asp-page="/Customer/Index" class="address-back">← حساب کاربری</a><h1 id="own-reviews-title">نظرات من</h1><p>نظراتی که درباره محصولات ثبت کرده‌اید و وضعیت انتشار آن‌ها.</p></div><a href="/products" class="address-action">مشاهده محصولات</a></div>
+    <partial name="_CustomerAccountNav" model='new string("reviews")'/>
+    @if(Model.Notice is not null){<p class="address-message" role="status">@Model.Notice</p>}
+    @if(Model.Listing.Items.Count==0){<section class="address-panel"><p>هنوز نظری ثبت نکرده‌اید. در صفحه جزئیات محصول می‌توانید نظر خود را ثبت کنید.</p><a class="address-action address-primary" href="/products">مشاهده محصولات</a></section>}
+    else
+    {
+        <div class="own-review-grid">
+            @foreach(var item in Model.Listing.Items)
+            {
+                <article class="address-panel own-review-card" data-own-review="@item.Id" data-review-status="@item.Status" data-review-product="@item.ProductSlug" data-review-revision="@item.Revision">
+                    <div class="review-heading"><h2>@item.ProductName</h2><span class="review-status">@ProductReviewRules.Label(item.Status)</span></div>
+                    <partial name="_ReviewRating" model="item.Rating"/>
+                    <p class="review-text" dir="auto">@item.Text</p>
+                    @if(item.Reason is not null){<p class="review-owner-reason">پیام بررسی: @item.Reason</p>}
+                    <div class="review-actions">
+                        @if(item.ProductAvailable){<a class="address-action" href="/product/@Uri.EscapeDataString(item.ProductSlug)#product-reviews">مشاهده محصول</a>}
+                        @if(item.ProductAvailable||item.Status!=ReviewStatus.Withdrawn){<a class="address-action address-primary" asp-page="/Customer/Reviews/Edit" asp-route-slug="@item.ProductSlug">مدیریت نظر</a>}
+                    </div>
+                </article>
+            }
+        </div>
+        @if(Model.Listing.Pages>1){<nav class="review-pagination" aria-label="صفحات نظرات من">@if(Model.Listing.Page>1){<a class="address-action" asp-route-p="@(Model.Listing.Page-1)">قبلی</a>}<span>صفحه @Model.Listing.Page از @Model.Listing.Pages</span>@if(Model.Listing.Page<Model.Listing.Pages){<a class="address-action" asp-route-p="@(Model.Listing.Page+1)">بعدی</a>}</nav>}
+    }
+</section>

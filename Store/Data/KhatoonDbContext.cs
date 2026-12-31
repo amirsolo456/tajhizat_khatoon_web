@@ -12,6 +12,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
+    public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
     public DbSet<CustomerOtp> CustomerOtps => Set<CustomerOtp>();
@@ -36,6 +37,27 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.Name).HasMaxLength(200);
             e.Property(x=>x.DisplayName).HasMaxLength(80);
             e.HasIndex(x=>x.Phone).IsUnique();
+        });
+        b.Entity<ProductReview>(e =>
+        {
+            e.ToTable("ProductReviews", t =>
+            {
+                t.HasCheckConstraint("CK_ProductReviews_Rating", "[Rating] BETWEEN 1 AND 5");
+                t.HasCheckConstraint("CK_ProductReviews_Status", "[Status] IN (1, 2, 3, 4) AND ([FeaturedUtc] IS NULL OR ([Status] = 2 AND [PublicConsent] = 1))");
+                t.HasCheckConstraint("CK_ProductReviews_Text", "LEN([Text]) BETWEEN 10 AND 1000");
+            });
+            e.Property(x=>x.Text).HasMaxLength(1000).IsRequired();
+            e.Property(x=>x.ModerationReason).HasMaxLength(300);
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>new {x.CustomerId,x.ProductId}).IsUnique();
+            e.HasIndex(x=>new {x.ProductId,x.Status,x.SubmittedUtc});
+            e.HasIndex(x=>new {x.Status,x.FeaturedUtc});
+            e.HasOne(x=>x.Customer).WithMany().HasForeignKey(x=>x.CustomerId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductReviews_Customers");
+            e.HasOne(x=>x.Product).WithMany().HasForeignKey(x=>x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductReviews_Products");
+            e.HasOne(x=>x.ModeratedByAdmin).WithMany().HasForeignKey(x=>x.ModeratedByAdminId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_ProductReviews_AdminUsers");
         });
         b.Entity<CustomerAddress>(e =>
         {

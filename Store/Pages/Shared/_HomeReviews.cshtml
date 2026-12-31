@@ -1,16 +1,19 @@
-@* No review data source exists yet. The honest empty state and inert card template
-   are presentation only. Render real approved reviews when that module is implemented. *@
+@inject Store.Services.ProductReviewService Reviews
+@{var items=await Reviews.FeaturedAsync(Context.RequestAborted);}
 <section class="home-section home-reviews" aria-labelledby="home-reviews-title">
     <h2 class="home-section-title" id="home-reviews-title">نظرات منتخب مشتریان</h2>
-    <div class="home-review-empty" role="status">هنوز نظری برای نمایش در این بخش انتخاب نشده است.</div>
-    <div class="home-review-grid" data-home-reviews hidden></div>
+    @if(items.Count==0){<div class="home-review-empty" role="status">هنوز نظری برای نمایش در این بخش انتخاب نشده است.</div>}
+    <div class="home-review-grid" data-home-reviews hidden="@(items.Count==0)">
+        @foreach(var item in items)
+        {
+            <article class="home-review-card" data-home-review>
+                <div class="home-review-person">
+                    <div class="home-review-icon" aria-hidden="true"><partial name="_HomeIcon" model='("account")'/></div>
+                    <div class="home-review-identity"><h3 data-review-name dir="auto">@item.Name</h3><partial name="_ReviewRating" model="item.Rating"/></div>
+                </div>
+                <p data-review-text dir="auto">@item.Text</p>
+                <a class="home-review-product" href="/product/@Uri.EscapeDataString(item.ProductSlug)#product-reviews">@item.ProductName <span aria-hidden="true">←</span></a>
+            </article>
+        }
+    </div>
 </section>
-<template id="home-review-card-template">
-    <article class="home-review-card">
-        <div class="home-review-person">
-            <img class="home-review-avatar" alt="" width="56" height="56" loading="lazy" hidden/>
-            <div class="home-review-identity"><h3 data-review-name></h3><span data-review-rating></span></div>
-        </div>
-        <p data-review-text></p>
-    </article>
-</template>

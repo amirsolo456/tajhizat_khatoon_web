@@ -254,3 +254,14 @@
 .admin-social-preview-item[data-social-preview-state=missing] .social-app-icon{opacity:.55}
 .admin-social-preview-item[data-social-preview-state=saved]{border-color:#b3d8bf;background:#eef8f1}
 .admin-social-preview-item[data-social-preview-state=saved] small{color:var(--dark)}
+
+/* Review moderation: no private contact details or author impersonation. */
+.admin-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.admin-review-card{background:#fff;border:1px solid #dfe9e2;border-radius:16px;padding:16px;min-width:0}
+.admin-review-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.admin-review-heading h2{color:#10482b;font-size:1.04rem;margin:0;overflow-wrap:anywhere}
+.admin-review-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.admin-review-actions{display:grid;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #dfe9e2}
+.admin-review-buttons{display:flex;gap:7px;flex-wrap:wrap}
+.admin-review-actions input{min-width:0;width:100%}
+@media(max-width:850px){.admin-review-grid{grid-template-columns:minmax(0,1fr)}}

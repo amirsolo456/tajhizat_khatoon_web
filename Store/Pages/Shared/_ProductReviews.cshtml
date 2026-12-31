@@ -1,0 +1,30 @@
+@model Store.Services.ProductReviewPresentation
+@using Microsoft.AspNetCore.Authentication
+@using Store.Services
+@{
+    var logged=(await Context.AuthenticateAsync(CustomerPhoneAuth.Scheme)).Succeeded;
+    var list=Model.Listing;
+    string Num(int n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    string PageLink(int n)=>"/product/"+Uri.EscapeDataString(Model.Slug)+"?reviewPage="+n.ToString(System.Globalization.CultureInfo.InvariantCulture)+"#product-reviews";
+}
+<div class="product-reviews-heading">
+    <div>
+        @if(list.Total>0&&list.Average is double average){<p class="review-average" data-review-count="@list.Total"><span aria-hidden="true" class="review-star-filled">★</span> <strong>@CatalogRules.PersianDigits(average.ToString("0.0",System.Globalization.CultureInfo.InvariantCulture))</strong> از ۵ · @Num(list.Total) نظر منتشرشده</p>}
+        else{<p class="detail-empty" data-review-count="0">هنوز نظری برای این محصول منتشر نشده است.</p>}
+    </div>
+    @if(logged){<a class="purchase-cta review-submit-link" href="/customer/reviews/@Uri.EscapeDataString(Model.Slug)">ثبت یا مدیریت نظر من</a>}
+    else{<a class="purchase-cta review-submit-link" href="/customer/login">ورود برای ثبت نظر</a>}
+</div>
+@if(list.Items.Count>0)
+{
+    <div class="product-review-grid">
+    @foreach(var item in list.Items)
+    {
+        <article class="product-review-card" data-product-review>
+            <div class="review-heading"><h3 data-review-name dir="auto">@item.Name</h3><partial name="_ReviewRating" model="item.Rating"/></div>
+            <p class="review-text" data-review-text dir="auto">@item.Text</p>
+        </article>
+    }
+    </div>
+    @if(list.Pages>1){<nav class="review-pagination" aria-label="صفحات نظرات محصول">@if(list.Page>1){<a class="address-action" href="@PageLink(list.Page-1)">قبلی</a>}<span>صفحه @Num(list.Page) از @Num(list.Pages)</span>@if(list.Page<list.Pages){<a class="address-action" href="@PageLink(list.Page+1)">بعدی</a>}</nav>}
+}

@@ -1233,6 +1233,83 @@ namespace Store.Migrations
                     b.ToTable("ProductImages", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.ProductReview", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("CustomerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("FeaturedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("ModeratedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("ModeratedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ModerationReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("ProductId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("PublicConsent")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SubmittedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModeratedByAdminId");
+
+                    b.HasIndex("CustomerId", "ProductId")
+                        .IsUnique();
+
+                    b.HasIndex("ProductId", "Status", "SubmittedUtc");
+
+                    b.HasIndex("Status", "FeaturedUtc");
+
+                    b.ToTable("ProductReviews", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductReviews_Rating", "[Rating] BETWEEN 1 AND 5");
+
+                            t.HasCheckConstraint("CK_ProductReviews_Status", "[Status] IN (1, 2, 3, 4) AND ([FeaturedUtc] IS NULL OR ([Status] = 2 AND [PublicConsent] = 1))");
+
+                            t.HasCheckConstraint("CK_ProductReviews_Text", "LEN([Text]) BETWEEN 10 AND 1000");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.ProductSpecification", b =>
                 {
                     b.Property<long>("Id")
@@ -1783,6 +1860,35 @@ namespace Store.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_ProductImages_Products");
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Store.Data.ProductReview", b =>
+                {
+                    b.HasOne("Store.Data.Customer", "Customer")
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductReviews_Customers");
+
+                    b.HasOne("Store.Data.AdminUser", "ModeratedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("ModeratedByAdminId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_ProductReviews_AdminUsers");
+
+                    b.HasOne("Store.Data.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_ProductReviews_Products");
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("ModeratedByAdmin");
 
                     b.Navigation("Product");
                 });
