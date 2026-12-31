@@ -185,3 +185,44 @@ function revealCards(selector, featured) {
 }
 revealCards('.home-featured-card',true);
 revealCards('.home-products .product-card',false);
+
+
+// Below-fold social cards remain fully visible without JS. On mobile, give each
+// card one gentle entrance as it enters the viewport. No links or click behavior
+// are added, including for the deliberately inert "coming soon" cards.
+const socialCards=[...document.querySelectorAll('.home-social-hub [data-social-platform]')];
+const socialMobile=matchMedia('(max-width:760px)');
+let socialObserver;
+function prepareSocialMotion(){
+    socialObserver?.disconnect();
+    socialObserver=null;
+    if(reduced.matches||!socialMobile.matches||typeof IntersectionObserver!=='function'){
+        for(const card of socialCards)card.classList.remove('social-entry-running');
+        return;
+    }
+    socialObserver=new IntersectionObserver(entries=>{
+        for(const entry of entries){
+            if(!entry.isIntersecting||entry.intersectionRatio<.2)continue;
+            const card=entry.target;
+            socialObserver?.unobserve(card);
+            if(card.dataset.socialEntered==='true'||reduced.matches||!socialMobile.matches)continue;
+            card.dataset.socialEntered='true';
+            card.classList.add('social-entry-running');
+            const finish=event=>{
+                if(event&&event.target!==card)return;
+                card.classList.remove('social-entry-running');
+                card.removeEventListener('animationend',finish);
+                card.removeEventListener('animationcancel',finish);
+            };
+            card.addEventListener('animationend',finish);
+            card.addEventListener('animationcancel',finish);
+            setTimeout(()=>finish(),700);
+        }
+    },{threshold:.2});
+    for(const card of socialCards)if(card.dataset.socialEntered!=='true')socialObserver.observe(card);
+}
+if(socialCards.length){
+    prepareSocialMotion();
+    reduced.addEventListener('change',prepareSocialMotion);
+    socialMobile.addEventListener('change',prepareSocialMotion);
+}

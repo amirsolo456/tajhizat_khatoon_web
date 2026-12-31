@@ -22,7 +22,7 @@ else
 <header class="storefront-light-header"><div class="wrap row">
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
-<div class="store-header-actions"><partial name="_HeaderAccount" model="customer"/><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
+<div class="store-header-actions"><partial name="_HeaderAccount" model="customer"/><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><partial name="_HomeIcon" model='("cart")'/><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
 <nav class="wrap storefront-light-category-nav" aria-label="دسته‌های محصولات"><partial name="_CategoryMenu" model="categories"/></nav></header>
 
 }

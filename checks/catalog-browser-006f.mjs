@@ -86,6 +86,11 @@ async function layout(name,width,admin=false){
     assert.ok(state.font,name+' actual Vazirmatn loaded');
     assert.equal(state.adminScript,admin,name+' admin script isolated');
     if(state.toolbarBlur!==null)assert.ok(state.toolbarBlur.includes('blur(20px)'),name+' shared frosted toolbar');
+    if(!admin&&width>700&&state.toolbarBlur!==null){
+        const icons=await evaluate(`(()=>{const h=document.querySelector('.home-header,.storefront-light-header'),svgs=[...h.querySelectorAll('.header-cart>svg,.store-account-guest>svg,.store-account-trigger>svg:not(.glass-dropdown-chevron)')],cart=h.querySelector('.header-cart'),badge=cart?.querySelector('[data-cart-count]');return {icons:svgs.map(e=>{const r=e.getBoundingClientRect(),t=e.closest('a,summary').getBoundingClientRect();return {w:r.width,h:r.height,stroke:parseFloat(getComputedStyle(e).strokeWidth),tw:t.width,th:t.height};}),badge:badge?(()=>{const b=badge.getBoundingClientRect(),c=cart.getBoundingClientRect();return {inside:b.left>=c.left-1&&b.right<=c.right+1&&b.top>=c.top-1&&b.bottom<=c.bottom+1,count:badge.dataset.cartCount};})():null};})()`);
+        assert.equal(icons.icons.length,2,name+' shared desktop account/cart icons');
+        assert.ok(icons.icons.every(e=>e.w===28&&e.h===28&&Math.abs(e.stroke-1.9)<.01&&e.tw>=44&&e.th>=44)&&icons.badge?.inside&&/^\d+$/.test(icons.badge.count),name+' optical sizing, 44px targets, real count badge '+JSON.stringify(icons));
+    }
     if(admin&&width<600)assert.ok(state.mainWidth>=state.viewport-4,name+' mobile main uses full width');
     for(const table of state.tables){assert.equal(table.role,'region');assert.equal(table.tabindex,0);assert.ok(['auto','scroll'].includes(table.overflow));}
     await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
@@ -228,6 +233,46 @@ try{
         await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
         assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="saved"]').length`),4);
+        await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+        async function socialHover(configured){
+            for(const platform of ['instagram','whatsapp','youtube','rubika']){
+                const selector='.home-social-hub [data-social-platform='+platform+']';
+                await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await delay(320);
+                await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',behavior:'instant'});true`);
+                const before=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {x:r.x+r.width/2,y:r.y+r.height/2,neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
+                await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.x,y:before.y});await delay(320);
+                const after=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),icon=e.querySelector('.social-app-icon'),copy=e.querySelector('.social-link-copy,h3'),cs=getComputedStyle(e),m=new DOMMatrixReadOnly(cs.transform),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {lift:m.m42,scale:m.m11,icon:new DOMMatrixReadOnly(getComputedStyle(icon).transform).m11,copy:new DOMMatrixReadOnly(getComputedStyle(copy).transform).m11,shadow:cs.boxShadow,opacity:parseFloat(getComputedStyle(e,'::before').opacity),cursor:cs.cursor,inert:!e.matches('a,button')&&!e.hasAttribute('href'),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
+                assert.ok(after.lift<-2&&after.scale>1&&after.icon>1.025&&after.copy>1.02&&after.shadow!=='none'&&after.opacity<1,'card and icon/copy hover motion '+platform+' '+JSON.stringify(after));
+                assert.ok(after.neighbors.every((r,i)=>r.every((v,j)=>Math.abs(v-before.neighbors[i][j])<.6)),'hover does not move neighbors '+platform);
+                if(!configured)assert.ok(after.inert&&after.cursor==='default','unconfigured card stays inert on decorative hover');
+                if(!configured||platform==='instagram')await screenshot('social-hover-'+(configured?'active-':'missing-')+platform);
+                await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
+                await eventually(()=>evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).transform==='none'`),'smooth hover return '+platform);
+            }
+        }
+        async function socialEntrance(width,configured){
+            const selector='.home-social-hub [data-social-platform]';
+            assert.equal(await evaluate(`document.querySelectorAll('${selector}[data-social-entered=true]').length`),0,'no below-fold entrance before scrolling');
+            const first=selector+'[data-social-platform=instagram]';
+            await evaluate(`document.querySelector(${JSON.stringify(first)}).scrollIntoView({block:'center',behavior:'instant'});true`);
+            await eventually(()=>evaluate(`document.querySelector(${JSON.stringify(first)}).classList.contains('social-entry-running')&&getComputedStyle(document.querySelector(${JSON.stringify(first)})).animationName==='social-card-enter'`),'mobile first viewport entrance');
+            for(const platform of ['instagram','whatsapp','youtube','rubika']){
+                await evaluate(`document.querySelector('${selector}[data-social-platform=${platform}]').scrollIntoView({block:'center',behavior:'instant'});true`);
+                await eventually(()=>evaluate(`document.querySelector('${selector}[data-social-platform=${platform}]').dataset.socialEntered==='true'`),'mobile social card entered '+platform);
+            }
+            await eventually(()=>evaluate("!document.querySelector('.home-social-hub .social-entry-running')"),'entrance settles');
+            assert.ok(await evaluate(`Array.from(document.querySelectorAll('${selector}')).every(e=>getComputedStyle(e).transform==='none')`),'mobile settled geometry');
+            await evaluate("window.scrollTo(0,0);true");await delay(150);
+            await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'});true");await delay(600);
+            assert.equal(await evaluate(`document.querySelectorAll('${selector}[data-social-entered=true]').length`),4,'one-time entrance retained');
+            assert.equal(await evaluate("document.querySelectorAll('.home-social-hub .social-entry-running').length"),0,'no mobile re-entry replay');
+            if(configured&&width===390){
+                const pt=await evaluate("(()=>{const e=document.querySelector('.home-social-hub a[data-social-platform=whatsapp]');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+                await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[pt]});await delay(100);
+                await command('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]});
+                assert.equal(await evaluate("location.pathname"),'/','cancelled touch never follows social link');
+            }
+        }
         async function verifySocial(width,configured){
             await viewport(width,width<600?844:900);await navigate('/');
             await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'visible social hub');
@@ -235,7 +280,11 @@ try{
             assert.deepEqual(state.platforms,['instagram','whatsapp','youtube','rubika']);
             assert.equal(state.active,configured?4:0);assert.equal(state.missing,configured?0:4);
             assert.ok(state.ordered&&!state.duplicate&&state.arranged&&state.overflow<=1&&state.aligned,'social hub immediately after reviews, above footer without duplicates, responsive RTL and equal mobile card rows '+JSON.stringify(state));
+            if(width>760)await socialHover(configured);else await socialEntrance(width,configured);
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
+            await eventually(()=>evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-app-icon img')).every(i=>i.complete&&i.naturalWidth>0)"),'transparent PNG marks loaded');
+            const marks=await evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-app-icon img')).map(i=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(i,0,0);const data=ctx.getImageData(0,0,c.width,c.height).data;let min=255,max=0;for(let k=3;k<data.length;k+=4){min=Math.min(min,data[k]);max=Math.max(max,data[k]);}return {png:i.src.endsWith('.png'),width:i.naturalWidth,height:i.naturalHeight,min,max};})");
+            assert.ok(marks.length===4&&marks.every(m=>m.png&&m.width>=178&&m.height>=178&&m.min===0&&m.max===255),'exact high-res transparent social PNG assets '+JSON.stringify(marks));
             await screenshot((configured?'home-social-':'home-social-missing-')+width);
             await navigate('/products');
             const footer=await evaluate(`(()=>{const f=document.querySelector('footer .footer-social-links'),a=[...f.querySelectorAll('[data-social-platform]')],r=a.map(e=>e.getBoundingClientRect());return {platforms:a.map(e=>e.dataset.socialPlatform),labelled:a.every(e=>e.textContent.trim().length>0),active:a.filter(e=>e.matches('a[data-social-state=saved]')&&e.getAttribute('href')?.startsWith('https://')&&e.rel==='noopener noreferrer'&&e.target==='_blank').length,missing:a.filter(e=>!e.matches('a,button')&&!e.hasAttribute('href')&&e.getAttribute('aria-disabled')==='true'&&e.dataset.socialState==='missing').length,arranged:${width}>760?r.every(x=>Math.abs(x.top-r[0].top)<2):Math.abs(r[0].top-r[1].top)<2&&Math.abs(r[2].top-r[3].top)<2&&r[2].top>=r[0].bottom,inside:r.every(x=>x.left>=-1&&x.right<=innerWidth+1),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
@@ -246,12 +295,22 @@ try{
             await eventually(()=>evaluate("Array.from(document.querySelectorAll('footer .footer-social-links img')).every(i=>i.complete&&i.naturalWidth>0)"),'footer social icons loaded');
             await screenshot((configured?'footer-social-':'footer-social-missing-')+width);
         }
-        for(const width of [1440,390])await verifySocial(width,true);
+        for(const width of [1440,390,430])await verifySocial(width,true);
         await navigate('/admin/settings/social');
         await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
         assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="missing"]').length`),4);
-        for(const width of [1440,390,320])await verifySocial(width,false);
+        for(const width of [1440,390,320,430])await verifySocial(width,false);
+        await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+        await viewport(390,844);await navigate('/');
+        await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'});true");await delay(650);
+        assert.equal(await evaluate("document.querySelectorAll('.home-social-hub [data-social-entered=true]').length"),0,'reduced motion skips mobile social entrances');
+        await viewport(1440,900);await navigate('/');
+        const pt=await evaluate("(()=>{const e=document.querySelector('.social-hub-link');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
+        await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:pt.x,y:pt.y});await delay(320);
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.social-hub-link')).transform"),'none','reduced motion suppresses decorative hover transform');
+        await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+        console.log('PASS: independent social icon/text hover, stationary neighboring cards, one-time mobile entrance at 320/390/430, transparent PNG and reduced-motion behavior');
         console.log('PASS: visible social hub below selected reviews, mobile equal three cards, no duplicate homepage footer row, saved admin preview, active and inert links on homepage and interior footer');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
