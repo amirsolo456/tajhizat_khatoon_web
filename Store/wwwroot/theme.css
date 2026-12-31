@@ -869,13 +869,13 @@ body.home-glass:has(.home-showcase) .home-header{background:rgba(16,27,14,.68);b
 .detail-total-value{position:relative;display:grid;place-items:center;min-height:32px;min-width:42px}
 .detail-total-amount{transition:opacity 160ms ease;white-space:normal}
 .detail-quote-spinner{position:absolute;inset:0;margin:auto;width:26px;height:26px;border:3px solid #65b95a55;border-block-start-color:var(--home-gold);border-inline-end-color:#78c98c;border-radius:50%;opacity:0;pointer-events:none;transition:opacity 160ms ease}
-[data-detail-live-quote][aria-busy="true"] .detail-total-amount{opacity:.08}
+[data-detail-live-quote][aria-busy="true"] .detail-total-amount{opacity:0}
 [data-detail-live-quote][aria-busy="true"] .detail-quote-spinner{opacity:1;animation:detail-quote-spin .8s linear infinite;transition-delay:90ms}
 [data-detail-live-quote][data-quote-settled="true"] .detail-quote-spinner{animation:detail-quote-spinner-exit 180ms ease-out both}
 [data-detail-live-quote][data-quote-settled="true"] .detail-total-amount{animation:detail-quote-amount-enter 220ms ease-out both}
 @keyframes detail-quote-spin{to{transform:rotate(360deg)}}
 @keyframes detail-quote-spinner-exit{from{opacity:1}to{opacity:0}}
-@keyframes detail-quote-amount-enter{from{opacity:.08}to{opacity:1}}
+@keyframes detail-quote-amount-enter{from{opacity:0}to{opacity:1}}
 @media(max-width:850px){.store-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-cart{grid-template-columns:1fr}}
 @media(max-width:700px){.store-skeleton-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-categories>div:nth-child(n+3){display:none}.store-skeleton-detail{grid-template-columns:1fr}.store-skeleton-gallery{grid-row:1}.store-skeleton-banner{height:clamp(250px,85vw,420px)}}
 @media(prefers-reduced-motion:reduce){.store-shimmer,img[data-store-image-loading="true"]{animation:none!important;background-image:none}.detail-quote-spinner,.detail-total-amount{animation:none!important;transition:none!important}}
@@ -911,7 +911,7 @@ body.home-glass:has(.home-showcase) .home-header{background:rgba(16,27,14,.68);b
 .address-action:hover{border-color:var(--home-gold);background:#d4af3718!important}
 .address-primary{background:var(--home-brand)!important;border-color:#65b95a88;color:white!important}
 .address-primary:hover{background:#218643!important}.address-danger{color:#ffc7c7!important}.address-card-actions form button{width:100%}
-.address-editor{display:grid;gap:16px;max-width:none;background:none;padding:0;align-items:stretch}
+.address-editor{display:grid;grid-template-columns:minmax(0,1fr);justify-content:stretch;gap:16px;width:100%;min-width:0;max-width:none;background:none;padding:0;align-items:stretch}
 .address-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .address-field{display:grid;gap:5px;min-width:0}.address-wide{grid-column:1/-1}
 .address-field label{font-weight:650;color:var(--home-text)}
