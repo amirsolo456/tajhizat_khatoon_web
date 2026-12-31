@@ -1,0 +1,5 @@
+@inject Store.Services.StoreBrandingService Branding
+@{
+    var logo = await Branding.ReadAsync(Context.RequestAborted);
+}
+<img class="store-brand-logo" src="@logo.LogoUrl" width="56" height="56" alt="" decoding="async" asp-append-version="true" />

@@ -35,7 +35,7 @@ function Read-Rows([string]$Query) {
 $expected=@(
     '202603010001_InitialCatalog','202603240001_AddAdminIdentity','20261230124917_ReconcileCatalogSchema',
     '20261230181300_AddProductVideos','20261230190500_AddCustomerPhoneAuth','20261230203500_AddShoppingCart',
-    '20261231113000_AddCustomerAddresses','20261231120000_AddOrderReservations','20261231123500_AddOrderStatusHistory'
+    '20261231113000_AddCustomerAddresses','20261231120000_AddOrderReservations','20261231123500_AddOrderStatusHistory','20261231132000_AddStoreBranding'
 )
 $actual=@(Read-Rows 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;')
 if (($actual -join '|') -ne ($expected -join '|')) { throw 'Rehearsal database history differs. Use the reviewed upgrade helper to create a current restored copy first.' }
@@ -49,9 +49,10 @@ $refs=@(Read-Rows @'
 SELECT FileReference FROM dbo.ProductImages WHERE IsActive=1 AND IsArchived=0 AND FileReference IS NOT NULL
 UNION SELECT DerivativeReference FROM dbo.ProductImages WHERE IsActive=1 AND IsArchived=0 AND DerivativeReference IS NOT NULL
 UNION SELECT ImageReference FROM dbo.Categories WHERE IsActive=1 AND IsArchived=0 AND ImageReference IS NOT NULL
-UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0 AND LogoReference IS NOT NULL;
+UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0 AND LogoReference IS NOT NULL
+UNION SELECT LogoReference FROM dbo.StoreBranding WHERE Id=1;
 '@ | Where-Object { $_ -cmatch '^[a-f0-9]{32}(-thumb)?\.webp$' })
-$refs+=@(Read-Rows 'SELECT ImageReference FROM dbo.Categories WHERE IsActive=1 AND IsArchived=0 AND ImageReference IS NOT NULL UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0 AND LogoReference IS NOT NULL;' |
+$refs+=@(Read-Rows 'SELECT ImageReference FROM dbo.Categories WHERE IsActive=1 AND IsArchived=0 AND ImageReference IS NOT NULL UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0 AND LogoReference IS NOT NULL UNION SELECT LogoReference FROM dbo.StoreBranding WHERE Id=1;' |
     Where-Object { $_ -cmatch '^[a-f0-9]{32}\.webp$' } | ForEach-Object { $_ -replace '\.webp$','-thumb.webp' })
 $refs+=@(Read-Rows 'SELECT FileReference FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0 AND FileReference IS NOT NULL UNION SELECT PosterReference FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0 AND PosterReference IS NOT NULL;' |
     Where-Object { $_ -cmatch '^[a-f0-9]{32}(\.mp4|-poster\.png)$' } | ForEach-Object { Join-Path 'videos' $_ })

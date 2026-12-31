@@ -135,6 +135,7 @@ public sealed class CatalogMediaService(KhatoonDbContext db, MediaStorage storag
             (administrator||i.Product.IsPublished&&i.Product.IsActive&&!i.Product.IsArchived&&
             i.Product.ProductCategories.Any(c=>c.Category.IsActive&&!c.Category.IsArchived)&&i.Product.Variants.Any(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0)),ct))return true;
         if(await db.Categories.AsNoTracking().AnyAsync(c=>c.ImageReference==full&&(administrator||c.IsActive&&!c.IsArchived),ct))return true;
-        return await db.Brands.AsNoTracking().AnyAsync(b=>b.LogoReference==full&&(administrator||b.IsActive&&!b.IsArchived),ct);
+        if(await db.Brands.AsNoTracking().AnyAsync(b=>b.LogoReference==full&&(administrator||b.IsActive&&!b.IsArchived),ct))return true;
+        return await db.StoreBranding.AsNoTracking().AnyAsync(b=>b.Id==1&&b.LogoReference==full,ct);
     }
 }

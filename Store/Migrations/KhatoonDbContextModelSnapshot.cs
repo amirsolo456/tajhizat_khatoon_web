@@ -1383,6 +1383,37 @@ namespace Store.Migrations
                     b.ToTable("ProductVideos", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.StoreBranding", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LogoReference")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("StoreBranding", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_StoreBranding_Singleton", "[Id] = 1 AND LEN([LogoReference]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.VariantAttributeValue", b =>
                 {
                     b.Property<long>("ProductVariantId")

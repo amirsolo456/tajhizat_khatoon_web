@@ -1,0 +1,24 @@
+@page "/admin/settings/branding"
+@model Store.Pages.Admin.Settings.BrandingModel
+@{ViewData["Title"]="لوگوی فروشگاه";}
+<div class="admin-title-row"><h1>لوگوی فروشگاه</h1></div>
+@if(Model.Notice is string notice){<partial name="_AdminNotification" model='new AdminNotice(notice)'/>}
+<form method="post" enctype="multipart/form-data" asp-antiforgery="true" class="admin-form">
+    <input type="hidden" asp-for="Revision"/>
+    <partial name="_AdminValidationSummary"/>
+    <fieldset class="admin-editor-section">
+        <legend>لوگوی مشترک فعلی</legend>
+        <div class="branding-preview">
+            <div class="branding-preview-light"><img src="@Model.Current.LogoUrl" alt="لوگوی فعلی روی زمینه روشن" width="120" height="120"/></div>
+            <div class="branding-preview-dark"><img src="@Model.Current.LogoUrl" alt="لوگوی فعلی روی زمینه تیره" width="120" height="120"/></div>
+        </div>
+        <p class="admin-muted">این تصویر در هدر، فوتر، ورود و بخش‌های دارای لوگوی مشترک نمایش داده می‌شود. بدون تغییر فایل‌های قالب.</p>
+        <div class="admin-field admin-field-full">
+            <label asp-for="Logo">تصویر جدید لوگو</label>
+            <input asp-for="Logo" type="file" accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg" required/>
+            <span asp-validation-for="Logo"></span>
+            <small>PNG یا WebP شفاف پیشنهاد می‌شود؛ حداکثر ۱۰ مگابایت. تصویر به‌صورت ایمن و بهینه ذخیره می‌شود.</small>
+        </div>
+    </fieldset>
+    <div admin-row-actions><partial name="_AdminButton" model='new ActionButton("ذخیره لوگوی فروشگاه",CssClass:"admin-button primary")'/></div>
+</form>

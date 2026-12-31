@@ -22,6 +22,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
     public DbSet<OrderSettings> OrderSettings => Set<OrderSettings>();
+    public DbSet<StoreBranding> StoreBranding => Set<StoreBranding>();
     public DbSet<OrderHistory> OrderStatusHistory => Set<OrderHistory>();
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -146,6 +147,14 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_OrderItems");
             e.HasOne<InventoryBalance>().WithMany().HasForeignKey(x=>new {x.ProductVariantId,x.WarehouseId})
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderReservations_InventoryBalances");
+        });
+        b.Entity<StoreBranding>(e =>
+        {
+            e.ToTable("StoreBranding",t=>t.HasCheckConstraint("CK_StoreBranding_Singleton","[Id] = 1 AND LEN([LogoReference]) > 0"));
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.Property(x=>x.LogoReference).HasMaxLength(128);
+            e.Property(x=>x.ModifiedBy).HasMaxLength(100);
+            e.Property(x=>x.RowVersion).IsRowVersion();
         });
         b.Entity<OrderSettings>(e =>
         {

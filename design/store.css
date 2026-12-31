@@ -1029,3 +1029,9 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .store-search-option-text small{color:var(--home-muted);font-size:.75rem}
 .store-search-all{color:#e3c56d!important;border-block-start:1px solid #ffffff20;border-radius:0 0 10px 10px;margin-block-start:4px}
 @media(prefers-reduced-motion:reduce){.store-search-suggestions{animation:none}}
+
+/* Global brand image: one component, fixed contained dimensions; keep brand text aligned. */
+.store-brand-logo{width:clamp(44px,4.2vw,64px);height:clamp(44px,4.2vw,64px);object-fit:contain;flex:none;display:block}
+.home-header .logo .store-brand-logo,.home-footer .logo .store-brand-logo{flex:none}
+.customer-login-panel .logo .store-brand-logo{width:clamp(44px,4vw,58px);height:clamp(44px,4vw,58px)}
+@media(max-width:700px){.home-header .logo .store-brand-logo{width:42px;height:42px}}
