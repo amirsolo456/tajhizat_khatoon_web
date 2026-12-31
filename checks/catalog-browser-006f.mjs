@@ -102,7 +102,7 @@ try{
         assert.equal(process.env.Orders__EnableRehearsal,'true');
         await viewport(1440,900);await navigate('/customer/login');
         await evaluate("document.querySelector('[name=Phone]').value='09120000023';true");await click('form button[type="submit"]');
-        await eventually(()=>evaluate("location.pathname==='/customer/verify'&&document.readyState==='complete'"),'rehearsal customer OTP');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'rehearsal customer OTP');
         const otp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000023 ')).at(-1)?.split(' ')[1];assert.match(otp,/^\d{6}$/);
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(otp)};true`);await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'verified customer');
