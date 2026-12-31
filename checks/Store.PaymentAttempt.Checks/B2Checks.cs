@@ -64,20 +64,24 @@ internal static class B2Checks
                 Items={new OrderItem {ProductVariantId=variant.Id,ProductName="fixture",ProductSlug=product.Slug,
                     Sku=variant.Sku,VariantLabel="fixture",Quantity=2,RetailUnitIrr=100000,UnitIrr=100000,TotalIrr=200000}}
             };
-            var orders=Enumerable.Range(0,11).Select(_=>Fixture()).ToArray();
+            var orders=Enumerable.Range(0,12).Select(_=>Fixture()).ToArray();
             db.Orders.AddRange(orders);await db.SaveChangesAsync();
-            db.InventoryBalances.Add(new InventoryBalance {ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=40,ReservedQuantity=22});
+            db.InventoryBalances.Add(new InventoryBalance {ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=40,ReservedQuantity=24});
             await db.SaveChangesAsync();
             foreach(var o in orders)db.OrderReservations.Add(new OrderReservation {OrderId=o.Id,ProductVariantId=variant.Id,
                 WarehouseId=warehouse.Id,Quantity=2,Status=OrderReservationStatus.Held,CreatedUtc=now});
             await db.SaveChangesAsync();
 
             var merchantVersion=Guid.NewGuid();
-            int requestCalls=0,verifyCalls=0,timeoutCalls=0;
+            int requestCalls=0,verifyCalls=0,timeoutCalls=0,raceCalls=0;
             var requestEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var requestRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var verifyEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var verifyRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var oldEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var oldRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var newEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var newRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             string Authority(int i)=>"S"+new string((char)('a'+i),35);
             int OrderIndex(string number)=>Array.FindIndex(orders,o=>o.Number==number);
             int AuthorityIndex(string? authority)=>authority is null?-1:authority[1]-'a';
@@ -104,6 +108,13 @@ internal static class B2Checks
                 if(index==0){verifyEntered.TrySetResult();await verifyRelease.Task.WaitAsync(ct);}
                 if(index==9&&Interlocked.Increment(ref timeoutCalls)==1)throw new HttpRequestException("synthetic verify timeout");
                 if(index==10)time.Advance(TimeSpan.FromMinutes(3));
+                if(index==11)
+                {
+                    if(Interlocked.Increment(ref raceCalls)==1)
+                    {oldEntered.TrySetResult();await oldRelease.Task.WaitAsync(ct);}
+                    else
+                    {newEntered.TrySetResult();await newRelease.Task.WaitAsync(ct);}
+                }
                 return index switch
                 {
                     2=>new(ZarinpalVerifyState.AlreadyVerified,101),
@@ -157,7 +168,7 @@ internal static class B2Checks
             verifyRelease.TrySetResult();
             Check((await paying).Outcome==CoordinatorOutcome.Applied,"receipt applied to rehearsal order");
             Check((await Finish(0)).Outcome==CoordinatorOutcome.Applied&&verifyCalls==1,"receipt replay no I/O or repeat deduction");
-            await CheckStock(38,20,"physical and reserved inventory deducted once");
+            await CheckStock(38,22,"physical and reserved inventory deducted once");
             await using(var read=Open())
             {
                 var order=await read.Orders.SingleAsync(o=>o.Id==orders[0].Id);
@@ -191,11 +202,28 @@ internal static class B2Checks
             Check(await Blocked(9),"verify timeout blocks reservation release");
             Check((await Finish(9)).Outcome==CoordinatorOutcome.Applied&&timeoutCalls==2,
                 "verify retry uses same stored authority, then applies exact receipt once");
-            await CheckStock(36,18,"second receipt deducted exactly once after verify retry");
+            await CheckStock(36,20,"second receipt deducted exactly once after verify retry");
             Check((await Start(10)).Outcome==CoordinatorOutcome.AuthorityReady,"stale positive reply fixture authority ready");
             Check((await Finish(10)).Outcome==CoordinatorOutcome.Review&&
                 (await Read(10)).ReviewReason==PaymentReviewReason.StaleProviderEvidence,
                 "positive provider reply after expired lease quarantined rather than consumed");
+            Check((await Start(11)).Outcome==CoordinatorOutcome.AuthorityReady,"stale worker race fixture authority ready");
+            var oldWorker=Finish(11);
+            await oldEntered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            time.Advance(TimeSpan.FromMinutes(3));
+            var newWorker=Finish(11);
+            await newEntered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            var successor=(await Read(11)).LeaseToken;
+            time.Advance(TimeSpan.FromMinutes(3));
+            oldRelease.TrySetResult();
+            Check((await oldWorker).Outcome==CoordinatorOutcome.Busy&&
+                (await Read(11)).LeaseToken==successor&&
+                (await Read(11)).State==PaymentAttemptState.Verifying,
+                "old worker cannot recover or quarantine successor's expired lease");
+            newRelease.TrySetResult();
+            Check((await newWorker).Outcome==CoordinatorOutcome.Review&&
+                (await Read(11)).ReviewReason==PaymentReviewReason.StaleProviderEvidence,
+                "successor owns expiry recovery and quarantines its stale receipt");
             Check((await Start(6)).Outcome==CoordinatorOutcome.AuthorityReady,"invalid reservation fixture authority ready");
             await using(var damaged=Open())
             {
@@ -220,10 +248,10 @@ internal static class B2Checks
             }
             time.Advance(TimeSpan.FromMinutes(31));
             Check((await Finish(7)).Outcome==CoordinatorOutcome.Review&&(await Read(7)).ReviewReason==PaymentReviewReason.LateOrInactiveOrder,"late receipt durable review, never paid");
-            await CheckStock(36,16,"no other receipt deducted inventory");
+            await CheckStock(36,18,"no other receipt deducted inventory");
             await using(var read=Open())
             {
-                Check(await read.Orders.CountAsync(o=>o.Status==OrderStatus.Paid)==2&&await read.PaymentAttempts.CountAsync(p=>p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview)==9,"two paid orders and nine review attempts");
+                Check(await read.Orders.CountAsync(o=>o.Status==OrderStatus.Paid)==2&&await read.PaymentAttempts.CountAsync(p=>p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview)==10,"two paid orders and ten review attempts");
                 Check(await read.InventoryTransactions.CountAsync(t=>t.TransactionType=="OrderSale")==2,"no duplicate movements on late or mismatched evidence");
             }
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");

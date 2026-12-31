@@ -145,7 +145,7 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
                     }
                     return Status(p);
                 }
-                if(p.RecoverExpiredLease(now)&&p.State==PaymentAttemptState.RequestUnknown)
+                if(p.LeaseToken==token&&p.RecoverExpiredLease(now)&&p.State==PaymentAttemptState.RequestUnknown)
                     return Quarantine(p,PaymentReviewReason.RequestUncertain,now);
                 return Status(p);
             },CancellationToken.None);
@@ -205,7 +205,7 @@ internal sealed class RehearsalPaymentCoordinator(Func<KhatoonDbContext> openDb,
                             return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
                         return Status(p);
                     }
-                    if(p.RecoverExpiredLease(now)&&reply.ProviderCode is 100 or 101)
+                    if(p.LeaseToken==token&&p.RecoverExpiredLease(now)&&reply.ProviderCode is 100 or 101)
                         return Quarantine(p,PaymentReviewReason.StaleProviderEvidence,now);
                     return Status(p);
                 },CancellationToken.None);
