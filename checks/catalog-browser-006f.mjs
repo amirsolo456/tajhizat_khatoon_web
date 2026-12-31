@@ -224,12 +224,14 @@ try{
             assert.equal(seal.code,'0Brj2IAfGSb9v9C5ZD8C3LCqBKlmelzz');assert.equal(seal.imageOrigin,'https://trustseal.enamad.ir');assert.equal(seal.ref,'origin');assert.equal(seal.imgRef,'origin');assert.equal(seal.target,'_blank');assert.ok(Math.abs(seal.diameter-seal.height)<2);
             assert.ok(await evaluate("document.querySelector('link[rel=icon]').href.includes('khatoon-logo.webp')"),'browser uses owner logo');
             // Simulate an unavailable issuer in browser QA without altering the real live link.
-            const fallback=await evaluate(`(async()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img'),original=img.getAttribute('src');img.loading='eager';img.src='data:image/gif;base64,invalid';await new Promise(r=>{if(img.complete)r();else img.addEventListener('error',r,{once:true});});return {state:a.dataset.trustSealState,text:a.querySelector('span').textContent.trim(),shown:getComputedStyle(a.querySelector('span')).display!=='none',imageHidden:getComputedStyle(img).display==='none',href:a.href,original};})()`);
+            const originalSeal=await evaluate(`(()=>{const img=document.querySelector('[data-trust-seal] img'),original=img.getAttribute('src');img.loading='eager';img.src='data:image/gif;base64,invalid';return original;})()`);
+            await eventually(()=>evaluate("document.querySelector('[data-trust-seal]').dataset.trustSealState==='unavailable'"),'issuer image unavailable');
+            const fallback=await evaluate(`(()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img');return {state:a.dataset.trustSealState,text:a.querySelector('span').textContent.trim(),shown:getComputedStyle(a.querySelector('span')).display!=='none',imageHidden:getComputedStyle(img).display==='none',href:a.href};})()`);
             assert.equal(fallback.state,'unavailable');assert.ok(fallback.shown&&fallback.imageHidden&&fallback.text==='استعلام اینماد خاتون'&&fallback.href.startsWith('https://trustseal.enamad.ir/?id=9613583'),'fallback is readable and same official link');
             await evaluate("document.querySelector('.home-footer').scrollIntoView({block:'end',behavior:'instant'})");await screenshot('footer-trust-seal-fallback-'+width);
             await evaluate(`(async()=>{const a=document.querySelector('[data-trust-seal]'),img=a.querySelector('img');img.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';await img.decode();})()`);
             await eventually(()=>evaluate("document.querySelector('[data-trust-seal]').dataset.trustSealState==='loaded'"),'valid image restores official image slot');
-            await evaluate(`document.querySelector('[data-trust-seal] img').setAttribute('src',${JSON.stringify(fallback.original)})`);
+            await evaluate(`document.querySelector('[data-trust-seal] img').setAttribute('src',${JSON.stringify(originalSeal)})`);
             await navigate('/product/shears-500');
         }
         await viewport(1440,900);await navigate('/product/shears-500');
