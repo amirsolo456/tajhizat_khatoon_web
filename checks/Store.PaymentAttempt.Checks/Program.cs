@@ -32,9 +32,9 @@ try
     // Populate predecessor schema first: the new table must be additive.
     var migrator=setup.GetService<IMigrator>();
     var migrations=setup.Database.GetMigrations().ToArray();
-    Check(migrations.TakeLast(4).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods"}),"exact review, payment foundation, and additive delivery migration chain");
+    Check(migrations.TakeLast(5).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots"}),"exact review, payment foundation, and additive delivery migration chain");
     await migrator.MigrateAsync("20270101020000_AddProductReviews");
-    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods"}),"predecessor schema has only intended payment and delivery migrations pending");
+    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots"}),"predecessor schema has only intended payment and delivery migrations pending");
     var customer=new Customer {Phone="+989120000001",Name="Private Fixture",DisplayName="Public Fixture",DisplayNameConsentUtc=now,DisplayNameDecisionUtc=now};
     var product=new Product {PersianName="fixture",Slug="payment-upgrade-review",IsPublished=true};
     setup.Products.Add(product);
@@ -206,6 +206,7 @@ try
 finally { await setup.Database.EnsureDeletedAsync(); }
 
 await B2Checks.RunAsync();
+await B3b1Checks.RunAsync();
 
 sealed class FakeHandler(Func<HttpRequestMessage,CancellationToken,Task<string>> respond):HttpMessageHandler
 {

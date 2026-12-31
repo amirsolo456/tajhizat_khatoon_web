@@ -48,8 +48,7 @@ public sealed class PaymentAttempt
         if (nowUtc.Kind != DateTimeKind.Utc || customerId <= 0 || operationId == Guid.Empty ||
             order.Id <= 0 || order.CustomerId != customerId || order.Status != OrderStatus.Reserved ||
             order.ExpiresUtc <= nowUtc || !ZarinpalGateway.ValidAmount(order.TotalIrr) ||
-            mode is not (ZarinpalMode.Live or ZarinpalMode.Sandbox) ||
-            order.IsRehearsal != (mode == ZarinpalMode.Sandbox))
+            mode != ZarinpalMode.Sandbox || !order.IsRehearsal)
             throw new InvalidOperationException("Payment attempt cannot be created.");
         return new PaymentAttempt
         {
@@ -65,6 +64,20 @@ public sealed class PaymentAttempt
         var attempt=Create(order,customerId,operationId,ZarinpalMode.Sandbox,nowUtc);
         attempt.MerchantVersion=merchantVersion;
         return attempt;
+    }
+
+    // Never use the rehearsal factory for a live-shaped order. This factory is
+    // currently reachable only from offline tests; no live coordinator/route.
+    internal static PaymentAttempt CreateBoundLive(Order order,OrderDeliverySnapshot? snapshot,long customerId,Guid operationId,
+        Guid merchantVersion,DateTime nowUtc)
+    {
+        if(order.IsRehearsal||customerId<=0||order.CustomerId!=customerId||order.Id<=0||operationId==Guid.Empty||
+           merchantVersion==Guid.Empty||nowUtc.Kind!=DateTimeKind.Utc||order.Status!=OrderStatus.Reserved||
+           order.ExpiresUtc<=nowUtc||order.PaymentReference is not null||
+           Store.Services.FrozenOrderPayable.Resolve(order,snapshot) is not long amount)
+            throw new InvalidOperationException("Live payment requires a frozen approved payable amount and merchant binding.");
+        return new PaymentAttempt {Id=operationId,OrderId=order.Id,Mode=(byte)ZarinpalMode.Live,AmountIrr=amount,
+            State=PaymentAttemptState.Created,CreatedUtc=nowUtc,UpdatedUtc=nowUtc,MerchantVersion=merchantVersion};
     }
 
     internal void RecordApplication(DateTime nowUtc)

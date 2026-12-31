@@ -22,6 +22,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<CartItem> CartItems => Set<CartItem>();
 
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderDeliverySnapshot> OrderDeliverySnapshots => Set<OrderDeliverySnapshot>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
@@ -171,6 +172,29 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Customers");
             e.HasOne(x=>x.Cart).WithMany().HasForeignKey(x=>x.CartId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_Orders_Carts");
+        });
+        b.Entity<OrderDeliverySnapshot>(e =>
+        {
+            e.ToTable("OrderDeliverySnapshots",t=>
+            {
+                t.HasCheckConstraint("CK_OrderDeliverySnapshots_Amount","[GoodsIrr] > 0 AND [DeliveryFeeIrr] >= 0 AND [PayableIrr] > 0 AND CONVERT(decimal(38,0),[GoodsIrr])+[DeliveryFeeIrr]=[PayableIrr] AND [PayableIrr] <= 1000000000");
+                t.HasCheckConstraint("CK_OrderDeliverySnapshots_Kind","([Kind] = 1 OR ([Kind] = 2 AND [DeliveryFeeIrr] = 0 AND [Instructions] IS NOT NULL AND LEN([Instructions]) > 0))");
+                t.HasCheckConstraint("CK_OrderDeliverySnapshots_Identity","[MethodId] > 0 AND [AddressId] > 0 AND LEN([MethodRevision]) = 12 AND LEN([AddressRevision]) = 12 AND LEN([MethodTitle]) BETWEEN 2 AND 100 AND LEN([ProvinceKey]) BETWEEN 1 AND 100 AND LEN([CityKey]) BETWEEN 1 AND 100 AND LEN([ApprovalDigest]) = 64 AND [ApprovalDigest] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-F0-9]%'");
+                t.HasCheckConstraint("CK_OrderDeliverySnapshots_Dates","[QuoteIssuedUtc] <= [CreatedUtc] AND [CreatedUtc] < [QuoteExpiresUtc] AND DATEDIFF_BIG(millisecond,[QuoteIssuedUtc],[QuoteExpiresUtc]) <= 900000");
+            });
+            e.HasKey(x=>x.OrderId);
+            e.Property(x=>x.OrderId).ValueGeneratedNever();
+            e.Property(x=>x.MethodTitle).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.MethodRevision).HasMaxLength(12).IsUnicode(false).IsRequired();
+            e.Property(x=>x.AddressRevision).HasMaxLength(12).IsUnicode(false).IsRequired();
+            e.Property(x=>x.ProvinceKey).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.CityKey).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.Instructions).HasMaxLength(300);
+            e.Property(x=>x.ApprovalDigest).HasMaxLength(64).IsUnicode(false).IsRequired();
+            e.HasOne<Order>().WithMany().HasForeignKey(x=>x.OrderId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderDeliverySnapshots_Orders");
+            e.HasOne<DeliveryMethod>().WithMany().HasForeignKey(x=>x.MethodId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_OrderDeliverySnapshots_DeliveryMethods");
         });
         b.Entity<PaymentAttempt>(e =>
         {
@@ -452,6 +476,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
         if (ChangeTracker.Entries<OrderHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
+        if (ChangeTracker.Entries<OrderDeliverySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Frozen delivery evidence is immutable.");
         foreach (var attempt in ChangeTracker.Entries<PaymentAttempt>())
         {
             if (attempt.State == EntityState.Deleted ||

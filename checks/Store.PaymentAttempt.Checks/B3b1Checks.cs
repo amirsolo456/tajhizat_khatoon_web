@@ -1,0 +1,193 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using System.Security.Claims;
+using Store.Data;
+using Store.Services;
+using Store.Services.Payments;
+
+internal static class B3b1Checks
+{
+    private static void Check(bool truth,string label)
+    {if(!truth)throw new Exception("FAIL B3b1: "+label);Console.WriteLine("PASS B3b1: "+label);}
+    private sealed class Env:IWebHostEnvironment
+    {
+        public string EnvironmentName {get;set;}=Environments.Development;
+        public string ApplicationName {get;set;}="Store.PaymentAttempt.Checks";
+        public string WebRootPath {get;set;}="";
+        public IFileProvider WebRootFileProvider {get;set;}=new NullFileProvider();
+        public string ContentRootPath {get;set;}="";
+        public IFileProvider ContentRootFileProvider {get;set;}=new NullFileProvider();
+    }
+    private sealed class Auth(long id):IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context,string? scheme)
+        {
+            if(id<=0||scheme!=CustomerPhoneAuth.Scheme)return Task.FromResult(AuthenticateResult.NoResult());
+            var principal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(CustomerPhoneAuth.CustomerClaim,id.ToString())},scheme));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal,scheme)));
+        }
+        public Task ChallengeAsync(HttpContext context,string? scheme,AuthenticationProperties? properties)=>throw new NotSupportedException();
+        public Task ForbidAsync(HttpContext context,string? scheme,AuthenticationProperties? properties)=>throw new NotSupportedException();
+        public Task SignInAsync(HttpContext context,string? scheme,ClaimsPrincipal principal,AuthenticationProperties? properties)=>throw new NotSupportedException();
+        public Task SignOutAsync(HttpContext context,string? scheme,AuthenticationProperties? properties)=>throw new NotSupportedException();
+    }
+
+    internal static async Task RunAsync()
+    {
+        var name="KhatoonPayableChecks_"+Guid.NewGuid().ToString("N");
+        var options=new DbContextOptionsBuilder<KhatoonDbContext>()
+            .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={name};Integrated Security=True;TrustServerCertificate=True").Options;
+        KhatoonDbContext Open()=>new(options);
+        await using var db=Open();
+        if(await db.Database.CanConnectAsync())throw new InvalidOperationException("Disposable database already exists.");
+        var ct=CancellationToken.None;
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20270101050000_AddDeliveryMethods");
+            Check((await db.Database.GetAppliedMigrationsAsync()).Count()==16,"exact delivery predecessor");
+            var user=new Customer{Phone="+989120000061",Name="Private Fixture"};
+            var other=new Customer{Phone="+989120000062"};
+            var product=new Product{PersianName="Fixture",Slug="b3b1-fixture",IsPublished=true};
+            var warehouse=new Warehouse{Name="Fixture",Code="B3B1"};
+            var admin=new AdminUser{UserName="B3B1-fixture"};
+            db.AddRange(user,other,product,warehouse,admin);await db.SaveChangesAsync();
+            var variant=new ProductVariant{ProductId=product.Id,Sku="B3B1",RetailPriceIrr=100000};
+            var address=new CustomerAddress{CustomerId=user.Id,Title="fixture",RecipientName="fixture",RecipientPhone=user.Phone,
+                Province="زنجان",City="زنجان",AddressLine="fixture",PostalCode="1234567890"};
+            var foreign=new CustomerAddress{CustomerId=other.Id,Title="fixture",RecipientName="fixture",RecipientPhone=other.Phone,
+                Province="زنجان",City="زنجان",AddressLine="fixture",PostalCode="1234567891"};
+            var cartRow=new Cart{CustomerId=user.Id,Status=CartStatus.Active};
+            db.AddRange(variant,address,foreign,cartRow);await db.SaveChangesAsync();
+            db.InventoryBalances.Add(new InventoryBalance{ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=20,ReservedQuantity=0});
+            db.CartItems.Add(new CartItem{CartId=cartRow.Id,ProductVariantId=variant.Id,Quantity=2});
+            await db.SaveChangesAsync();
+            var method=new DeliveryMethod{ Name="Fixed fixture",Kind=DeliveryMethodKind.FixedFee,FeeIrr=50000,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
+            var manual=new DeliveryMethod{ Name="Manual fixture",Kind=DeliveryMethodKind.ManualQuote,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
+            var pickup=new DeliveryMethod{ Name="Pickup fixture",Kind=DeliveryMethodKind.Pickup,FeeIrr=0,ZeroFeeConfirmed=true,Instructions="Fixture only",IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
+            var disabled=new DeliveryMethod{ Name="Disabled fixture",Kind=DeliveryMethodKind.FixedFee,FeeIrr=1000,IsEnabled=false,Nationwide=true,ModifiedByAdminId=admin.Id };
+            var cap=new DeliveryMethod{ Name="Over cap fixture",Kind=DeliveryMethodKind.FixedFee,FeeIrr=1000000000,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
+            db.AddRange(method,manual,pickup,disabled,cap);await db.SaveChangesAsync();
+            var methodRevision=method.RowVersion.ToArray();
+            await db.Database.MigrateAsync();
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==17,"snapshot and seventeen-migration history agree");
+            db.ChangeTracker.Clear();
+            Check(await db.OrderDeliverySnapshots.CountAsync()==0&&await db.DeliveryMethods.CountAsync()==5&&
+                (await db.DeliveryMethods.SingleAsync(x=>x.Id==method.Id)).RowVersion.SequenceEqual(methodRevision),"additive migration preserves populated delivery settings");
+            db.ChangeTracker.Clear();
+            var protection=new EphemeralDataProtectionProvider();
+            var env=new Env();
+            using var customerServices=new ServiceCollection().AddSingleton<IAuthenticationService>(new Auth(user.Id)).BuildServiceProvider();
+            using var otherServices=new ServiceCollection().AddSingleton<IAuthenticationService>(new Auth(other.Id)).BuildServiceProvider();
+            using var guestServices=new ServiceCollection().AddSingleton<IAuthenticationService>(new Auth(0)).BuildServiceProvider();
+            HttpContext Context(string? cookie=null,IServiceProvider? services=null)
+            {
+                var ctx=new DefaultHttpContext{RequestServices=services??customerServices};
+                if(cookie is not null)ctx.Request.Headers.Cookie=cookie;
+                return ctx;
+            }
+            DeliveryCheckoutFoundation Service(KhatoonDbContext c,Env? useEnv=null)
+            {
+                var environment=useEnv??env;var session=new CartSession(protection,environment);
+                var inventory=new InventoryService(c);
+                return new(c,new CartService(c,session,inventory,new PricingService()),session,new CartPriceReview(protection,environment),
+                    new DeliveryCheckoutToken(protection),new OrderSettingsService(c),new DeliveryQuoteService(c),new DeliveryMethodService(c),inventory,environment);
+            }
+            async Task<string> Baseline()
+            {
+                await using var c=Open();var ctx=Context();var session=new CartSession(protection,env);
+                var view=await new CartService(c,session,new InventoryService(c),new PricingService()).ReadAsync(ctx,ct);
+                new CartPriceReview(protection,env).Observe(ctx,view);
+                return ctx.Response.Headers.SetCookie.Single()!.Split(';')[0];
+            }
+            string cookie=await Baseline();
+            async Task<(DeliveryQuoteResult? Quote,string? Token)> Preview(long methodId,long? addressId=null,string? baseline=null,IServiceProvider? services=null)
+            {
+                await using var c=Open();
+                return await Service(c).PreviewAsync(Context(baseline??cookie,services),addressId??address.Id,methodId,ct);
+            }
+            async Task<OrderResult> Place(string? token,string? baseline=null,IServiceProvider? services=null)
+            {await using var c=Open();return await Service(c).PlaceAsync(Context(baseline??cookie,services),token,ct);}
+            Check((await Preview(manual.Id)).Quote is DeliveryManualQuote&&(await Preview(manual.Id)).Token is null,"manual quote cannot create approval");
+            Check((await Preview(disabled.Id)).Token is null,"disabled delivery blocked");
+            Check((await Preview(method.Id,foreign.Id)).Token is null,"foreign address blocked");
+            Check((await Preview(method.Id,services:guestServices)).Token is null,"guest blocked");
+            Check((await Preview(cap.Id)).Token is null,"provider cap blocks exact known but unpayable amount");
+            var pick=await Preview(pickup.Id);
+            Check(pick.Quote is DeliveryPayableQuote{FeeIrr:0,PayableIrr:200000}&&pick.Token is not null,"explicit pickup zero permitted");
+            var first=await Preview(method.Id);
+            Check(first.Quote is DeliveryPayableQuote{FeeIrr:50000,PayableIrr:250000}&&first.Token is not null,"exact goods plus fee quote and approval token");
+            var token=first.Token!;
+            Check((await Place(token+"tamper")).Outcome==OrderOutcome.Invalid,"tampered token rejected");
+            Check((await Place(token,services:otherServices)).Outcome==OrderOutcome.Invalid,"token bound to authenticated owner");
+            Check((await Place(token,services:guestServices)).Outcome==OrderOutcome.Forbidden,"guest cannot place order");
+            var v3=new DeliveryCheckoutToken(protection);
+            var approved=v3.Read(token,user.Id,DateTime.UtcNow)!;
+            Check(v3.Read(token,user.Id,approved.ExpiresUtc) is null,"expired quote rejected without extending expiry");
+            await using(var c=Open())
+            {
+                var legacy=new OrderCheckoutToken(protection);var ses=new CartSession(protection,env);
+                var view=await new CartService(c,ses,new InventoryService(c),new PricingService()).ReadAsync(Context(cookie),ct);
+                Check((await Service(c).PlaceAsync(Context(cookie),legacy.Create(user.Id,view,30),ct)).Outcome==OrderOutcome.Invalid,"legacy rehearsal token cannot cross purposes");
+                Check((await Service(c,new Env{EnvironmentName=Environments.Production}).PlaceAsync(Context(cookie),token,ct)).Outcome==OrderOutcome.Forbidden,"normal production hard off");
+            }
+            async Task UpdateFee(long fee)
+            {
+                await using var c=Open();var d=new DeliveryMethodService(c);
+                var view=await d.ReadAsync(method.Id,ct)??throw new Exception("Missing fixture method");
+                var input=DeliveryMethodService.Input(view);input.FeeToman=(fee/10).ToString();
+                Check((await d.SaveAsync(input,admin.Id,ct)).Outcome==DeliverySaveOutcome.Saved,"real admin quote revision update");
+            }
+            await UpdateFee(60000);
+            Check((await Place(token)).Outcome==OrderOutcome.Conflict,"stale fee/revision rejected");
+            token=(await Preview(method.Id)).Token!;
+            await using(var c=Open())
+            {
+                var row=await c.CustomerAddresses.SingleAsync(x=>x.Id==address.Id);
+                row.AddressLine="updated fixture";await c.SaveChangesAsync();
+            }
+            Check((await Place(token)).Outcome==OrderOutcome.Conflict,"stale address revision rejected");
+            token=(await Preview(method.Id)).Token!;
+            await using(var c=Open())
+            {
+                var row=await c.Carts.SingleAsync(x=>x.Id==cartRow.Id);
+                CartService.Touch(c,row,DateTime.UtcNow);await c.SaveChangesAsync();
+            }
+            Check((await Place(token)).Outcome==OrderOutcome.Conflict,"stale cart revision rejected regardless of amount");
+            Check(await db.Orders.CountAsync()==0&&await db.OrderDeliverySnapshots.CountAsync()==0&&await db.PaymentAttempts.CountAsync()==0,"all rejected paths leave no orders/snapshots/attempts");
+            token=(await Preview(method.Id)).Token!;
+            var competing=(await Preview(method.Id)).Token!;
+            var results=await Task.WhenAll(Place(token),Place(token));
+            Check(results.All(x=>x.Outcome==OrderOutcome.Saved)&&results[0].Number==results[1].Number,"concurrent identical approval idempotent");
+            Check((await Place(competing)).Outcome==OrderOutcome.Conflict,"different approval cannot consume already cleared cart");
+            db.ChangeTracker.Clear();
+            var order=await db.Orders.SingleAsync();
+            var snap=await db.OrderDeliverySnapshots.SingleAsync();
+            Check(!order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.TotalIrr==200000&&snap.DeliveryFeeIrr==60000&&snap.PayableIrr==260000,"frozen payable does not rewrite merchandise total");
+            Check(await db.CartItems.CountAsync()==0&&await db.OrderItems.CountAsync()==1&&await db.OrderStatusHistory.CountAsync()==1&&
+                await db.OrderReservations.CountAsync()==1&&(await db.InventoryBalances.SingleAsync()).ReservedQuantity==2,"exact one reservation/cart clear/history; no inventory deduction");
+            await UpdateFee(80000);
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct)==260000,"later fee change cannot alter frozen payable");
+            var merchant=Guid.NewGuid();var attempt=PaymentAttempt.CreateBoundLive(order,snap,user.Id,Guid.NewGuid(),merchant,DateTime.UtcNow);
+            Check(attempt.AmountIrr==260000&&attempt.MerchantVersion==merchant&&attempt.State==PaymentAttemptState.Created,"live-shaped attempt factory uses only immutable amount; not stored or sent");
+            bool rejected=false;try{PaymentAttempt.Create(order,user.Id,Guid.NewGuid(),ZarinpalMode.Live,DateTime.UtcNow);}catch(InvalidOperationException){rejected=true;}
+            Check(rejected,"legacy factory cannot produce a live amount without snapshot");
+            rejected=false;try{PaymentAttempt.CreateBoundLive(order,null,user.Id,Guid.NewGuid(),merchant,DateTime.UtcNow);}catch(InvalidOperationException){rejected=true;}
+            Check(rejected,"missing snapshot refused");
+            rejected=false;try{db.OrderDeliverySnapshots.Remove(snap);await db.SaveChangesAsync();}catch(InvalidOperationException){rejected=true;}db.ChangeTracker.Clear();
+            Check(rejected,"ORM immutable snapshot cannot be deleted");
+            rejected=false;try{await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderDeliverySnapshots SET PayableIrr=1 WHERE OrderId={order.Id}");}catch(Microsoft.Data.SqlClient.SqlException){rejected=true;}
+            Check(rejected,"SQL exact payable amount check");
+            Check(await db.PaymentAttempts.CountAsync()==0&&await db.Orders.CountAsync()==1,"no payment attempt written and no gateway called");
+            await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
+        }
+        finally{await db.Database.EnsureDeletedAsync();}
+    }
+}

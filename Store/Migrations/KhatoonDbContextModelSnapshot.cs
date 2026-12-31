@@ -995,6 +995,92 @@ namespace Store.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Store.Data.OrderDeliverySnapshot", b =>
+                {
+                    b.Property<long>("AddressId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("AddressRevision")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<string>("ApprovalDigest")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("CityKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("DeliveryFeeIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("GoodsIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long>("MethodId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("MethodRevision")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<string>("MethodTitle")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<long>("OrderId")
+                        .ValueGeneratedNever()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("PayableIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProvinceKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("QuoteExpiresUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("QuoteIssuedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("MethodId");
+
+                    b.ToTable("OrderDeliverySnapshots", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderDeliverySnapshots_Amount", "[GoodsIrr] > 0 AND [DeliveryFeeIrr] >= 0 AND [PayableIrr] > 0 AND CONVERT(decimal(38,0),[GoodsIrr])+[DeliveryFeeIrr]=[PayableIrr] AND [PayableIrr] <= 1000000000");
+
+                            t.HasCheckConstraint("CK_OrderDeliverySnapshots_Kind", "([Kind] = 1 OR ([Kind] = 2 AND [DeliveryFeeIrr] = 0 AND [Instructions] IS NOT NULL AND LEN([Instructions]) > 0))");
+
+                            t.HasCheckConstraint("CK_OrderDeliverySnapshots_Identity", "[MethodId] > 0 AND [AddressId] > 0 AND LEN([MethodRevision]) = 12 AND LEN([AddressRevision]) = 12 AND LEN([MethodTitle]) BETWEEN 2 AND 100 AND LEN([ProvinceKey]) BETWEEN 1 AND 100 AND LEN([CityKey]) BETWEEN 1 AND 100 AND LEN([ApprovalDigest]) = 64 AND [ApprovalDigest] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-F0-9]%'");
+
+                            t.HasCheckConstraint("CK_OrderDeliverySnapshots_Dates", "[QuoteIssuedUtc] <= [CreatedUtc] AND [CreatedUtc] < [QuoteExpiresUtc] AND DATEDIFF_BIG(millisecond,[QuoteIssuedUtc],[QuoteExpiresUtc]) <= 900000");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.OrderHistory", b =>
                 {
                     b.Property<long>("Id")
@@ -1966,6 +2052,23 @@ namespace Store.Migrations
 
                     b.Navigation("Customer");
                     b.Navigation("Cart");
+                });
+
+            modelBuilder.Entity("Store.Data.OrderDeliverySnapshot", b =>
+                {
+                    b.HasOne("Store.Data.DeliveryMethod", null)
+                        .WithMany()
+                        .HasForeignKey("MethodId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderDeliverySnapshots_DeliveryMethods");
+
+                    b.HasOne("Store.Data.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderDeliverySnapshots_Orders");
                 });
 
             modelBuilder.Entity("Store.Data.OrderHistory", b =>
