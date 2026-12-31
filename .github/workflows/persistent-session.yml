@@ -1,0 +1,39 @@
+name: persistent-session
+on:
+  push:
+    paths:
+      - 'Store/Services/PersistentSessionKeys.cs'
+      - 'Store/Services/StoreAuthentication.cs'
+      - 'Store/Program.cs'
+      - 'checks/Store.Session.Checks/**'
+      - 'scripts/Initialize-PersistentSession.ps1'
+      - '.github/workflows/persistent-session.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  actual-windows-session:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate deployment script syntax without running it
+        shell: pwsh
+        run: |
+          $tokens=$null; $errors=$null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Initialize-PersistentSession.ps1'),[ref]$tokens,[ref]$errors)
+          if ($errors.Count) { throw 'Deployment script parser rejected syntax.' }
+      - name: Start isolated runner LocalDB
+        shell: pwsh
+        run: sqllocaldb start MSSQLLocalDB
+      - name: Publish disposable application and verify sessions across real Store processes
+        shell: pwsh
+        run: |
+          $destination=Join-Path $env:RUNNER_TEMP 'session-app'
+          dotnet publish Store/Store.csproj --configuration Release --output $destination
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:KHATOON_SESSION_APP_ROOT=$destination
+          dotnet run --project checks/Store.Session.Checks/Store.Session.Checks.csproj --configuration Release

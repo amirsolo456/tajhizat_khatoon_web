@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+var persistentSessionKeys=PersistentSessionKeys.Configure(builder.Services,builder.Configuration,builder.Environment);
 builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"))
     .AddMvcOptions(options =>
     {
@@ -25,59 +26,7 @@ builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/
     });
 builder.Services.AddDbContext<KhatoonDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("KhatoonEquipmentDb")));
-builder.Services.AddIdentityCore<AdminUser>(options =>
-{
-    options.User.RequireUniqueEmail = true;
-    options.Password.RequiredLength = 12;
-    options.Password.RequireNonAlphanumeric = true;
-    options.Lockout.MaxFailedAccessAttempts = 5;
-    options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-})
-.AddRoles<AdminRole>()
-.AddSignInManager()
-.AddEntityFrameworkStores<KhatoonDbContext>()
-.AddDefaultTokenProviders();
-builder.Services.AddAuthentication(options =>
-{
-    options.DefaultAuthenticateScheme = IdentityConstants.ApplicationScheme;
-    options.DefaultChallengeScheme = IdentityConstants.ApplicationScheme;
-    options.DefaultSignInScheme = IdentityConstants.ApplicationScheme;
-}).AddIdentityCookies();
-builder.Services.AddAuthentication().AddCookie(CustomerPhoneAuth.Scheme,options=>
-{
-    options.Cookie.Name="Khatoon.Customer";
-    options.Cookie.HttpOnly=true;
-    options.Cookie.SameSite=SameSiteMode.Lax;
-    options.Cookie.SecurePolicy=builder.Environment.IsDevelopment()?CookieSecurePolicy.SameAsRequest:CookieSecurePolicy.Always;
-    options.LoginPath="/customer/login";
-    options.AccessDeniedPath="/customer/login";
-    options.SlidingExpiration=false;
-    options.ExpireTimeSpan=TimeSpan.FromDays(7);
-    options.Events.OnValidatePrincipal=async context=>
-    {
-        var claim=context.Principal?.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value;
-        var db=context.HttpContext.RequestServices.GetRequiredService<KhatoonDbContext>();
-        if(!long.TryParse(claim,out var id)||!await db.Customers.AsNoTracking().AnyAsync(x=>x.Id==id&&x.IsActive,context.HttpContext.RequestAborted))
-        {context.RejectPrincipal();await context.HttpContext.SignOutAsync(CustomerPhoneAuth.Scheme);}
-    };
-});
-builder.Services.AddAuthorization(options =>
-{
-    options.AddPolicy("AdminOnly",policy=>policy.AddAuthenticationSchemes(IdentityConstants.ApplicationScheme).RequireRole("Administrator"));
-    options.AddPolicy("CustomerOnly",policy=>policy.AddAuthenticationSchemes(CustomerPhoneAuth.Scheme).RequireAuthenticatedUser().RequireClaim(CustomerPhoneAuth.CustomerClaim));
-});
-builder.Services.ConfigureApplicationCookie(options =>
-{
-    options.LoginPath = "/account/login";
-    options.AccessDeniedPath = "/account/access-denied";
-    options.Cookie.Name = "Khatoon.Admin";
-    options.Cookie.HttpOnly = true;
-    options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-        ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
-    options.SlidingExpiration = true;
-    options.ExpireTimeSpan = TimeSpan.FromHours(8);
-});
+builder.Services.AddStoreAuthentication(builder.Environment);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -136,6 +85,7 @@ builder.Services.AddScoped<CustomerOrderService>();
 builder.Services.AddHostedService<OrderExpiryWorker>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
+persistentSessionKeys?.VerifyPersistence(app.Services);
 
 if (app.Environment.IsDevelopment())
 {
