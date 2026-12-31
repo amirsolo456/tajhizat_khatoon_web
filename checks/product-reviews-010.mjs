@@ -248,7 +248,19 @@ async function browserEvidence(){
         await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:installed});
         console.log('PASS: Chrome public product tab/selected home, owned edit and admin review UI at 1440/390, standalone account review link and real RTL rendering');
     }finally{
-        ws?.close();chrome.kill();await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,2000);}});await rm(profile,{recursive:true,force:true});
+        ws?.close();chrome.kill();
+        await new Promise(resolve=>{
+            if(chrome.exitCode!==null||chrome.signalCode!==null)return resolve();
+            const timer=setTimeout(()=>{chrome.kill('SIGKILL');resolve();},5000);
+            chrome.once('exit',()=>{clearTimeout(timer);resolve();});
+        });
+        // Chromium's subprocesses can finish writing their isolated temporary
+        // profile after the main process exits. Retry only local cleanup; do
+        // not turn a successfully verified browser flow into an ENOTEMPTY failure.
+        await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:200}).catch(error=>{
+            if(!['ENOTEMPTY','EBUSY','EPERM'].includes(error?.code))throw error;
+            console.warn('Disposable Chrome profile cleanup deferred to the CI runner:',error.code);
+        });
     }
 }
 await browserEvidence();
