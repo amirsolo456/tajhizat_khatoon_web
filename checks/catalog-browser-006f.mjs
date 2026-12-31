@@ -136,6 +136,31 @@ try{
         await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
         await eventually(()=>evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize==='0% 100%'"),'gradient reverses');
         console.log('PASS: CTA gradient hover fills and reverses without size or text-color change');
+        // A single continuous scene per slide, decoded before a non-dimming crossfade.
+        await viewport(1440,900);await navigate('/');
+        const initial=await evaluate(`(async()=>{const imgs=[...document.querySelectorAll('.home-showcase-image')],active=imgs.find(i=>i.classList.contains('is-current'));await active.decode();return {count:imgs.length,active:active.src,unique:new Set(imgs.map(i=>i.dataset.sceneSource)).size,visible:imgs.filter(i=>getComputedStyle(i).opacity==='1').length,hero:document.querySelectorAll('.home-hero-slide img').length,repeat:getComputedStyle(document.querySelector('.home-showcase'),'::before').backgroundImage.includes('url(')};})()`);
+        assert.ok(initial.count===3&&initial.unique===3&&initial.visible===1&&initial.active.includes('continuous-barn.webp')&&!initial.hero&&!initial.repeat,'one full-height image per banner with chosen default');
+        await click('[data-hero-dot="1"]');
+        const fade=await eventually(()=>evaluate(`(()=>{const inc=document.querySelector('.home-showcase-image.is-incoming'),old=document.querySelector('.home-showcase-image.is-current');if(!inc||!old)return null;const a=inc.getAnimations().find(a=>a.animationName==='home-scene-in');if(!a)return null;a.pause();a.currentTime=450;return {old:Number(getComputedStyle(old).opacity),next:Number(getComputedStyle(inc).opacity),loaded:inc.complete&&inc.naturalWidth>0,z:Number(getComputedStyle(inc).zIndex),oldZ:Number(getComputedStyle(old).zIndex),size:[inc.getBoundingClientRect().height,old.getBoundingClientRect().height]};})()`),'decoded continuous-scene crossfade');
+        assert.equal(fade.old,1,'outgoing photo remains fully opaque at midpoint');assert.ok(fade.next>0&&fade.next<1&&fade.loaded&&fade.z>fade.oldZ&&Math.abs(fade.size[0]-fade.size[1])<2,'incoming fades on top without image dip');
+        await screenshot('home-continuous-crossfade');
+        await evaluate("document.querySelector('.home-showcase-image.is-incoming')?.getAnimations().forEach(a=>a.play())");
+        await eventually(()=>evaluate("!document.querySelector('.home-showcase-image.is-incoming')&&document.querySelector('.home-showcase-image.is-current').src.includes('continuous-equipment.webp')"),'crossfade settled');
+        await click('[data-hero-dot="2"]');await click('[data-hero-dot="0"]');
+        await eventually(()=>evaluate("document.querySelectorAll('.home-showcase-image.is-current').length===1&&!document.querySelector('.home-showcase-image.is-incoming')&&document.querySelector('.home-showcase-image.is-current').src.includes('continuous-barn.webp')&&document.querySelector('[data-hero-dot=\"0\"]').getAttribute('aria-current')==='true'"),'latest manual banner choice wins');
+        console.log('PASS: single continuous backgrounds, decoded 900ms crossfade over opaque previous, rapid selection');
+        const search=await evaluate(`(()=>{const f=document.querySelector('.home-hero-slide:not([hidden]) .home-search'),i=f.querySelector('input');i.focus();const s=getComputedStyle(f),a=getComputedStyle(i);const result={borders:[s.borderTopColor,s.borderRightColor,s.borderBottomColor,s.borderLeftColor],outline:a.outlineStyle,focus:s.boxShadow};i.blur();return result;})()`);
+        assert.ok(search.borders.every(c=>c==='rgb(212, 175, 55)')&&search.outline==='none'&&search.focus!=='none','full gold group outline, no double input ring');
+        for(const selector of ['.home-featured-action','.home-featured-bag','.home-product-card .home-product-bag']){
+            const point=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await delay(400);
+            const rest=await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundSize`);assert.equal(rest,'0% 100%');
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:point.x,y:point.y});
+            await eventually(()=>evaluate(`(()=>{const s=getComputedStyle(document.querySelector(${JSON.stringify(selector)}));return s.backgroundImage.includes('linear-gradient')&&s.backgroundSize==='100% 100%';})()`),'card CTA fills '+selector);
+            await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await eventually(()=>evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).backgroundSize==='0% 100%'`),'card CTA reverses '+selector);
+        }
+        assert.ok(await evaluate("!!document.querySelector('.home-category-art[src$=\"lamps.webp\"]')"),'approved real lamp-derived category artwork');
+        console.log('PASS: full gold search outline, lamp photo fallback and card/featured CTA gradient');
         // Capture the untouched development seed, before regression cases insert unusual fixtures.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
         for(const width of [1920,1440,1024,768,390]){
@@ -145,13 +170,13 @@ try{
                 const scene=document.querySelector('[data-home-showcase]'),grid=document.querySelector('.home-products .product-card-grid'),featured=[...scene.querySelectorAll('.home-featured-card')],cards=[...grid.querySelectorAll('.home-product-card')];
                 const box=e=>e.getBoundingClientRect();const imageDecode=[...scene.querySelectorAll('.home-category-art')];for(const im of imageDecode){im.loading='eager';await im.decode();}
                 return {count:cards.length,columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,rows:[...new Set(cards.map(c=>Math.round(box(c).top)))].length,
-                    noOverflow:document.documentElement.scrollWidth<=document.documentElement.clientWidth+3,sceneImage:getComputedStyle(scene,'::before').backgroundImage,sceneBottom:box(scene).bottom,
+                    noOverflow:document.documentElement.scrollWidth<=document.documentElement.clientWidth+3,sceneImage:scene.querySelector('.home-showcase-image.is-current')?.src,sceneCount:scene.querySelectorAll('.home-showcase-image').length,activeImages:scene.querySelectorAll('.home-showcase-image.is-current').length,heroPhotos:scene.querySelectorAll('.home-hero-slide img').length,backdropBottom:box(scene.querySelector('.home-showcase-backdrops')).bottom,sceneBottom:box(scene).bottom,
                     lastFeaturedBottom:box(featured.at(-1)).bottom,productTop:box(grid).top,featured:featured.map(c=>({price:c.querySelector('.home-featured-price strong')?.innerText,alpha:getComputedStyle(c).backgroundColor,alignment:getComputedStyle(c.querySelector('.home-featured-copy')).textAlign,photo:[box(c.querySelector('.media')).width,box(c.querySelector('.media')).height],bag:!!c.querySelector('.home-featured-bag')})),
                     shape:getComputedStyle(cards[0],'::before').backgroundImage,iconCount:imageDecode.length,reviewsEmpty:!!document.querySelector('.home-review-empty')&&document.querySelector('[data-home-reviews]').hidden&&!document.querySelector('.home-reviews .home-review-card'),footer:!!document.querySelector('.home-footer'),header:!!document.querySelector('.home-header')};
             })()`);
             assert.equal(geometry.count,6,'six real catalog cards');assert.equal(geometry.columns,width>850?3:2);assert.equal(geometry.rows,width>850?2:3);
             assert.ok(geometry.noOverflow&&geometry.header&&geometry.footer&&geometry.reviewsEmpty&&geometry.iconCount>=9,'fixed layout, real fallback artwork and no invented reviews '+JSON.stringify(geometry));
-            assert.ok(geometry.sceneImage.includes('housing.webp')&&Math.abs(geometry.sceneBottom-geometry.lastFeaturedBottom)<2&&geometry.productTop>geometry.sceneBottom,'background ends after featured pair');
+            assert.ok(geometry.sceneImage.includes('continuous-barn.webp')&&geometry.sceneCount===3&&geometry.activeImages===1&&geometry.heroPhotos===0&&Math.abs(geometry.sceneBottom-geometry.backdropBottom)<2&&Math.abs(geometry.sceneBottom-geometry.lastFeaturedBottom)<2&&geometry.productTop>geometry.sceneBottom,'background ends after featured pair');
             assert.ok(geometry.featured.length===2&&geometry.featured.every(f=>f.price&&f.alpha.includes('0.05')&&f.alignment==='start'&&f.bag&&Math.abs(f.photo[0]-f.photo[1])<2),'balanced transparent featured panels with actual price '+JSON.stringify(geometry));
             assert.ok(geometry.shape.includes('glass-card.svg'),'shared concave glass silhouette');
             console.log('PASS: refined glass homepage '+width+'px, six cards, scene, price, category artwork and truthful reviews');
@@ -383,7 +408,7 @@ try{
             const root=document.documentElement;
             const cards=[...document.querySelectorAll('.home-product-card')];
             const box=e=>e.getBoundingClientRect();
-            const images=[...document.querySelectorAll('.home-product-card img,.home-featured-card img,.home-category-track img,.home-hero-slide:not([hidden]) img')];
+            const images=[...document.querySelectorAll('.home-product-card img,.home-featured-card img,.home-category-track img,.home-showcase-image.is-current')];
             for(const image of images){image.loading='eager';await image.decode();}
             return {overflow:root.scrollWidth-root.clientWidth, count:cards.length,
                 hero:box(document.querySelector('.home-hero')).width,viewport:root.clientWidth,
@@ -414,9 +439,9 @@ try{
     }
     await viewport(1440,900);await navigate('/');
     await click('[data-hero-dot="1"]');
-    assert.equal(await evaluate("document.querySelector('[data-hero-dot=\"1\"]').getAttribute('aria-current')"),'true');
+    await eventually(()=>evaluate("document.querySelector('[data-hero-dot=\"1\"]').getAttribute('aria-current')==='true'"),'decoded scene selection');
     assert.equal(await evaluate("document.querySelectorAll('[data-hero-slide]:not([hidden])').length"),1);
-    assert.ok(await evaluate("document.querySelector('[data-home-showcase]').dataset.bannerIndex==='1'&&getComputedStyle(document.querySelector('[data-home-showcase]'),'::before').backgroundImage.includes('equipment.webp')"),'shared backdrop follows actual banner selection');
+    assert.ok(await evaluate("document.querySelector('[data-home-showcase]').dataset.bannerIndex==='1'&&document.querySelector('.home-showcase-image.is-current').src.includes('continuous-equipment.webp')&&!document.querySelector('.home-showcase-image.is-incoming')"),'reduced-motion shared backdrop follows actual banner selection');
     await click('[data-category-next]');
     await eventually(()=>evaluate("Math.abs(document.querySelector('[data-category-track]').scrollLeft)>5"),'category carousel next');
     await click('[data-category-prev]');

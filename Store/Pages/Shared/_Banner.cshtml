@@ -1,22 +1,16 @@
-@{
-    var banners = new[] {
-        new { Image="/images/home/housing.webp", Width=1000, Height=667, Title="تجهیزات حرفه‌ای، برای دامداری حرفه‌ای", Description="تجهیزات کاربردی برای نگهداری و آسایش دام", Link="/products", Action="مشاهده محصولات" },
-        new { Image="/images/home/equipment.webp", Width=1400, Height=933, Title="تجهیزات تخصصی خاتون", Description="ابزار و لوازم مورد نیاز دامداری", Link="/products", Action="مشاهده محصولات" },
-        new { Image="/images/home/shearing.webp", Width=1000, Height=667, Title="ابزار حرفه‌ای پشم‌چینی", Description="تجهیزات و لوازم پشم‌چینی دام", Link="/products?q="+Uri.EscapeDataString("پشم‌چین"), Action="مشاهده محصولات" }
-    };
-}
+@model HomeBannerSlide[]
 <section class="home-hero" data-hero-carousel aria-label="بنرهای فروشگاه">
-    @for (int i = 0; i < banners.Length; i++)
+    @for (int i = 0; i < Model.Length; i++)
     {
-        var b = banners[i];
+        var b = Model[i];
         <div class="home-hero-slide" data-hero-slide hidden="@(i != 0)">
-            <img class="home-hero-image" src="@b.Image" alt="" fetchpriority="@(i == 0 ? "high" : "low")" loading="@(i == 0 ? "eager" : "lazy")" decoding="async" width="@b.Width" height="@b.Height"/>
+
             <div class="home-hero-copy">
                 @if(i == 0){<h1>@b.Title</h1>}
                 else {<h2>@b.Title</h2>}
                 <p>@b.Description</p>
                 <form action="/products" role="search" class="home-search">
-                    <input type="search" name="q" placeholder="جستجوی محصول" aria-label="جستجوی محصول" value="@Context.Request.Query["q"]"/>
+                    <input type="search" name="q" autocomplete="off" placeholder="جستجوی محصول" aria-label="جستجوی محصول" value="@Context.Request.Query["q"]"/>
                     <button type="submit" aria-label="جستجو"><partial name="_HomeIcon" model='("search")'/></button>
                 </form>
                 <a class="home-pill" href="@b.Link">@b.Action <span aria-hidden="true">←</span></a>
@@ -24,7 +18,7 @@
         </div>
     }
     <div class="home-hero-controls" hidden data-hero-controls>
-        @for(int i = 0; i < banners.Length; i++)
+        @for(int i = 0; i < Model.Length; i++)
         {
             <button type="button" data-hero-dot="@i" aria-label="بنر @(i+1)" aria-current="@(i==0?"true":"false")"></button>
         }

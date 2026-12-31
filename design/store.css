@@ -212,14 +212,15 @@ h3{font-size:.92rem;min-height:3.6em}
 
 .home-hero{position:relative;isolation:isolate;width:100%;min-height:clamp(430px,48vw,815px);display:grid;align-items:stretch}
 .home-hero-slide{display:grid;align-items:center;position:relative;isolation:isolate;min-width:0;min-height:inherit;animation:home-fade var(--home-motion) ease}
-.home-hero-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:30% center;z-index:-2;mask-image:linear-gradient(to bottom,transparent 0%,#000 9%,#000 78%,transparent 100%)}
 .home-hero-slide::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(270deg,rgba(16,27,14,.91) 0%,rgba(16,27,14,.76) 36%,rgba(16,27,14,.23) 74%),linear-gradient(0deg,var(--home-deep) 0%,transparent 36%,transparent 78%,var(--home-deep) 100%);pointer-events:none;mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 79%,transparent 100%)}
 .home-hero-copy{position:relative;max-width:min(54%,780px);margin-inline-start:clamp(12px,4vw,72px);padding-block:clamp(38px,7vw,100px);padding-inline-end:12px}
 .home-hero-copy h1,.home-hero-copy h2{color:var(--home-text);font-size:clamp(2rem,4.25vw,4.5rem);line-height:1.55;font-weight:800;margin:0 0 14px;text-wrap:balance}
 .home-hero-copy p{color:var(--home-muted);font-size:clamp(.95rem,1.45vw,1.3rem);margin-block:0 20px}
-.home-search{width:min(100%,520px);max-width:100%;display:flex;justify-content:space-between;align-items:center;background:rgba(142,178,93,.13);border:1px solid var(--home-edge);border-radius:999px;padding:3px 12px;gap:6px;margin-block:0 20px}
+.home-search{width:min(100%,520px);max-width:100%;display:flex;justify-content:space-between;align-items:center;background:rgba(142,178,93,.13);border:1.5px solid var(--home-gold);border-radius:999px;padding:3px 12px;gap:6px;margin-block:0 20px}
 .home-search input{color:var(--home-text);font-size:clamp(.95rem,1.3vw,1.2rem);padding:8px;min-height:44px}
 .home-search input::placeholder{color:var(--home-muted)}
+.home-search:focus-within{border-color:var(--home-gold);box-shadow:0 0 0 2px #d4af3740}
+.home-glass .home-search input:focus-visible{outline:none}
 .home-search button{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:transparent;color:var(--home-text)}
 .home-pill{display:inline-flex!important;align-items:center;justify-content:center;gap:clamp(10px,2vw,26px);padding:8px clamp(15px,2.5vw,36px);min-height:44px;border:1px solid rgba(255,255,255,.65);border-radius:999px;color:var(--home-text);font-weight:600;transition:background var(--home-motion),border-color var(--home-motion)}
 .home-pill:hover{background:rgba(255,255,255,.11);border-color:var(--home-gold)}
@@ -315,7 +316,6 @@ h3{font-size:.92rem;min-height:3.6em}
     .home-header-actions{grid-row:1;grid-column:2}
     .home-nav-menu{inset-inline-end:0;inset-inline-start:auto}
     .home-hero{min-height:clamp(410px,115vw,600px)}
-    .home-hero-image{object-position:38% center}
     .home-hero-slide::after{background:linear-gradient(0deg,var(--home-deep),rgba(16,27,14,.25) 39%,rgba(16,27,14,.86) 78%,var(--home-deep)),linear-gradient(270deg,#101b0eac,transparent)}
     .home-hero-copy{max-width:100%;width:100%;margin:0;padding:22px 10px 110px;text-align:center;align-self:start}
     .home-hero-copy h1,.home-hero-copy h2{font-size:clamp(1.8rem,6.8vw,3rem)}
@@ -722,11 +722,16 @@ h3{font-size:.92rem;min-height:3.6em}
 /* Refined Khatoon glass reference. Only homepage/related glass cards are restyled;
    header, footer, original banner scenes, catalog data and light cards stay intact. */
 body.home-glass:has(.home-showcase){background:var(--home-bg)}
-.home-showcase{position:relative;isolation:isolate;display:flow-root;--showcase-scene:url('/images/home/housing.webp');background:var(--home-bg)}
-.home-showcase[data-banner-index="1"]{--showcase-scene:url('/images/home/equipment.webp')}
-.home-showcase[data-banner-index="2"]{--showcase-scene:url('/images/home/shearing.webp')}
-.home-showcase::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(180deg,#101b0e 0%,#101b0e99 25%,#1b2316aa 55%,#1b2316bd 80%,var(--home-bg) 100%),var(--showcase-scene);background-position:center,center 38%;background-size:cover;background-repeat:no-repeat;opacity:.85;mask-image:linear-gradient(to bottom,transparent 0%,transparent 20%,#000 40%,#000 82%,transparent 100%)}
-/* Keep the original hero's framing above the shared, softly fading backdrop. */
+/* Each long artwork is a single continuous photographic source from hero through
+   the second featured panel. Only the incoming decoded image fades above the opaque outgoing layer. */
+.home-showcase{position:relative;isolation:isolate;display:flow-root;background:var(--home-bg)}
+.home-showcase-backdrops{position:absolute;inset:0;z-index:-2;isolation:isolate;pointer-events:none;overflow:hidden;mask-image:linear-gradient(to bottom,#000 0%,#000 82%,transparent 100%)}
+.home-showcase-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% top;opacity:0;z-index:0;pointer-events:none}
+.home-showcase-image.is-current{opacity:1}
+.home-showcase-image.is-incoming{opacity:1;z-index:1;animation:home-scene-in 900ms ease-in-out both}
+@keyframes home-scene-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.home-showcase-image.is-incoming{animation:none}}
+.home-showcase::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,#101b0e22 0%,#1b23166b 31%,#1b23167d 57%,#1b2316b0 79%,var(--home-bg) 100%),linear-gradient(270deg,#1b231666 0%,transparent 62%)}
 .home-showcase .home-hero-slide::after{background-color:transparent}
 .home-showcase .home-featured-card{background:rgba(255,255,255,.05);border:1px solid transparent;background-clip:padding-box;box-shadow:0 12px 25px #0004,inset 0 1px 3px #ffffff0f}
 .home-showcase .home-featured-card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(115deg,#ffffff65,#ffffff08 48%,#ffffff52);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;pointer-events:none}
@@ -759,7 +764,7 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .home-product-card .product-card-price-value>strong small{display:inline-block;font-size:.67em;color:var(--home-muted);font-weight:500}
 .home-product-card .product-card-price-value>strong{font-size:clamp(.88rem,1.55vw,1.45rem)}
 .home-glass .home-product-card .product-card-stock{color:#a7d5a5}
-.home-glass .home-product-card .home-product-bag{border-color:#ffffff55;background:#ffffff06}
+.home-glass .home-product-card .home-product-bag{border-color:#ffffff55;background-color:#176b3a30}
 .home-product-card:hover::before{background:url('/images/home/glass-card.svg') center/100% 100% no-repeat;filter:drop-shadow(0 13px 20px #0006);box-shadow:none}
 .home-showcase~.home-products .product-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr}
 .home-review-card{position:relative;isolation:isolate;border:0;border-radius:0;background:transparent;box-shadow:none;padding:clamp(30px,4vw,56px) clamp(18px,2.5vw,38px) clamp(24px,3vw,44px);min-height:230px;backdrop-filter:none}
@@ -772,7 +777,8 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .home-review-empty{padding:clamp(18px,3vw,32px);text-align:center;color:#d9e3d6;border:1px solid #ffffff18;border-radius:22px;background:#ffffff05;width:100%;font-size:clamp(.92rem,1.15vw,1.1rem)}
 @media(max-width:850px){.home-showcase~.home-products .product-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){
-    .home-showcase::before{background-position:center,center 35%;opacity:.78}
+    .home-showcase-image{object-position:35% top}
+    .home-showcase::before{background:linear-gradient(180deg,#101b0e38 0%,#1b23165c 36%,#1b231695 74%,var(--home-bg) 100%)}
     .home-showcase .home-featured-card{border-radius:clamp(36px,10.5vw,70px)}
     .home-showcase .home-featured-link{grid-template-columns:minmax(0,1fr);padding:0 clamp(16px,5vw,38px) clamp(20px,5vw,34px);gap:10px}
     .home-showcase .home-featured-card:nth-of-type(even) .home-featured-media,.home-showcase .home-featured-card:nth-of-type(even) .home-featured-copy{grid-column:auto;grid-row:auto}
@@ -839,3 +845,10 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 @media(max-width:850px){.store-skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-cart{grid-template-columns:1fr}}
 @media(max-width:700px){.store-skeleton-categories{grid-template-columns:repeat(2,minmax(0,1fr))}.store-skeleton-categories>div:nth-child(n+3){display:none}.store-skeleton-detail{grid-template-columns:1fr}.store-skeleton-gallery{grid-row:1}.store-skeleton-banner{height:clamp(250px,85vw,420px)}}
 @media(prefers-reduced-motion:reduce){.store-shimmer,img[data-store-image-loading="true"]{animation:none!important;background-image:none}[data-detail-live-quote][aria-busy="true"] .detail-price::after{animation:store-skeleton-show 0s .18s forwards;background-image:none}}
+
+/* Card CTA uses the same RTL fill as the detail purchase button. The card remains
+   a semantic detail link, not an unsafe implicit variant purchase. */
+.home-glass .home-featured-link:focus-visible .purchase-cta,.home-glass .home-product-card .product-card-link:focus-visible .purchase-cta{background-size:100% 100%}
+.home-glass .home-featured-link:active .purchase-cta,.home-glass .home-product-card .product-card-link:active .purchase-cta{background-size:100% 100%}
+.home-glass .home-featured-link:hover .purchase-cta,.home-glass .home-product-card .product-card-link:hover .purchase-cta{background-size:100% 100%}
+@media(hover:none) and (pointer:coarse){.home-glass .home-featured-link:hover:not(:active):not(:focus-visible) .purchase-cta,.home-glass .home-product-card .product-card-link:hover:not(:active):not(:focus-visible) .purchase-cta{background-size:0% 100%}}

@@ -75,7 +75,7 @@
 
     // Only visible, genuinely unfinished catalog media gets a delayed placeholder.
     // Loaded/cached/failed images retain their real dimensions and original pixels.
-    const mediaSelector = 'img.product-image, img.home-hero-image, .brand-card img';
+    const mediaSelector = 'img.product-image, img.home-showcase-image, .brand-card img';
     const watchers = new Map();
     function finish(img) {
         const entry = watchers.get(img);

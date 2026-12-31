@@ -8,12 +8,53 @@ if (hero) {
     const dots = [...hero.querySelectorAll('[data-hero-dot]')];
     const controls = hero.querySelector('[data-hero-controls]');
     const pause = hero.querySelector('[data-hero-pause]');
-    let index = 0, paused = false, interacting = false;
-    function show(i) {
-        index = (i + slides.length) % slides.length;
+    const scenes = showcase ? [...showcase.querySelectorAll('[data-showcase-image]')] : [];
+    let index = 0, desired = 0, paused = false, interacting = false, switching = false;
+    function render(i) {
+        index = i;
         if (showcase) showcase.dataset.bannerIndex = String(index);
         slides.forEach((s, n) => { s.hidden = n !== index; });
         dots.forEach((d, n) => d.setAttribute('aria-current', String(n === index)));
+    }
+    async function ready(image) {
+        if (!image) return false;
+        if (!image.getAttribute('src')) image.src = image.dataset.sceneSource;
+        let timer;
+        try {
+            const loaded = await Promise.race([image.decode().then(() => true),new Promise(resolve => timer=setTimeout(()=>resolve(false),10000))]);
+            return loaded && image.naturalWidth > 0;
+        } catch { return false; }
+        finally { clearTimeout(timer); }
+    }
+    async function advance() {
+        if (switching) return;
+        switching = true;
+        try {
+            while (desired !== index) {
+                const next = desired;
+                const incoming = scenes[next], previous = scenes[index];
+                // Keep the old image on screen until the entire next image is decoded.
+                if (!await ready(incoming)) { if (desired === next) desired = index; continue; }
+                if (desired !== next) continue;
+                if (!previous || reduced.matches || !visible()) {
+                    incoming.classList.add('is-current');previous?.classList.remove('is-current');render(next);continue;
+                }
+                // Fade the new opaque image in above the old opaque image. Never lower
+                // the outgoing opacity during transition: that creates a dark dip.
+                incoming.classList.add('is-incoming');
+                render(next);
+                const animations = typeof incoming.getAnimations === 'function' ? incoming.getAnimations() : [];
+                let timer;
+                await Promise.race([Promise.all(animations.map(a=>a.finished.catch(()=>{}))),new Promise(resolve=>timer=setTimeout(resolve,1150))]);
+                clearTimeout(timer);
+                incoming.classList.add('is-current');incoming.classList.remove('is-incoming');previous.classList.remove('is-current');
+            }
+        } finally { switching = false; }
+    }
+    function show(i) {
+        desired = (i + slides.length) % slides.length;
+        if (scenes.length !== slides.length) {render(desired);return;}
+        void advance();
     }
     controls.hidden = slides.length < 2;
     dots.forEach((d, i) => d.addEventListener('click', () => { show(i); paused=true; updatePause(); }));
@@ -26,7 +67,7 @@ if (hero) {
     hero.addEventListener('pointerenter', () => interacting = true);
     hero.addEventListener('pointerleave', () => interacting = false);
     setInterval(() => {
-        if (!paused && !interacting && !reduced.matches && visible() && !hero.contains(document.activeElement)) show(index+1);
+        if (!paused && !interacting && !switching && !reduced.matches && visible() && !hero.contains(document.activeElement)) show(index+1);
     }, 5000);
 }
 const categories = document.querySelector('[data-category-carousel]');

@@ -2,6 +2,11 @@
 @{
     ViewData["Title"] = "فروشگاه تجهیزات دامداری";
     ViewData["HomeGlass"] = true;
+    var banners = new HomeBannerSlide[] {
+        new("/images/home/continuous-barn.webp",793,1983,"تجهیزات حرفه‌ای، برای دامداری حرفه‌ای","تجهیزات کاربردی برای نگهداری و آسایش دام","/products","مشاهده محصولات"),
+        new("/images/home/continuous-equipment.webp",793,1983,"تجهیزات تخصصی خاتون","ابزار و لوازم مورد نیاز دامداری","/products","مشاهده محصولات"),
+        new("/images/home/continuous-afshari.webp",887,1774,"ابزار حرفه‌ای پشم‌چینی","تجهیزات و لوازم پشم‌چینی دام","/products?q="+Uri.EscapeDataString("پشم‌چین"),"مشاهده محصولات")
+    };
     var categories = await Catalog.GetCategoriesAsync(HttpContext.RequestAborted);
     var brands = await Catalog.GetBrandsAsync(HttpContext.RequestAborted);
     var products = await Catalog.SearchPageAsync(pageSize: 8, cancellationToken: HttpContext.RequestAborted);
@@ -15,7 +20,14 @@
     <div class="cart-notice" role="status">@notice <a href="/cart">مشاهده سبد خرید</a></div>
 }
 <div class="home-showcase" data-home-showcase data-banner-index="0">
-<partial name="_Banner"/>
+    <div class="home-showcase-backdrops" aria-hidden="true">
+        @for(var i=0;i<banners.Length;i++)
+        {
+            var banner=banners[i];
+            <img class="home-showcase-image @(i==0?"is-current":null)" data-showcase-image="@i" data-scene-source="@banner.ImageUrl" src="@(i==0?banner.ImageUrl:null)" width="@banner.Width" height="@banner.Height" alt="" decoding="async" fetchpriority="@(i==0?"high":null)"/>
+        }
+    </div>
+<partial name="_Banner" model="banners"/>
 <section class="home-section home-categories" aria-labelledby="categories">
     <h2 class="home-section-title" id="categories">دسته‌بندی محصولات</h2>
     <div class="home-category-carousel" data-category-carousel>
@@ -49,7 +61,7 @@
                         </div>
                         <div class="home-featured-actions">
                             <span class="home-featured-action purchase-cta">مشاهده محصول <span aria-hidden="true">←</span></span>
-                            <span class="home-featured-bag" aria-hidden="true"><partial name="_HomeIcon" model='("bag")'/></span>
+                            <span class="home-featured-bag purchase-cta" aria-hidden="true"><partial name="_HomeIcon" model='("bag")'/></span>
                         </div>
                     </div>
                 </a>
