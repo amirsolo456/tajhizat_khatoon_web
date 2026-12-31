@@ -1073,7 +1073,7 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 @media(max-width:700px){.home-header .logo .store-brand-logo{width:42px;height:42px}}
 
 /* Verified, configurable social destinations: homepage hub and shared footer. */
-.home-social-hub{margin-block:clamp(36px,6vw,84px)}
+.home-social-hub{margin-block:clamp(36px,6vw,84px) 0}
 .social-hub-grid{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(0,1fr);gap:clamp(12px,1.8vw,26px);align-items:stretch}
 .social-hub-grid.social-hub-no-instagram,.social-hub-grid.social-hub-only-instagram{grid-template-columns:minmax(0,1fr)}
 .social-instagram-card,.social-hub-link{color:var(--home-text,#fff);text-decoration:none;border:1px solid rgba(255,255,255,.16);border-radius:24px;overflow:hidden;isolation:isolate;transition:transform 240ms ease,border-color 240ms ease,box-shadow 240ms ease}
@@ -1095,8 +1095,8 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .social-hub-no-instagram .social-hub-links{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 .social-hub-link{display:flex;align-items:center;gap:14px;padding:17px 20px;min-height:94px;background:rgba(255,255,255,.055);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .social-link-copy{display:grid;gap:3px;flex:1;min-width:0}
-.social-link-copy strong{font-size:1.12rem;color:#fff}
-.social-link-copy small{color:#d7decd;font-size:.86rem}
+.social-link-copy strong{font-size:1.12rem;color:#fff;text-align:start}
+.social-link-copy small{color:#d7decd;font-size:.86rem;text-align:start}
 .social-link-arrow{color:#d9bd68;font-size:1.35rem;flex:none;transition:transform 240ms ease}
 @media(hover:hover){.social-instagram-card:hover,.social-hub-link:hover{transform:translateY(-3px);border-color:#d4af37;box-shadow:0 10px 24px rgb(0 0 0/.18)}.social-hub-link:hover .social-link-arrow{transform:translateX(-4px)}}
 .social-instagram-card:focus-visible,.social-hub-link:focus-visible,.footer-social-links a:focus-visible{outline:2px solid #d4af37;outline-offset:3px}

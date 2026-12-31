@@ -188,8 +188,8 @@ try{
         for(const width of [1440,390]){
             await viewport(width,width<600?844:900);await navigate('/');
             await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
-            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
-            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1,'responsive social hub');
+            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,aligned:[...h.querySelectorAll('.social-link-copy strong,.social-link-copy small')].every(e=>['start','right'].includes(getComputedStyle(e).textAlign))};})()`);
+            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1&&state.aligned,'responsive social hub and right-aligned card captions');
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
             await screenshot('home-social-'+width);
         }
