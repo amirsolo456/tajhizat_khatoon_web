@@ -19,6 +19,6 @@
 
 ## Migration و آزمون
 - Migration افزایشی `20261231200000_AddPaymentAttempts`، بدون دستکاری یا seed رکوردهای فعلی. Down با وجود هر تلاش پرداخت صریحاً شکست می‌خورد.
-- در runner Windows LocalDB تنها دیتابیس تصادفی با پیشوند KhatoonPaymentChecks ساخته و پس از بررسی حذف می‌شود. هیچ رشته اتصال خارجی پذیرفته نمی‌شود. 
+- در runner Windows LocalDB تنها دیتابیس تصادفی با پیشوند KhatoonPaymentChecks ساخته و پس از بررسی حذف می‌شود؛ ابتدا نسخه پیش از Migration با رکوردهای مصنوعی پر می‌شود و پس از Migration جدید شمارش و سابقه بررسی می‌شوند. هیچ رشته اتصال خارجی پذیرفته نمی‌شود. 
 - `dotnet run --project checks/Store.PaymentAttempt.Checks/Store.PaymentAttempt.Checks.csproj --configuration Release`
 - قبل از انتقال آینده، مطابق docs/deployment/MIGRATION_SAFETY.md بکاپ معتبر، restore مستقل، مقایسه migration history و شمارش سطر و رسانه، CHECKDB، مدل/اسنپ‌شات و اسکریپت idempotent بررسی شوند. فقط پس از تأیید مجزا migrate واقعی. روی سرور فعلی یا دیتابیس اصلی هیچ‌کدام اجرا نشده‌اند.
