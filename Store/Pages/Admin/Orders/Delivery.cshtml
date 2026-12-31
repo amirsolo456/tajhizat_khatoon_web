@@ -1,0 +1,102 @@
+@page "/admin/orders/delivery"
+@model Store.Pages.Admin.Orders.DeliveryModel
+@using Store.Services
+@using Store.Data
+@{ViewData["Title"]="روش‌ها و هزینه ارسال";}
+<div class="admin-title-row">
+    <div><h1>مدیریت روش‌ها و هزینه ارسال</h1><p class="admin-muted">روش‌ها، هزینه واقعی و محدوده پوشش را تنظیم کنید. این بخش به‌تنهایی ثبت سفارش، پرداخت یا ارسال واقعی را فعال نمی‌کند.</p></div>
+    @if(!Model.Editing){<a class="admin-button primary" asp-route-add="true">+ افزودن روش ارسال</a>}
+</div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Error is not null){<p class="admin-notification admin-error" role="alert">@Model.Error</p>}
+@if(Model.Editing)
+{
+    <section class="admin-editor-section delivery-editor" aria-labelledby="delivery-editor-title">
+        <h2 id="delivery-editor-title">@(Model.Input.Id==0?"افزودن روش ارسال":"ویرایش روش ارسال")</h2>
+        <form method="post" asp-page-handler="Save" asp-antiforgery="true" class="admin-form">
+            <input asp-for="Input.Id" type="hidden"/><input asp-for="Input.Revision" type="hidden"/>
+            <partial name="_AdminValidationSummary"/>
+            <div class="admin-editor-grid delivery-editor-grid">
+                <div class="admin-field"><label asp-for="Input.Name">نام واقعی روش ارسال</label><input asp-for="Input.Name" maxlength="100" required placeholder="نام روش را وارد کنید"/></div>
+                <div class="admin-field"><label asp-for="Input.Kind">نوع هزینه</label><select asp-for="Input.Kind" required>
+                    <option value="FixedFee">کرایه ثابت</option><option value="Pickup">تحویل حضوری</option><option value="ManualQuote">استعلام هزینه حمل</option>
+                </select></div>
+                <div class="admin-field"><label asp-for="Input.FeeToman">هزینه ارسال (تومان)</label><input asp-for="Input.FeeToman" type="text" inputmode="numeric" maxlength="18"/>
+                    <p class="admin-muted">عدد صحیح، بدون جداکننده. برای استعلام هزینه خالی بگذارید؛ برای تحویل حضوری فقط صفر.</p></div>
+                <div class="admin-field"><label asp-for="Input.SortOrder">ترتیب نمایش</label><input asp-for="Input.SortOrder" type="number" min="0" max="10000" required/></div>
+                <div class="admin-field admin-field-full"><label class="delivery-check"><input asp-for="Input.ZeroFeeConfirmed"/> <span>مبلغ صفر را به‌عنوان هزینه واقعی و رایگان تأیید می‌کنم (فقط روش با مبلغ صفر).</span></label></div>
+                <div class="admin-field admin-field-full"><label asp-for="Input.Instructions">توضیحات واقعی روش یا محل تحویل حضوری</label><input asp-for="Input.Instructions" maxlength="300"/>
+                    <p class="admin-muted">برای فعال کردن تحویل حضوری، محل و توضیحات مراجعه الزامی است.</p></div>
+                <div class="admin-field admin-field-full"><label class="delivery-check"><input asp-for="Input.Nationwide"/> <span>پوشش سراسری (فقط اگر واقعاً ارائه می‌شود)</span></label></div>
+                <div class="admin-field admin-field-full"><label asp-for="Input.CoverageText">محدوده‌های پوشش</label><textarea asp-for="Input.CoverageText" rows="5" maxlength="@DeliveryRules.MaximumCoverageText" placeholder="استان | شهر"></textarea>
+                    <p class="admin-muted">هر خط یک محدوده: «استان | شهر». برای کل یک استان، فقط نام استان را بنویسید. در حالت سراسری، فهرست را خالی بگذارید. هیچ شهر یا مسیری به‌صورت پیش‌فرض تعریف نشده است.</p></div>
+                <div class="admin-field admin-field-full"><label class="delivery-check"><input asp-for="Input.IsEnabled"/> <span>آماده و فعال در تنظیمات (نه فعال‌سازی پرداخت یا ارسال واقعی)</span></label></div>
+            </div>
+            <div class="admin-row-actions"><button type="submit" class="admin-button primary">ذخیره تنظیمات روش</button><a asp-page="/Admin/Orders/Delivery" class="admin-button">انصراف</a></div>
+        </form>
+    </section>
+}
+<section class="admin-editor-section" aria-labelledby="delivery-list-title">
+    <h2 id="delivery-list-title">روش‌های ثبت‌شده</h2>
+    @if(Model.Methods.Count==0)
+    {<p class="admin-muted" data-delivery-empty>هنوز روش ارسال یا نرخ واقعی ثبت نشده است.</p>}
+    else
+    {
+        <div class="delivery-method-grid">
+        @foreach(var method in Model.Methods)
+        {
+            <article class="admin-review-card delivery-method-card" data-delivery-method data-method-id="@method.Id" data-method-name="@method.Name" data-method-kind="@method.Kind" data-method-active="@(method.IsEnabled?"true":"false")" data-method-revision="@method.Revision" data-method-fee-irr="@(method.FeeIrr?.ToString(System.Globalization.CultureInfo.InvariantCulture)??"")">
+                <div class="admin-review-heading"><h3>@method.Name</h3><span class="admin-badge">@(method.IsEnabled?"فعال در تنظیمات":"غیرفعال")</span></div>
+                <p>@DeliveryRules.KindLabel(method.Kind) · @if(method.FeeIrr.HasValue){<partial name="_PriceDisplay" model="method.FeeIrr.Value"/>}else{<strong>نیازمند استعلام؛ مبلغ مشخص نیست</strong>}</p>
+                <p class="admin-muted">@(method.Nationwide?"پوشش سراسری":method.Coverage.Count==0?"بدون پوشش":string.Join("، ",method.Coverage.Select(x=>x.CityName is null?x.ProvinceName:x.ProvinceName+" / "+x.CityName)))</p>
+                @if(method.Instructions is not null){<p>@method.Instructions</p>}
+                <a class="admin-button" asp-route-editId="@method.Id">ویرایش روش</a>
+            </article>
+        }
+        </div>
+    }
+</section>
+<section class="admin-editor-section delivery-preview" aria-labelledby="delivery-preview-title">
+    <h2 id="delivery-preview-title">پیش‌نمایش هزینه و پوشش (فقط بررسی)</h2>
+    <p class="admin-muted">استان، شهر و مبلغ کالاها را وارد کنید. پیش‌نمایش هیچ سفارش، رزرو، پرداخت یا ارسال واقعی ایجاد نمی‌کند و برای مشتری قابل استفاده نیست.</p>
+    <form method="post" asp-page-handler="Preview" asp-antiforgery="true" class="admin-form delivery-preview-form">
+        <div class="admin-editor-grid delivery-editor-grid">
+            <div class="admin-field"><label asp-for="Preview.Province">استان</label><input asp-for="Preview.Province" required maxlength="100"/></div>
+            <div class="admin-field"><label asp-for="Preview.City">شهر</label><input asp-for="Preview.City" required maxlength="100"/></div>
+            <div class="admin-field"><label asp-for="Preview.GoodsToman">مبلغ کالاها (تومان)</label><input asp-for="Preview.GoodsToman" type="text" inputmode="numeric" maxlength="18" required/></div>
+        </div>
+        <button type="submit" class="admin-button">بررسی روش‌های قابل ارائه</button>
+    </form>
+    @if(Model.Previewed)
+    {
+        @if(Model.Quotes.Count==0){<p class="admin-muted" role="status" data-delivery-quote-empty>هیچ روش فعال و قابل ارائه‌ای برای این مقصد پیدا نشد.</p>}
+        else
+        {
+            <div class="delivery-method-grid">
+            @foreach(var quote in Model.Quotes)
+            {
+                if(quote is DeliveryPayableQuote payable)
+                {
+                    <article class="admin-review-card" data-delivery-quote data-quote-kind="Payable" data-quote-method-id="@payable.Identity.MethodId" data-quote-fee-irr="@payable.FeeIrr" data-quote-payable-irr="@payable.PayableIrr">
+                        <h3>@payable.Identity.Title</h3>
+                        <dl class="delivery-quote-amounts"><div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="payable.Identity.GoodsIrr"/></dd></div><div><dt>هزینه ارسال</dt><dd><partial name="_PriceDisplay" model="payable.FeeIrr"/></dd></div><div><dt>مبلغ نهایی پیشنهادی</dt><dd><partial name="_PriceDisplay" model="payable.PayableIrr"/></dd></div></dl>
+                        <p class="admin-muted">پیش‌نمایش فقط برای بررسی است.</p>
+                    </article>
+                }
+                else if(quote is DeliveryManualQuote manual)
+                {
+                    <article class="admin-review-card" data-delivery-quote data-quote-kind="ManualQuote" data-quote-method-id="@manual.Identity.MethodId" data-quote-fee-irr="" data-quote-payable-irr="">
+                        <h3>@manual.Identity.Title</h3><p>نیازمند استعلام هزینه حمل؛ هنوز مبلغ نهایی قابل پرداخت نیست.</p>
+                    </article>
+                }
+                else if(quote is DeliveryUnavailable unavailable)
+                {
+                    <article class="admin-review-card" data-delivery-quote data-quote-kind="Unavailable" data-quote-method-id="@unavailable.MethodId" data-quote-fee-irr="" data-quote-payable-irr="">
+                        <h3>@unavailable.Title</h3><p>مبلغ یا تنظیمات قابل محاسبه نیست؛ قابل پرداخت نیست.</p>
+                    </article>
+                }
+            }
+            </div>
+        }
+    }
+</section>

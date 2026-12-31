@@ -12,6 +12,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
+    public DbSet<DeliveryMethod> DeliveryMethods => Set<DeliveryMethod>();
+    public DbSet<DeliveryCoverage> DeliveryCoverages => Set<DeliveryCoverage>();
     public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
     public DbSet<Customer> Customers => Set<Customer>();
     public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
@@ -38,6 +40,34 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.Name).HasMaxLength(200);
             e.Property(x=>x.DisplayName).HasMaxLength(80);
             e.HasIndex(x=>x.Phone).IsUnique();
+        });
+        b.Entity<DeliveryMethod>(e =>
+        {
+            e.ToTable("DeliveryMethods",t=>
+            {
+                t.HasCheckConstraint("CK_DeliveryMethods_Name","LEN([Name]) BETWEEN 2 AND 100");
+                t.HasCheckConstraint("CK_DeliveryMethods_KindFee","(([Kind] = 1 AND [FeeIrr] IS NOT NULL AND [FeeIrr] >= 0 AND (([FeeIrr] = 0 AND [ZeroFeeConfirmed] = 1) OR ([FeeIrr] > 0 AND [ZeroFeeConfirmed] = 0))) OR ([Kind] = 2 AND [FeeIrr] IS NOT NULL AND [FeeIrr] = 0 AND [ZeroFeeConfirmed] = 1) OR ([Kind] = 3 AND [FeeIrr] IS NULL AND [ZeroFeeConfirmed] = 0))");
+                t.HasCheckConstraint("CK_DeliveryMethods_Sort","[SortOrder] BETWEEN 0 AND 10000");
+                t.HasCheckConstraint("CK_DeliveryMethods_Pickup","[Kind] <> 2 OR [IsEnabled] = 0 OR ([Instructions] IS NOT NULL AND LEN([Instructions]) > 0)");
+            });
+            e.Property(x=>x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.Instructions).HasMaxLength(300);
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>x.Name).IsUnique();
+            e.HasIndex(x=>new{x.IsEnabled,x.SortOrder});
+            e.HasOne(x=>x.ModifiedByAdmin).WithMany().HasForeignKey(x=>x.ModifiedByAdminId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_DeliveryMethods_AdminUsers");
+        });
+        b.Entity<DeliveryCoverage>(e =>
+        {
+            e.ToTable("DeliveryCoverages",t=>t.HasCheckConstraint("CK_DeliveryCoverages_Names","LEN([ProvinceKey]) BETWEEN 1 AND 100 AND LEN([ProvinceName]) BETWEEN 1 AND 100 AND (([CityKey] = N'' AND [CityName] IS NULL) OR (LEN([CityKey]) BETWEEN 1 AND 100 AND [CityName] IS NOT NULL AND LEN([CityName]) BETWEEN 1 AND 100))"));
+            e.HasKey(x=>new{x.DeliveryMethodId,x.ProvinceKey,x.CityKey});
+            e.Property(x=>x.ProvinceKey).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.CityKey).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.ProvinceName).HasMaxLength(100).IsRequired();
+            e.Property(x=>x.CityName).HasMaxLength(100);
+            e.HasOne(x=>x.DeliveryMethod).WithMany(x=>x.Coverage).HasForeignKey(x=>x.DeliveryMethodId)
+                .OnDelete(DeleteBehavior.Cascade).HasConstraintName("FK_DeliveryCoverages_DeliveryMethods");
         });
         b.Entity<ProductReview>(e =>
         {

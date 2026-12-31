@@ -265,3 +265,18 @@
 .admin-review-buttons{display:flex;gap:7px;flex-wrap:wrap}
 .admin-review-actions input{min-width:0;width:100%}
 @media(max-width:850px){.admin-review-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Delivery configuration and real quote preview; never a live checkout. */
+.delivery-method-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:12px}
+.delivery-method-card,.delivery-method-grid article{min-width:0;overflow-wrap:anywhere}
+.delivery-method-card h3,.delivery-method-grid h3{margin:0;color:#10482b;font-size:1.04rem}
+.delivery-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.delivery-editor-grid .admin-field{min-width:0}
+.delivery-editor-grid input:not([type=checkbox]),.delivery-editor-grid select,.delivery-editor-grid textarea{width:100%;min-width:0}
+.delivery-check{display:flex;align-items:flex-start;gap:8px;line-height:1.7}
+.delivery-check input{flex:none;margin-top:4px;accent-color:#176b3a}
+.delivery-quote-amounts{display:grid;gap:8px}
+.delivery-quote-amounts>div{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.delivery-quote-amounts>div:last-child{padding-top:8px;border-top:1px solid #dfe9e2;font-weight:700}
+.delivery-quote-amounts dd{margin:0}
+@media(max-width:850px){.delivery-method-grid,.delivery-editor-grid{grid-template-columns:minmax(0,1fr)}}

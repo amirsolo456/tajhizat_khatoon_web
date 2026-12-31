@@ -4,12 +4,18 @@ on:
   push:
     paths:
       - 'Store/Services/Payments/**'
+      - 'Store/Services/DeliveryQuoteService.cs'
+      - 'Store/Services/DeliveryMethodService.cs'
+      - 'Store/Data/DeliveryEntities.cs'
       - 'checks/Store.Payment.Checks/**'
       - 'Store/Store.csproj'
       - '.github/workflows/payment-foundation.yml'
   pull_request:
     paths:
       - 'Store/Services/Payments/**'
+      - 'Store/Services/DeliveryQuoteService.cs'
+      - 'Store/Services/DeliveryMethodService.cs'
+      - 'Store/Data/DeliveryEntities.cs'
       - 'checks/Store.Payment.Checks/**'
       - 'Store/Store.csproj'
       - '.github/workflows/payment-foundation.yml'

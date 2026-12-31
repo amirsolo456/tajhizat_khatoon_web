@@ -82,6 +82,8 @@ builder.Services.AddScoped<CartService>();
 builder.Services.AddScoped<CustomerAddressService>();
 builder.Services.AddScoped<CartPriceReview>();
 builder.Services.AddScoped<OrderSettingsService>();
+builder.Services.AddScoped<DeliveryMethodService>();
+builder.Services.AddScoped<DeliveryQuoteService>();
 builder.Services.AddScoped<OrderRehearsalPolicy>();
 builder.Services.AddScoped<OrderCheckoutToken>();
 builder.Services.AddScoped<OrderService>();

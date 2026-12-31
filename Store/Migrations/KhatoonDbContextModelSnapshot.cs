@@ -661,6 +661,107 @@ namespace Store.Migrations
                     b.ToTable("CustomerOtps", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.DeliveryCoverage", b =>
+                {
+                    b.Property<long>("DeliveryMethodId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProvinceKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CityKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CityName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProvinceName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("DeliveryMethodId", "ProvinceKey", "CityKey");
+
+                    b.ToTable("DeliveryCoverages", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryCoverages_Names", "LEN([ProvinceKey]) BETWEEN 1 AND 100 AND LEN([ProvinceName]) BETWEEN 1 AND 100 AND (([CityKey] = N'' AND [CityName] IS NULL) OR (LEN([CityKey]) BETWEEN 1 AND 100 AND [CityName] IS NOT NULL AND LEN([CityName]) BETWEEN 1 AND 100))");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.DeliveryMethod", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("FeeIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long>("ModifiedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("Nationwide")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ZeroFeeConfirmed")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ModifiedByAdminId");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex("IsEnabled", "SortOrder");
+
+                    b.ToTable("DeliveryMethods", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_DeliveryMethods_KindFee", "(([Kind] = 1 AND [FeeIrr] IS NOT NULL AND [FeeIrr] >= 0 AND (([FeeIrr] = 0 AND [ZeroFeeConfirmed] = 1) OR ([FeeIrr] > 0 AND [ZeroFeeConfirmed] = 0))) OR ([Kind] = 2 AND [FeeIrr] IS NOT NULL AND [FeeIrr] = 0 AND [ZeroFeeConfirmed] = 1) OR ([Kind] = 3 AND [FeeIrr] IS NULL AND [ZeroFeeConfirmed] = 0))");
+
+                            t.HasCheckConstraint("CK_DeliveryMethods_Name", "LEN([Name]) BETWEEN 2 AND 100");
+
+                            t.HasCheckConstraint("CK_DeliveryMethods_Pickup", "[Kind] <> 2 OR [IsEnabled] = 0 OR ([Instructions] IS NOT NULL AND LEN([Instructions]) > 0)");
+
+                            t.HasCheckConstraint("CK_DeliveryMethods_Sort", "[SortOrder] BETWEEN 0 AND 10000");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.InventoryBalance", b =>
                 {
                     b.Property<long>("ProductVariantId")
@@ -1781,6 +1882,30 @@ namespace Store.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("Store.Data.DeliveryCoverage", b =>
+                {
+                    b.HasOne("Store.Data.DeliveryMethod", "DeliveryMethod")
+                        .WithMany("Coverage")
+                        .HasForeignKey("DeliveryMethodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_DeliveryCoverages_DeliveryMethods");
+
+                    b.Navigation("DeliveryMethod");
+                });
+
+            modelBuilder.Entity("Store.Data.DeliveryMethod", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", "ModifiedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("ModifiedByAdminId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_DeliveryMethods_AdminUsers");
+
+                    b.Navigation("ModifiedByAdmin");
+                });
+
             modelBuilder.Entity("Store.Data.InventoryBalance", b =>
                 {
                     b.HasOne("Store.Data.ProductVariant", "Variant")
@@ -2070,6 +2195,11 @@ namespace Store.Migrations
                     b.Navigation("Children");
 
                     b.Navigation("ProductCategories");
+                });
+
+            modelBuilder.Entity("Store.Data.DeliveryMethod", b =>
+                {
+                    b.Navigation("Coverage");
                 });
 
             modelBuilder.Entity("Store.Data.Order", b =>
