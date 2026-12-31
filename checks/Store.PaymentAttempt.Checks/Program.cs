@@ -106,6 +106,22 @@ try
     Check(older.CompleteVerify(retry,Authority('c'),new(ZarinpalVerifyState.AlreadyVerified,101,2,100000),now.AddMinutes(4)) &&
         older.State==PaymentAttemptState.ReconciliationRequired,"101 requires reconciliation");
     await a.SaveChangesAsync();
+    // Save the lease inside a transaction, then rollback before any I/O.
+    await using(var rolled=Open())
+    {
+        await using var tx=await rolled.Database.BeginTransactionAsync();
+        var p=await rolled.PaymentAttempts.SingleAsync(x=>x.Id==ids[3]);
+        p.BeginRequest(now.AddSeconds(1));
+        await rolled.SaveChangesAsync();
+        await tx.RollbackAsync();
+    }
+    await using(var afterRollback=Open())
+    {
+        var p=await afterRollback.PaymentAttempts.SingleAsync(x=>x.Id==ids[3]);
+        Check(p.State==PaymentAttemptState.Created && p.LeaseToken is null,"rolled-back lease never becomes durable");
+        Check(await afterRollback.PaymentAttempts.CountAsync()==ids.Length &&
+            await afterRollback.Orders.CountAsync()==orders.Length,"rollback and rejected duplicates preserve row counts");
+    }
     await using(var duplicateAuthority=Open())
     {
         var p=await duplicateAuthority.PaymentAttempts.SingleAsync(x=>x.Id==ids[3]);
