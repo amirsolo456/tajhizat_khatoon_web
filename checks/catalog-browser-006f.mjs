@@ -182,9 +182,12 @@ try{
         await viewport(1440,900);
         await navigate('/admin/settings/social');
         await layout('admin-social-links-desktop',1440,true);
+        assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="missing"]').length`),4);
+        assert.equal(await evaluate(`document.querySelectorAll('.admin-social-preview [data-social-preview] a').length`),0);
         await viewport(390,844);await layout('admin-social-links-mobile',390,true);
         await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
+        assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="saved"]').length`),4);
         for(const width of [1440,390]){
             await viewport(width,width<600?844:900);await navigate('/');
             await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
@@ -192,11 +195,20 @@ try{
             assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1&&state.aligned,'responsive social hub and right-aligned card captions');
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
             await screenshot('home-social-'+width);
+            const footer=await evaluate(`(()=>{const f=document.querySelector('footer .footer-social-links'),a=[...f.querySelectorAll('[data-social-platform]')],r=a.map(e=>e.getBoundingClientRect());return {platforms:a.map(e=>e.dataset.socialPlatform),labelled:a.every(e=>e.textContent.trim().length>0&&e.getAttribute('aria-label')),linksSafe:a.every(e=>e.getAttribute('href').startsWith('https://')&&e.rel==='noopener noreferrer'&&e.target==='_blank'),arranged:${width}>760?r.every(x=>Math.abs(x.top-r[0].top)<2):Math.abs(r[0].top-r[1].top)<2&&Math.abs(r[2].top-r[3].top)<2&&r[2].top>=r[0].bottom,inside:r.every(x=>x.left>=-1&&x.right<=innerWidth+1),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            assert.deepEqual(footer.platforms,['instagram','whatsapp','youtube','rubika']);
+            assert.ok(footer.labelled&&footer.linksSafe&&footer.arranged&&footer.inside&&footer.overflow<=1,'shared footer has labelled safe links, Instagram first, and responsive rows without overflow');
+            await evaluate("document.querySelector('footer .footer-social-links').scrollIntoView({block:'center',behavior:'instant'})");
+            await eventually(()=>evaluate("Array.from(document.querySelectorAll('footer .footer-social-links img')).every(i=>i.complete&&i.naturalWidth>0)"),'footer social icons loaded');
+            await screenshot('footer-social-'+width);
+
         }
         await navigate('/admin/settings/social');
         await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
         await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
+        assert.equal(await evaluate("!!document.querySelector('footer .footer-social-links')"),false);
+        console.log('PASS: shared social footer homepage and responsive rows, saved admin preview, no empty public links');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});

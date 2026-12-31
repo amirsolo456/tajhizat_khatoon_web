@@ -8,12 +8,18 @@
         (Url:social?.Rubika,Title:"روبیکا",Name:"rubika",Icon:"rubika.png")
     };
 }
-@if(social?.Any==true && ViewData["HomeGlass"] is not true)
+@if(social?.Any==true)
 {
-    <nav class="footer-social-links" aria-label="شبکه‌های اجتماعی خاتون">
+    <nav class="wrap footer-social-links" aria-label="شبکه‌های اجتماعی خاتون">
+        <div class="footer-social-heading"><h2>با خاتون همراه باشید</h2><p>شبکه‌های اجتماعی و راه‌های ارتباط با ما</p></div>
+        <div class="footer-social-actions">
         @foreach(var link in links.Where(x=>x.Url is not null))
         {
-            <a class="social-app-icon social-icon-@link.Name" data-social-platform="@link.Name" href="@link.Url" target="_blank" rel="noopener noreferrer" aria-label="@link.Title"><img src="/images/social/@link.Icon" width="20" height="20" alt="" loading="lazy"/></a>
+            <a class="footer-social-link footer-social-@link.Name" data-social-platform="@link.Name" href="@link.Url" target="_blank" rel="noopener noreferrer" aria-label="@link.Title">
+                <span class="social-app-icon social-icon-@link.Name"><img src="/images/social/@link.Icon" width="24" height="24" alt="" loading="lazy"/></span>
+                <span>@link.Title</span>
+            </a>
         }
+        </div>
     </nav>
 }

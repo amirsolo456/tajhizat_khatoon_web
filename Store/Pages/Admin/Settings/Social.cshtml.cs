@@ -16,9 +16,10 @@ public sealed class SocialModel(StoreBrandingService branding):PageModel
     [BindProperty,StringLength(512)] public string? Rubika {get;set;}
     [BindProperty] public string? Revision {get;set;}
     [TempData] public string? Notice {get;set;}
+    public SocialLinks? SavedLinks {get;private set;}
     public async Task OnGetAsync(CancellationToken ct)
     {
-        var current=await branding.ReadAsync(ct);Revision=current.Revision;
+        var current=await branding.ReadAsync(ct);Revision=current.Revision;SavedLinks=current.Social;
         Instagram=current.Social?.Instagram;WhatsApp=current.Social?.WhatsApp;
         YouTube=current.Social?.YouTube;Rubika=current.Social?.Rubika;
     }
@@ -26,9 +27,9 @@ public sealed class SocialModel(StoreBrandingService branding):PageModel
     {
         foreach(var (platform,value,field) in new[]{("instagram",Instagram,nameof(Instagram)),("whatsapp",WhatsApp,nameof(WhatsApp)),("youtube",YouTube,nameof(YouTube)),("rubika",Rubika,nameof(Rubika))})
             if(!SocialLinks.TryNormalize(platform,value,out _))ModelState.AddModelError(field,"لینک HTTPS معتبر همین شبکه را وارد کنید.");
-        if(!ModelState.IsValid)return Page();
+        if(!ModelState.IsValid){SavedLinks=(await branding.ReadAsync(ct)).Social;return Page();}
         var error=await branding.SaveSocialAsync(new(Instagram,WhatsApp,YouTube,Rubika),Revision,User.FindFirstValue(ClaimTypes.NameIdentifier)??"",ct);
-        if(error is not null){ModelState.AddModelError(string.Empty,error);return Page();}
+        if(error is not null){ModelState.AddModelError(string.Empty,error);SavedLinks=(await branding.ReadAsync(ct)).Social;return Page();}
         Notice="لینک‌های شبکه‌های اجتماعی ذخیره شد.";return RedirectToPage();
     }
 }

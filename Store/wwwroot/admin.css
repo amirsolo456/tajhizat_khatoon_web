@@ -242,3 +242,15 @@
 .branding-preview-light{background:#fff}
 .branding-preview-dark{background:#1b2316}
 .branding-preview img{max-width:100%;width:120px;height:120px;object-fit:contain}
+
+/* Saved social settings preview: visual status, never a public destination. */
+.admin-social-preview{margin-block:18px;background:var(--white)}
+.admin-social-preview h2{margin:0 0 6px;font-size:1.15rem;color:var(--dark)}
+.admin-social-preview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin-block:14px}
+.admin-social-preview-item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #dfe9e2;border-radius:12px;background:#f8faf8;min-width:0}
+.admin-social-preview-item .social-app-icon{width:42px;height:42px;border-radius:12px;box-shadow:none}
+.admin-social-preview-item strong,.admin-social-preview-item small{display:block;line-height:1.6}
+.admin-social-preview-item small{color:#51665a;font-size:.78rem}
+.admin-social-preview-item[data-social-preview-state=missing] .social-app-icon{opacity:.55}
+.admin-social-preview-item[data-social-preview-state=saved]{border-color:#b3d8bf;background:#eef8f1}
+.admin-social-preview-item[data-social-preview-state=saved] small{color:var(--dark)}

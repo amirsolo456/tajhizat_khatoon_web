@@ -1,6 +1,15 @@
 @page "/admin/settings/social"
 @model Store.Pages.Admin.Settings.SocialModel
-@{ViewData["Title"]="شبکه‌های اجتماعی";}
+@{
+    ViewData["Title"]="شبکه‌های اجتماعی";
+    var saved=Model.SavedLinks;
+    var platforms=new[]{
+        (Name:"instagram",Title:"اینستاگرام",Icon:"instagram.svg",Url:saved?.Instagram),
+        (Name:"whatsapp",Title:"واتساپ",Icon:"whatsapp.svg",Url:saved?.WhatsApp),
+        (Name:"youtube",Title:"یوتیوب",Icon:"youtube.svg",Url:saved?.YouTube),
+        (Name:"rubika",Title:"روبیکا",Icon:"rubika.png",Url:saved?.Rubika)
+    };
+}
 <div class="admin-title-row"><h1>شبکه‌های اجتماعی</h1></div>
 @if(Model.Notice is string notice){<partial name="_AdminNotification" model='new AdminNotice(notice)'/>}
 <form method="post" asp-antiforgery="true" class="admin-form">
@@ -8,27 +17,46 @@
     <partial name="_AdminValidationSummary"/>
     <fieldset class="admin-editor-section">
         <legend>راه‌های ارتباط با خاتون</legend>
-        <p class="admin-muted">لینک کامل HTTPS هر شبکه را وارد کنید. اگر فیلدی خالی باشد، کارت آن در سایت نمایش داده نمی‌شود.</p>
+        <p class="admin-muted">لینک رسمی و کامل HTTPS صفحه یا کانال خاتون را وارد و ذخیره کنید. اینستاگرام در اولویت است و در صورت تنظیم، بنر اختصاصی صفحه اصلی هم فعال می‌شود. تمام لینک‌های ذخیره‌شده در فوتر همه صفحات نمایش داده می‌شوند. فیلد خالی یعنی آن شبکه در سایت پنهان می‌ماند.</p>
         <div class="admin-field admin-field-full">
-            <label asp-for="Instagram">اینستاگرام</label>
+            <label asp-for="Instagram">اینستاگرام (اولویت اول)</label>
+            <small class="admin-muted">نشانی کامل پروفایل رسمی فروشگاه را قرار دهید.</small>
             <input asp-for="Instagram" type="url" dir="ltr" maxlength="512" placeholder="https://www.instagram.com/…"/>
             <span asp-validation-for="Instagram"></span>
         </div>
         <div class="admin-field admin-field-full">
             <label asp-for="WhatsApp">واتساپ</label>
+            <small class="admin-muted">لینک رسمی گفت‌وگو، با شماره کامل بین‌المللی در صورت استفاده از wa.me.</small>
             <input asp-for="WhatsApp" type="url" dir="ltr" maxlength="512" placeholder="https://wa.me/…"/>
             <span asp-validation-for="WhatsApp"></span>
         </div>
         <div class="admin-field admin-field-full">
             <label asp-for="YouTube">یوتیوب</label>
+            <small class="admin-muted">نشانی کانال رسمی خاتون.</small>
             <input asp-for="YouTube" type="url" dir="ltr" maxlength="512" placeholder="https://www.youtube.com/…"/>
             <span asp-validation-for="YouTube"></span>
         </div>
         <div class="admin-field admin-field-full">
             <label asp-for="Rubika">روبیکا</label>
+            <small class="admin-muted">نشانی صفحه یا کانال رسمی خاتون در روبیکا.</small>
             <input asp-for="Rubika" type="url" dir="ltr" maxlength="512" placeholder="https://rubika.ir/…"/>
             <span asp-validation-for="Rubika"></span>
         </div>
     </fieldset>
     <div admin-row-actions><partial name="_AdminButton" model='new ActionButton("ذخیره لینک‌ها",CssClass:"admin-button primary")'/></div>
 </form>
+<section class="admin-editor-section admin-social-preview" aria-labelledby="social-preview-title">
+    <h2 id="social-preview-title">وضعیت فعلی نمایش در فروشگاه</h2>
+    <p class="admin-muted">این پیش‌نمایش فقط وضعیت ذخیره‌شده را نشان می‌دهد؛ آیکون‌ها در پنل مدیریت لینک نیستند.</p>
+    <div class="admin-social-preview-grid">
+        @foreach(var platform in platforms)
+        {
+            <div class="admin-social-preview-item" data-social-preview="@platform.Name" data-social-preview-state="@(platform.Url is null?"missing":"saved")">
+                <span class="social-app-icon social-icon-@platform.Name"><img src="/images/social/@platform.Icon" width="24" height="24" alt=""/></span>
+                <span><strong>@platform.Title</strong><small>@(platform.Url is null?"در فروشگاه پنهان است":"در فروشگاه قابل نمایش است")</small></span>
+            </div>
+        }
+    </div>
+    @if(saved?.Any!=true){<p class="admin-muted">هنوز هیچ لینکی ذخیره نشده است.</p>}
+    <a class="admin-button" href="/" target="_blank" rel="noopener noreferrer">مشاهده فروشگاه</a>
+</section>
