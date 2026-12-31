@@ -1,0 +1,33 @@
+@model IReadOnlyList<Category>
+@{
+    var entries=CategoryNavigation.Build(Model);
+    var current=Context.Request.Path.Value;
+}
+<a class="glass-dropdown-item category-menu-link category-menu-all glass-dropdown-heading" href="/#categories">
+    <span class="glass-dropdown-icon category-menu-icon"><partial name="_HomeIcon" model='("category")'/></span>
+    <span class="glass-dropdown-label category-menu-label">همه دسته‌بندی‌ها</span>
+</a>
+@foreach(var entry in entries)
+{
+    var c=entry.Category;
+    var url="/category/"+Uri.EscapeDataString(c.Slug);
+    var active=string.Equals(current,"/category/"+c.Slug,StringComparison.OrdinalIgnoreCase);
+    <a class="glass-dropdown-item category-menu-link @(entry.IsGroup?"category-menu-group":"category-menu-item")" href="@url" data-category-menu-slug="@c.Slug" data-category-depth="@Math.Min(entry.Depth,3)" data-category-group="@(entry.IsGroup?"true":"false")" aria-current="@(active?"page":null)">
+        <span class="glass-dropdown-icon category-menu-icon">
+            @if(c.ImageUrl is string image)
+            {
+                <img src="@image" alt="" width="24" height="24" loading="lazy" decoding="async" data-category-menu-image/>
+                <span class="category-menu-image-fallback" hidden><partial name="_Icon" model="c"/></span>
+            }
+            else if(entry.IsGroup)
+            {
+                <partial name="_HomeIcon" model='("list")'/>
+            }
+            else
+            {
+                <partial name="_Icon" model="c"/>
+            }
+        </span>
+        <span class="glass-dropdown-label category-menu-label">@c.Name</span>
+    </a>
+}

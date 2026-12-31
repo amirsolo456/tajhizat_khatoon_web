@@ -8,18 +8,29 @@
         (Url:social?.Rubika,Title:"روبیکا",Name:"rubika",Icon:"rubika.png")
     };
 }
-@if(social?.Any==true)
+@* Homepage has the full social hub immediately above the footer; no duplicate row. *@
+@if(ViewData["HomeGlass"] is not true)
 {
     <nav class="wrap footer-social-links" aria-label="شبکه‌های اجتماعی خاتون">
         <div class="footer-social-heading"><h2>با خاتون همراه باشید</h2><p>شبکه‌های اجتماعی و راه‌های ارتباط با ما</p></div>
         <div class="footer-social-actions">
-        @foreach(var link in links.Where(x=>x.Url is not null))
-        {
-            <a class="footer-social-link footer-social-@link.Name" data-social-platform="@link.Name" href="@link.Url" target="_blank" rel="noopener noreferrer" aria-label="@link.Title">
-                <span class="social-app-icon social-icon-@link.Name"><img src="/images/social/@link.Icon" width="24" height="24" alt="" loading="lazy"/></span>
-                <span>@link.Title</span>
-            </a>
-        }
+            @foreach(var link in links)
+            {
+                if(link.Url is not null)
+                {
+                    <a class="footer-social-link footer-social-@link.Name" data-social-platform="@link.Name" href="@link.Url" data-social-state="saved" target="_blank" rel="noopener noreferrer" aria-label="@link.Title">
+                        <span class="social-app-icon social-icon-@link.Name"><img src="/images/social/@link.Icon" width="24" height="24" alt="" loading="lazy"/></span>
+                        <span class="footer-social-label">@link.Title</span>
+                    </a>
+                }
+                else
+                {
+                    <span class="footer-social-link footer-social-@link.Name social-is-unavailable" data-social-platform="@link.Name" data-social-state="missing" aria-disabled="true">
+                        <span class="social-app-icon social-icon-@link.Name"><img src="/images/social/@link.Icon" width="24" height="24" alt="" loading="lazy"/></span>
+                        <span class="footer-social-label">@link.Title<small>لینک به‌زودی</small></span>
+                    </span>
+                }
+            }
         </div>
     </nav>
 }

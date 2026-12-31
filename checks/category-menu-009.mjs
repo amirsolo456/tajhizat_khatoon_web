@@ -16,7 +16,7 @@ async function save(slug,name,sort,parent='',editId=''){
 }
 async function transition(slug,action,status){const r=await row(slug);assert.equal((await request(url(path,{handler:'Transition'}),{scopeId:'',id:r.id,revision:r.revision,action,__RequestVerificationToken:r.token})).status,302);assert.equal((await row(slug)).status,status);}
 function menu(h){
-    const panel=h.match(/<div class="home-nav-menu" data-category-menu-panel[^>]*>([\s\S]*?)<\/div>/)?.[1];
+    const panel=h.match(/<div class="glass-dropdown-panel home-nav-menu" data-glass-dropdown-panel[^>]*>([\s\S]*?)<\/div>/)?.[1];
     assert.ok(panel,'shared category panel');assert.match(panel,/href="\/#categories"/);
     return [...panel.matchAll(/<a[^>]*data-category-menu-slug="([^"]+)"[^>]*data-category-depth="(\d+)"[^>]*data-category-group="([^"]+)"[^>]*>/g)].map(m=>({slug:m[1],depth:Number(m[2]),group:m[3]==='true',tag:m[0]}));
 }

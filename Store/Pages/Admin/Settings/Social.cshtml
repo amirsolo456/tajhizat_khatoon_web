@@ -17,7 +17,7 @@
     <partial name="_AdminValidationSummary"/>
     <fieldset class="admin-editor-section">
         <legend>راه‌های ارتباط با خاتون</legend>
-        <p class="admin-muted">لینک رسمی و کامل HTTPS صفحه یا کانال خاتون را وارد و ذخیره کنید. اینستاگرام در اولویت است و در صورت تنظیم، بنر اختصاصی صفحه اصلی هم فعال می‌شود. تمام لینک‌های ذخیره‌شده در فوتر همه صفحات نمایش داده می‌شوند. فیلد خالی یعنی آن شبکه در سایت پنهان می‌ماند.</p>
+        <p class="admin-muted">لینک رسمی و کامل HTTPS صفحه یا کانال خاتون را وارد و ذخیره کنید. اینستاگرام در اولویت است و در بنر اختصاصی بالای فوتر صفحه اصلی نمایش داده می‌شود. لینک‌های ذخیره‌شده در فوتر سایر صفحات هم فعال می‌شوند. فیلد خالی یعنی آیکون و عنوان شبکه با برچسب «لینک به‌زودی» نمایش داده می‌شود، اما قابل کلیک نیست.</p>
         <div class="admin-field admin-field-full">
             <label asp-for="Instagram">اینستاگرام (اولویت اول)</label>
             <small class="admin-muted">نشانی کامل پروفایل رسمی فروشگاه را قرار دهید.</small>
@@ -53,10 +53,10 @@
         {
             <div class="admin-social-preview-item" data-social-preview="@platform.Name" data-social-preview-state="@(platform.Url is null?"missing":"saved")">
                 <span class="social-app-icon social-icon-@platform.Name"><img src="/images/social/@platform.Icon" width="24" height="24" alt=""/></span>
-                <span><strong>@platform.Title</strong><small>@(platform.Url is null?"در فروشگاه پنهان است":"در فروشگاه قابل نمایش است")</small></span>
+                <span><strong>@platform.Title</strong><small>@(platform.Url is null?"در فروشگاه به‌زودی (بدون لینک)":"در فروشگاه لینک فعال دارد")</small></span>
             </div>
         }
     </div>
-    @if(saved?.Any!=true){<p class="admin-muted">هنوز هیچ لینکی ذخیره نشده است.</p>}
+    @if(saved?.Any!=true){<p class="admin-muted">هنوز هیچ لینکی ذخیره نشده؛ کارت‌ها در فروشگاه نمایش داده می‌شوند ولی مقصد ندارند.</p>}
     <a class="admin-button" href="/" target="_blank" rel="noopener noreferrer">مشاهده فروشگاه</a>
 </section>

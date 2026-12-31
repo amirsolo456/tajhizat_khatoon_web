@@ -99,13 +99,16 @@ try{
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.method==='Fetch.requestPaused'){if(holdDocument){heldDocument=message.params.requestId;}else void command('Fetch.continueRequest',{requestId:message.params.requestId});return;}const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
     if(process.argv.includes('--category-menu-preview')){
-        const summary='[data-store-category-menu] summary',panel='[data-category-menu-panel]';
+        const summary='[data-store-dropdown=category] summary',panel='[data-store-dropdown=category] [data-glass-dropdown-panel]';
         for(const width of [1440,390,320]){
             await viewport(width,width<600?844:900);await navigate('/');
-            assert.equal(await evaluate("document.querySelector('[data-store-category-menu]').open"),false);
+            assert.equal(await evaluate("document.querySelector('[data-store-dropdown=category]').open"),false);
+            const closedArrow=await evaluate("(()=>{const e=document.querySelector('[data-store-dropdown=category] .glass-dropdown-chevron');return {path:e.querySelector('path').getAttribute('d'),matrix:new DOMMatrixReadOnly(getComputedStyle(e).transform).m11};})()");
+            assert.equal(closedArrow.path,'M5 14l7-7 7 7');assert.ok(closedArrow.matrix>.99,'physical upward chevron while closed, independent of RTL');
             await key(summary,'Enter','Enter',13);
-            await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'native keyboard disclosure');
-            await delay(240);
+            await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'native keyboard disclosure');
+            await delay(260);
+            assert.ok(await evaluate("new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-store-dropdown=category] .glass-dropdown-chevron')).transform).m11 < -.99"),'downward chevron while open');
             const state=await evaluate(`(()=>{const p=document.querySelector('${panel}'),r=p.getBoundingClientRect(),a=[...p.querySelectorAll('[data-category-menu-slug]')],f=a.filter(x=>x.dataset.categoryMenuSlug.startsWith('ci-menu-'));const g=p.querySelector('[data-category-menu-slug="ci-menu-parent"]'),c=p.querySelector('[data-category-menu-slug="ci-menu-first"]');return {rtl:getComputedStyle(p).direction==='rtl',blur:getComputedStyle(p).backdropFilter,scrollbar:getComputedStyle(p).scrollbarWidth,scrollable:p.scrollHeight>p.clientHeight,left:r.left,right:r.right,top:r.top,bottom:r.bottom,viewport:document.documentElement.clientWidth,windowHeight:innerHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,all:p.firstElementChild.getAttribute('href'),slugs:f.map(e=>e.dataset.categoryMenuSlug),groups:f.map(e=>e.dataset.categoryGroup),firstLabel:c.querySelector('.category-menu-label').textContent.trim(),indent:parseFloat(getComputedStyle(c).paddingInlineStart)>parseFloat(getComputedStyle(g).paddingInlineStart),iconRight:f.every(e=>e.querySelector('.category-menu-icon').getBoundingClientRect().left>=e.querySelector('.category-menu-label').getBoundingClientRect().right-1)};})()`);
             assert.equal(state.all,'/#categories');
             assert.deepEqual(state.slugs,['ci-menu-parent','ci-menu-first','ci-menu-nested','ci-menu-last']);
@@ -115,18 +118,18 @@ try{
             assert.ok(state.left>=-1&&state.right<=state.viewport+1&&state.top>=0&&state.bottom<=state.windowHeight+2&&state.overflow<=1,'category panel stays in viewport '+JSON.stringify(state));
             await screenshot('category-menu-'+width);
             await key('[data-category-menu-slug="ci-menu-first"]','Escape','Escape',27);
-            assert.equal(await evaluate("!document.querySelector('[data-store-category-menu]').open&&document.activeElement===document.querySelector('[data-store-category-menu] summary')"),true,'Escape closes and returns focus');
-            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'pointer opens disclosure');
+            assert.equal(await evaluate("!document.querySelector('[data-store-dropdown=category]').open&&document.activeElement===document.querySelector('[data-store-dropdown=category] summary')"),true,'Escape closes and returns focus');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'pointer opens disclosure');
             if(width<600){await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:width-4,y:4}]});await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
             else{await command('Input.dispatchMouseEvent',{type:'mousePressed',x:width-20,y:4,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:width-20,y:4,button:'left',clickCount:1});}
-            await eventually(()=>evaluate("!document.querySelector('[data-store-category-menu]').open"),'outside closes disclosure');
-            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'reopen');
+            await eventually(()=>evaluate("!document.querySelector('[data-store-dropdown=category]').open"),'outside closes disclosure');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'reopen');
             await evaluate("document.querySelector('.home-nav > a').focus();true");
-            assert.equal(await evaluate("!document.querySelector('[data-store-category-menu]').open"),true,'focus leaving closes disclosure');
-            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'real category navigation');
+            assert.equal(await evaluate("!document.querySelector('[data-store-dropdown=category]').open"),true,'focus leaving closes disclosure');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'real category navigation');
             await click('[data-category-menu-slug="ci-menu-parent"]');
             await eventually(()=>evaluate("location.pathname==='/category/ci-menu-parent'&&document.readyState==='complete'"),'actual group category link');
-            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'category pages share menu');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'category pages share menu');
             assert.equal(await evaluate("document.querySelector('[data-category-menu-slug=ci-menu-parent]').getAttribute('aria-current')"),'page');
             await click('[data-category-menu-slug="ci-menu-nested"]');
             await eventually(()=>evaluate("location.pathname==='/category/ci-menu-nested'&&document.readyState==='complete'"),'actual nested category link');
@@ -160,7 +163,7 @@ try{
         const receiptUrl=await evaluate("location.pathname"),orderNumber=await evaluate("document.querySelector('[data-order-number]').dataset.orderNumber");
         const clockBefore=await evaluate("document.querySelector('[data-reservation-remaining]').textContent");
         await eventually(()=>evaluate("document.querySelector('[data-reservation-remaining]').textContent!=="+JSON.stringify(clockBefore)),'real server expiry countdown ticks');
-        await navigate('/');await click('[data-store-account-menu] summary');await delay(280);
+        await navigate('/');await click('[data-store-dropdown=account] summary');await delay(280);
         await click('.store-account-dropdown a[href="/customer/orders"]');
         await eventually(()=>evaluate("location.pathname==='/customer/orders'&&!!document.querySelector('[data-customer-order-number]')"),'profile link to actual order history');
         for(const width of [1440,390]){
@@ -206,7 +209,7 @@ try{
         console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
 
 
-        await click('[data-store-account-menu] summary');await delay(280);
+        await click('[data-store-dropdown=account] summary');await delay(280);
         await click('.store-account-dropdown button[type=submit]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual header POST logout');
         await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'customer logout preserves separate admin session');
@@ -225,27 +228,31 @@ try{
         await evaluate(`(()=>{const links={Instagram:'https://www.instagram.com/khatoon_ci_fixture/',WhatsApp:'https://wa.me/989120000000',YouTube:'https://www.youtube.com/@khatoon_ci_fixture',Rubika:'https://rubika.ir/khatoon_ci_fixture'};for(const [k,v] of Object.entries(links))document.querySelector('[name="'+k+'"]').value=v;document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value.includes('khatoon_ci_fixture')&&document.readyState==='complete'"),'social links saved');
         assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="saved"]').length`),4);
-        for(const width of [1440,390]){
+        async function verifySocial(width,configured){
             await viewport(width,width<600?844:900);await navigate('/');
-            await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'configured social hub');
-            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect();return {links:h.querySelectorAll('[data-social-platform]').length,arranged:${width}>760?i.left>=l.right-1&&Math.abs(i.top-l.top)<2:i.bottom<=l.top+1,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,aligned:[...h.querySelectorAll('.social-link-copy strong,.social-link-copy small')].every(e=>['start','right'].includes(getComputedStyle(e).textAlign))};})()`);
-            assert.equal(state.links,4);assert.ok(state.arranged&&state.overflow<=1&&state.aligned,'responsive social hub and right-aligned card captions');
+            await eventually(()=>evaluate("!!document.querySelector('.social-instagram-card')"),'visible social hub');
+            const state=await evaluate(`(()=>{const h=document.querySelector('.home-social-hub'),i=h.querySelector('.social-instagram-card').getBoundingClientRect(),l=h.querySelector('.social-hub-links').getBoundingClientRect(),reviews=document.querySelector('.home-reviews'),footer=document.querySelector('footer'),cards=[...h.querySelectorAll('[data-social-platform]')],r=[...h.querySelectorAll('.social-hub-link')].map(e=>e.getBoundingClientRect()),mobile=${width}<=760;return {platforms:cards.map(e=>e.dataset.socialPlatform),active:cards.filter(e=>e.matches('a[data-social-state=saved]')&&e.getAttribute('href')?.startsWith('https://')&&e.target==='_blank'&&e.rel==='noopener noreferrer').length,missing:cards.filter(e=>!e.matches('a,button')&&!e.hasAttribute('href')&&e.getAttribute('aria-disabled')==='true'&&e.dataset.socialState==='missing').length,ordered:!!(reviews.compareDocumentPosition(h)&Node.DOCUMENT_POSITION_FOLLOWING)&&!!(h.compareDocumentPosition(footer)&Node.DOCUMENT_POSITION_FOLLOWING)&&h===document.querySelector('main').lastElementChild,duplicate:!!footer.querySelector('.footer-social-links'),arranged:mobile?i.bottom<=l.top+1&&r.every(x=>Math.abs(x.top-r[0].top)<2&&Math.abs(x.width-r[0].width)<2&&Math.abs(x.height-r[0].height)<2)&&r[0].left>=r[1].right-1&&r[1].left>=r[2].right-1:i.left>=l.right-1&&Math.abs(i.top-l.top)<2&&r.every(x=>Math.abs(x.height-r[0].height)<2),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,aligned:[...h.querySelectorAll('.social-link-copy strong,.social-link-copy small')].every(e=>mobile?getComputedStyle(e).textAlign==='center':['start','right'].includes(getComputedStyle(e).textAlign))};})()`);
+            assert.deepEqual(state.platforms,['instagram','whatsapp','youtube','rubika']);
+            assert.equal(state.active,configured?4:0);assert.equal(state.missing,configured?0:4);
+            assert.ok(state.ordered&&!state.duplicate&&state.arranged&&state.overflow<=1&&state.aligned,'social hub immediately after reviews, above footer without duplicates, responsive RTL and equal mobile card rows '+JSON.stringify(state));
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'})");
-            await screenshot('home-social-'+width);
-            const footer=await evaluate(`(()=>{const f=document.querySelector('footer .footer-social-links'),a=[...f.querySelectorAll('[data-social-platform]')],r=a.map(e=>e.getBoundingClientRect());return {platforms:a.map(e=>e.dataset.socialPlatform),labelled:a.every(e=>e.textContent.trim().length>0&&e.getAttribute('aria-label')),linksSafe:a.every(e=>e.getAttribute('href').startsWith('https://')&&e.rel==='noopener noreferrer'&&e.target==='_blank'),arranged:${width}>760?r.every(x=>Math.abs(x.top-r[0].top)<2):Math.abs(r[0].top-r[1].top)<2&&Math.abs(r[2].top-r[3].top)<2&&r[2].top>=r[0].bottom,inside:r.every(x=>x.left>=-1&&x.right<=innerWidth+1),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
+            await screenshot((configured?'home-social-':'home-social-missing-')+width);
+            await navigate('/products');
+            const footer=await evaluate(`(()=>{const f=document.querySelector('footer .footer-social-links'),a=[...f.querySelectorAll('[data-social-platform]')],r=a.map(e=>e.getBoundingClientRect());return {platforms:a.map(e=>e.dataset.socialPlatform),labelled:a.every(e=>e.textContent.trim().length>0),active:a.filter(e=>e.matches('a[data-social-state=saved]')&&e.getAttribute('href')?.startsWith('https://')&&e.rel==='noopener noreferrer'&&e.target==='_blank').length,missing:a.filter(e=>!e.matches('a,button')&&!e.hasAttribute('href')&&e.getAttribute('aria-disabled')==='true'&&e.dataset.socialState==='missing').length,arranged:${width}>760?r.every(x=>Math.abs(x.top-r[0].top)<2):Math.abs(r[0].top-r[1].top)<2&&Math.abs(r[2].top-r[3].top)<2&&r[2].top>=r[0].bottom,inside:r.every(x=>x.left>=-1&&x.right<=innerWidth+1),overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};})()`);
             assert.deepEqual(footer.platforms,['instagram','whatsapp','youtube','rubika']);
-            assert.ok(footer.labelled&&footer.linksSafe&&footer.arranged&&footer.inside&&footer.overflow<=1,'shared footer has labelled safe links, Instagram first, and responsive rows without overflow');
+            assert.equal(footer.active,configured?4:0);assert.equal(footer.missing,configured?0:4);
+            assert.ok(footer.labelled&&footer.arranged&&footer.inside&&footer.overflow<=1,'interior footer responsive labels and safe active/inert links');
             await evaluate("document.querySelector('footer .footer-social-links').scrollIntoView({block:'center',behavior:'instant'})");
             await eventually(()=>evaluate("Array.from(document.querySelectorAll('footer .footer-social-links img')).every(i=>i.complete&&i.naturalWidth>0)"),'footer social icons loaded');
-            await screenshot('footer-social-'+width);
-
+            await screenshot((configured?'footer-social-':'footer-social-missing-')+width);
         }
+        for(const width of [1440,390])await verifySocial(width,true);
         await navigate('/admin/settings/social');
         await evaluate(`(()=>{for(const k of ['Instagram','WhatsApp','YouTube','Rubika'])document.querySelector('[name="'+k+'"]').value='';document.querySelector('.admin-form').requestSubmit();return true;})()`);
         await eventually(()=>evaluate("document.querySelector('.admin-notification')?.textContent.includes('ذخیره شد')&&document.querySelector('[name=Instagram]')?.value===''&&document.readyState==='complete'"),'fixture cleared');
-        await navigate('/');assert.equal(await evaluate("!!document.querySelector('.home-social-hub')"),false);
-        assert.equal(await evaluate("!!document.querySelector('footer .footer-social-links')"),false);
-        console.log('PASS: shared social footer homepage and responsive rows, saved admin preview, no empty public links');
+        assert.equal(await evaluate(`document.querySelectorAll('[data-social-preview-state="missing"]').length`),4);
+        for(const width of [1440,390,320])await verifySocial(width,false);
+        console.log('PASS: visible social hub below selected reviews, mobile equal three cards, no duplicate homepage footer row, saved admin preview, active and inert links on homepage and interior footer');
     } else if(process.argv.includes('--home-preview')){
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
@@ -484,7 +491,7 @@ try{
         await screenshot('cart-empty-glass');
         for(const width of [1440,390,320]){
             await viewport(width,width<600?844:1000);await navigate('/cart');
-            assert.ok(await evaluate("!!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-account-menu]')"),'guest retains direct login action');
+            assert.ok(await evaluate("!!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-dropdown=account]')"),'guest retains direct login action');
             await click('.cart-empty-action');
             await eventually(()=>evaluate("location.pathname==='/products'&&document.readyState==='complete'"),'actual empty cart store link');
             await layout('empty-cart-to-catalog-'+width,width);
@@ -951,26 +958,41 @@ try{
         assert.equal(await evaluate("document.querySelector('[data-cart-count]').dataset.cartCount"),'3','guest browser cart preserved after OTP');
         for(const width of [390,1366]){
             await viewport(width,width<600?844:900);await navigate('/');
-            assert.ok(await evaluate("!!document.querySelector('[data-store-account-menu]')&&!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-account-menu]').open"),'authenticated disclosure replaces guest link');
-            const trigger='[data-store-account-menu] summary';
+            assert.ok(await evaluate("!!document.querySelector('[data-store-dropdown=account]')&&!document.querySelector('.store-account-guest')&&!document.querySelector('[data-store-dropdown=account]').open"),'authenticated disclosure replaces guest link');
+            const trigger='[data-store-dropdown=account] summary';
+            const arrowClosed=await evaluate("(()=>{const e=document.querySelector('[data-store-dropdown=account] .glass-dropdown-chevron');return {path:e.querySelector('path').getAttribute('d'),matrix:new DOMMatrixReadOnly(getComputedStyle(e).transform).m11};})()");
+            assert.equal(arrowClosed.path,'M5 14l7-7 7 7');assert.ok(arrowClosed.matrix>.99,'profile closed chevron points up');
+
             if(width===390)await click(trigger);else await key(trigger,'Enter','Enter',13);
-            await eventually(()=>evaluate("document.querySelector('[data-store-account-menu]').open"),'actual native disclosure opens');
+            await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=account]').open"),'actual native disclosure opens');
             await delay(280);
             const menu=await evaluate(`(()=>{const m=document.querySelector('.store-account-dropdown'),r=m.getBoundingClientRect();return {path:location.pathname,blur:getComputedStyle(m).backdropFilter,inside:r.left>=0&&r.right<=document.documentElement.clientWidth+1&&r.top>=0&&r.bottom<=innerHeight+1,links:[...m.querySelectorAll('a')].map(a=>a.getAttribute('href')),post:m.querySelector('form').method,token:!!m.querySelector('[name=__RequestVerificationToken]')};})()`);
             assert.equal(menu.path,'/');assert.ok(menu.blur.includes('blur(20px)')&&menu.inside&&menu.token&&menu.post==='post',JSON.stringify(menu));
             assert.deepEqual(menu.links,['/customer/orders','/customer/addresses','/customer']);
+            const accountStyle=await evaluate("(()=>{const p=document.querySelector('[data-store-dropdown=account] .glass-dropdown-panel'),a=p.querySelector('a.glass-dropdown-item'),ps=getComputedStyle(p),as=getComputedStyle(a);return {panel:[ps.borderRadius,ps.borderColor,ps.backgroundImage,ps.boxShadow,ps.backdropFilter,ps.padding,ps.width,ps.scrollbarWidth],row:[as.minHeight,as.gap,as.borderRadius,as.fontSize,as.fontWeight,as.padding],arrow:new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-store-dropdown=account] .glass-dropdown-chevron')).transform).m11};})()");
+            assert.ok(accountStyle.arrow<-.99,'profile open chevron points down');
             await layout('customer-header-menu-'+width,width);
             await key(trigger,'Escape','Escape',27);
-            assert.equal(await evaluate("document.querySelector('[data-store-account-menu]').open"),false);
+            const categoryTrigger='[data-store-dropdown=category] summary';
+            await click(categoryTrigger);await eventually(()=>evaluate("document.querySelector('[data-store-dropdown=category]').open"),'shared category disclosure opens');
+            await delay(280);
+            const categoryStyle=await evaluate("(()=>{const p=document.querySelector('[data-store-dropdown=category] .glass-dropdown-panel'),a=[...p.querySelectorAll('a.category-menu-item')].find(x=>x.dataset.categoryDepth==='0'),ps=getComputedStyle(p),as=getComputedStyle(a);return {panel:[ps.borderRadius,ps.borderColor,ps.backgroundImage,ps.boxShadow,ps.backdropFilter,ps.padding,ps.width,ps.scrollbarWidth],row:[as.minHeight,as.gap,as.borderRadius,as.fontSize,as.fontWeight,as.padding],arrow:new DOMMatrixReadOnly(getComputedStyle(document.querySelector('[data-store-dropdown=category] .glass-dropdown-chevron')).transform).m11};})()");
+            assert.deepEqual(categoryStyle.panel,accountStyle.panel,'same glass parent panel design');
+            assert.deepEqual(categoryStyle.row,accountStyle.row,'same row spacing, font and radius');
+            assert.ok(categoryStyle.arrow<-.99,'category open chevron points down');
+            await screenshot('shared-category-menu-'+width);
+            await key(categoryTrigger,'Escape','Escape',27);
+
+            assert.equal(await evaluate("document.querySelector('[data-store-dropdown=account]').open"),false);
             await click(trigger);await delay(280);
             // Real click/tap a visible, outside header control; suppress its navigation
             // only in the test so the disclosure's actual dismissal is observable.
             await evaluate("document.querySelector('.home-header .logo').addEventListener('click',e=>e.preventDefault(),{once:true});true");
             await click('.home-header .logo');
-            await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-account-menu]').open"),'outside closes account menu');
+            await eventually(()=>evaluate("location.pathname==='/'&&!document.querySelector('[data-store-dropdown=account]').open"),'outside closes account menu');
             await click(trigger);await delay(280);
         }
-        await viewport(390,844);await navigate('/');await click('[data-store-account-menu] summary');await delay(280);
+        await viewport(390,844);await navigate('/');await click('[data-store-dropdown=account] summary');await delay(280);
         await click('.store-account-dropdown a[href="/customer"]');
         await eventually(()=>evaluate("['/customer','/customer/','/customer/index'].includes(location.pathname.toLowerCase())&&document.readyState==='complete'"),'customer account via header');
         await evaluate('document.fonts.ready.then(()=>true)');
