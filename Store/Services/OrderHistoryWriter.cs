@@ -7,6 +7,7 @@ internal sealed record OrderHistoryIdentity(OrderHistoryActor Actor,string? Id,s
 {
     internal static OrderHistoryIdentity Customer(long id,string reason)=>new(OrderHistoryActor.Customer,id.ToString(CultureInfo.InvariantCulture),null,reason);
     internal static OrderHistoryIdentity System(string reason)=>new(OrderHistoryActor.System,null,null,reason);
+    internal static OrderHistoryIdentity VerifiedGateway()=>new(OrderHistoryActor.VerifiedGateway,null,null,"درگاه بانکی تأیید شد؛ مبلغ ثابت و موجودی تطبیق داده شد.");
     internal static OrderHistoryIdentity VerifiedRehearsal()=>new(OrderHistoryActor.RehearsalVerification,null,null,"آزمون داخلی کسر موجودی؛ بدون پرداخت واقعی");
 }
 

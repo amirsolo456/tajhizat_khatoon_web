@@ -1122,8 +1122,8 @@ namespace Store.Migrations
 
                     b.ToTable("OrderStatusHistory", "dbo", t =>
                         {
-                            t.HasCheckConstraint("CK_OrderStatusHistory_Status", "[ToStatus] IN (1, 2, 3, 4) AND (([FromStatus] IS NULL AND (([Actor] = 1 AND [ToStatus] = 1) OR [Actor] = 5)) OR ([FromStatus] IS NOT NULL AND [FromStatus] = 1 AND (([ToStatus] = 2 AND [Actor] IN (1, 2)) OR ([ToStatus] = 3 AND [Actor] = 3) OR ([ToStatus] = 4 AND [Actor] = 4))))");
-                            t.HasCheckConstraint("CK_OrderStatusHistory_Actor", "[Actor] IN (1, 2, 3, 4, 5) AND (([Actor] IN (1, 2) AND [ActorId] IS NOT NULL AND LEN([ActorId]) > 0) OR ([Actor] IN (3, 4, 5) AND [ActorId] IS NULL)) AND ([Actor] <> 2 OR ([ActorLabel] IS NOT NULL AND LEN([ActorLabel]) > 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+                            t.HasCheckConstraint("CK_OrderStatusHistory_Status", "[ToStatus] IN (1, 2, 3, 4) AND (([FromStatus] IS NULL AND (([Actor] = 1 AND [ToStatus] = 1) OR [Actor] = 5)) OR ([FromStatus] IS NOT NULL AND [FromStatus] = 1 AND (([ToStatus] = 2 AND [Actor] IN (1, 2)) OR ([ToStatus] = 3 AND [Actor] = 3) OR ([ToStatus] = 4 AND [Actor] IN (4, 6)))))");
+                            t.HasCheckConstraint("CK_OrderStatusHistory_Actor", "[Actor] IN (1, 2, 3, 4, 5, 6) AND (([Actor] IN (1, 2) AND [ActorId] IS NOT NULL AND LEN([ActorId]) > 0) OR ([Actor] IN (3, 4, 5, 6) AND [ActorId] IS NULL)) AND ([Actor] <> 2 OR ([ActorLabel] IS NOT NULL AND LEN([ActorLabel]) > 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0))");
                         });
                 });
 
@@ -1281,6 +1281,9 @@ namespace Store.Migrations
                     b.Property<byte>("Mode")
                         .HasColumnType("tinyint");
 
+                    b.Property<DateTime?>("NextVerifyUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<long>("OrderId")
                         .HasColumnType("bigint");
 
@@ -1305,6 +1308,11 @@ namespace Store.Migrations
                     b.Property<DateTime?>("EvidenceUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("VerificationClaims")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.HasKey("Id");
 
                     b.HasIndex("OrderId")
@@ -1327,7 +1335,38 @@ namespace Store.Migrations
                             t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                             t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
                             t.HasCheckConstraint("CK_PaymentAttempts_MerchantVersion", "[MerchantVersion] IS NULL OR [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");
-                            t.HasCheckConstraint("CK_PaymentAttempts_Application", "(([ApplicationOutcome] IS NULL AND [ApplicationUtc] IS NULL AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 1 AND [State] = 8 AND [Reference] IS NOT NULL AND [MerchantVersion] IS NOT NULL AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 2 AND [State] NOT IN (2,5) AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NOT NULL AND [ReviewReason] IN (1,2,3,4,5,6,7,8,9,10)))");
+                            t.HasCheckConstraint("CK_PaymentAttempts_LiveBinding", "[Mode] <> 2 OR [MerchantVersion] IS NOT NULL");
+                            t.HasCheckConstraint("CK_PaymentAttempts_LiveRetry", "(([Mode] = 1 AND [VerificationClaims] = 0 AND [NextVerifyUtc] IS NULL) OR ([Mode] = 2 AND [VerificationClaims] BETWEEN 0 AND 3 AND (([VerificationClaims] = 0 AND [NextVerifyUtc] IS NULL) OR ([VerificationClaims] > 0 AND [NextVerifyUtc] IS NOT NULL AND [NextVerifyUtc] > [CreatedUtc]))))");
+                            t.HasCheckConstraint("CK_PaymentAttempts_Application", "(([ApplicationOutcome] IS NULL AND [ApplicationUtc] IS NULL AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 1 AND [State] = 8 AND [Reference] IS NOT NULL AND [MerchantVersion] IS NOT NULL AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 2 AND [State] NOT IN (2,5) AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NOT NULL AND [ReviewReason] IN (1,2,3,4,5,6,7,8,9,10,11,12)))");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.PaymentReviewEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte>("Action")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long>("AdministratorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PaymentAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdministratorId");
+
+                    b.HasIndex("PaymentAttemptId", "RecordedUtc");
+
+                    b.ToTable("PaymentReviewEvents", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReviewEvents_Action", "[AdministratorId] > 0 AND [Action] IN (1, 2, 3)");
                         });
                 });
 
@@ -2129,6 +2168,23 @@ namespace Store.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_PaymentAttempts_Orders");
+                });
+
+            modelBuilder.Entity("Store.Data.PaymentReviewEvent", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentReviewEvents_AdminUsers");
+
+                    b.HasOne("Store.Data.PaymentAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentAttemptId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentReviewEvents_PaymentAttempts");
                 });
 
             modelBuilder.Entity("Store.Data.PriceTier", b =>

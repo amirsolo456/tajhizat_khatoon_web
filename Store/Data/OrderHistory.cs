@@ -1,6 +1,6 @@
 namespace Store.Data;
 
-public enum OrderHistoryActor : byte { Customer=1, Administrator=2, System=3, RehearsalVerification=4, LegacySnapshot=5 }
+public enum OrderHistoryActor : byte { Customer=1, Administrator=2, System=3, RehearsalVerification=4, LegacySnapshot=5, VerifiedGateway=6 }
 
 // Append-only. A legacy snapshot records the state observed at upgrade, not
 // a reconstructed event or an invented historical actor.

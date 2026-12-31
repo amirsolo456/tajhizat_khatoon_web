@@ -23,6 +23,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderDeliverySnapshot> OrderDeliverySnapshots => Set<OrderDeliverySnapshot>();
+    public DbSet<PaymentReviewEvent> PaymentReviewEvents => Set<PaymentReviewEvent>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderReservation> OrderReservations => Set<OrderReservation>();
@@ -207,10 +208,13 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                 t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
                 t.HasCheckConstraint("CK_PaymentAttempts_MerchantVersion", "[MerchantVersion] IS NULL OR [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");
-                t.HasCheckConstraint("CK_PaymentAttempts_Application", "(([ApplicationOutcome] IS NULL AND [ApplicationUtc] IS NULL AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 1 AND [State] = 8 AND [Reference] IS NOT NULL AND [MerchantVersion] IS NOT NULL AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 2 AND [State] NOT IN (2,5) AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NOT NULL AND [ReviewReason] IN (1,2,3,4,5,6,7,8,9,10)))");
+                t.HasCheckConstraint("CK_PaymentAttempts_LiveBinding", "[Mode] <> 2 OR [MerchantVersion] IS NOT NULL");
+                t.HasCheckConstraint("CK_PaymentAttempts_LiveRetry", "(([Mode] = 1 AND [VerificationClaims] = 0 AND [NextVerifyUtc] IS NULL) OR ([Mode] = 2 AND [VerificationClaims] BETWEEN 0 AND 3 AND (([VerificationClaims] = 0 AND [NextVerifyUtc] IS NULL) OR ([VerificationClaims] > 0 AND [NextVerifyUtc] IS NOT NULL AND [NextVerifyUtc] > [CreatedUtc]))))");
+                t.HasCheckConstraint("CK_PaymentAttempts_Application", "(([ApplicationOutcome] IS NULL AND [ApplicationUtc] IS NULL AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 1 AND [State] = 8 AND [Reference] IS NOT NULL AND [MerchantVersion] IS NOT NULL AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NULL) OR ([ApplicationOutcome] IS NOT NULL AND [ApplicationOutcome] = 2 AND [State] NOT IN (2,5) AND [ApplicationUtc] IS NOT NULL AND [ApplicationUtc] >= [UpdatedUtc] AND [ReviewReason] IS NOT NULL AND [ReviewReason] IN (1,2,3,4,5,6,7,8,9,10,11,12)))");
             });
             e.HasKey(x=>x.Id);
             e.Property(x=>x.Id).ValueGeneratedNever();
+            e.Property(x=>x.VerificationClaims).HasDefaultValue(0);
             e.Property(x=>x.Authority).HasMaxLength(36).IsUnicode(false).UseCollation("Latin1_General_100_BIN2");
             e.Property(x=>x.RowVersion).IsRowVersion();
             e.HasIndex(x=>x.OrderId).IsUnique();
@@ -218,6 +222,17 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.HasIndex(x=>new {x.Mode,x.Reference}).IsUnique().HasFilter("[Reference] IS NOT NULL");
             e.HasOne<Order>().WithMany().HasForeignKey(x=>x.OrderId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentAttempts_Orders");
+        });
+        b.Entity<PaymentReviewEvent>(e =>
+        {
+            e.ToTable("PaymentReviewEvents",t=>t.HasCheckConstraint("CK_PaymentReviewEvents_Action","[AdministratorId] > 0 AND [Action] IN (1, 2, 3)"));
+            e.HasKey(x=>x.Id);
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.HasIndex(x=>new{x.PaymentAttemptId,x.RecordedUtc});
+            e.HasOne<PaymentAttempt>().WithMany().HasForeignKey(x=>x.PaymentAttemptId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentReviewEvents_PaymentAttempts");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x=>x.AdministratorId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentReviewEvents_AdminUsers");
         });
         b.Entity<OrderItem>(e =>
         {
@@ -276,8 +291,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
         {
             e.ToTable("OrderStatusHistory", t =>
             {
-                t.HasCheckConstraint("CK_OrderStatusHistory_Status", "[ToStatus] IN (1, 2, 3, 4) AND (([FromStatus] IS NULL AND (([Actor] = 1 AND [ToStatus] = 1) OR [Actor] = 5)) OR ([FromStatus] IS NOT NULL AND [FromStatus] = 1 AND (([ToStatus] = 2 AND [Actor] IN (1, 2)) OR ([ToStatus] = 3 AND [Actor] = 3) OR ([ToStatus] = 4 AND [Actor] = 4))))");
-                t.HasCheckConstraint("CK_OrderStatusHistory_Actor", "[Actor] IN (1, 2, 3, 4, 5) AND (([Actor] IN (1, 2) AND [ActorId] IS NOT NULL AND LEN([ActorId]) > 0) OR ([Actor] IN (3, 4, 5) AND [ActorId] IS NULL)) AND ([Actor] <> 2 OR ([ActorLabel] IS NOT NULL AND LEN([ActorLabel]) > 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+                t.HasCheckConstraint("CK_OrderStatusHistory_Status", "[ToStatus] IN (1, 2, 3, 4) AND (([FromStatus] IS NULL AND (([Actor] = 1 AND [ToStatus] = 1) OR [Actor] = 5)) OR ([FromStatus] IS NOT NULL AND [FromStatus] = 1 AND (([ToStatus] = 2 AND [Actor] IN (1, 2)) OR ([ToStatus] = 3 AND [Actor] = 3) OR ([ToStatus] = 4 AND [Actor] IN (4, 6)))))");
+                t.HasCheckConstraint("CK_OrderStatusHistory_Actor", "[Actor] IN (1, 2, 3, 4, 5, 6) AND (([Actor] IN (1, 2) AND [ActorId] IS NOT NULL AND LEN([ActorId]) > 0) OR ([Actor] IN (3, 4, 5, 6) AND [ActorId] IS NULL)) AND ([Actor] <> 2 OR ([ActorLabel] IS NOT NULL AND LEN([ActorLabel]) > 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0))");
             });
             e.Property(x=>x.ActorId).HasMaxLength(100);
             e.Property(x=>x.ActorLabel).HasMaxLength(256);
@@ -478,6 +493,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
         if (ChangeTracker.Entries<OrderDeliverySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Frozen delivery evidence is immutable.");
+        if (ChangeTracker.Entries<PaymentReviewEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Payment review audit is immutable.");
         foreach (var attempt in ChangeTracker.Entries<PaymentAttempt>())
         {
             if (attempt.State == EntityState.Deleted ||
@@ -488,6 +505,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                   (attempt.Property(x=>x.Reference).OriginalValue is not null && attempt.Property(x=>x.Reference).IsModified) ||
                   (attempt.Property(x=>x.EvidenceUtc).OriginalValue is not null && attempt.Property(x=>x.EvidenceUtc).IsModified) ||
                   attempt.Property(x=>x.MerchantVersion).IsModified ||
+                  attempt.Property(x=>x.VerificationClaims).IsModified && attempt.Property(x=>x.VerificationClaims).CurrentValue < attempt.Property(x=>x.VerificationClaims).OriginalValue ||
                   (attempt.Property(x=>x.ApplicationOutcome).OriginalValue is not null && attempt.Property(x=>x.ApplicationOutcome).IsModified) ||
                   (attempt.Property(x=>x.ApplicationUtc).OriginalValue is not null && attempt.Property(x=>x.ApplicationUtc).IsModified) ||
                   (attempt.Property(x=>x.ReviewReason).OriginalValue is not null && attempt.Property(x=>x.ReviewReason).IsModified))))

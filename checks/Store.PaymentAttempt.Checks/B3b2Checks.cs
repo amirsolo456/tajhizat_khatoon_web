@@ -1,0 +1,281 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
+using Store.Data;
+using Store.Services;
+using Store.Services.Payments;
+
+internal static class B3b2Checks
+{
+    private static void Check(bool truth,string label)
+    {if(!truth)throw new Exception("FAIL B3b2: "+label);Console.WriteLine("PASS B3b2: "+label);}
+    private sealed class Env:IWebHostEnvironment
+    {
+        public string EnvironmentName {get;set;}=Environments.Development;
+        public string ApplicationName {get;set;}="Store.PaymentAttempt.Checks";
+        public string WebRootPath {get;set;}="";
+        public IFileProvider WebRootFileProvider {get;set;}=new NullFileProvider();
+        public string ContentRootPath {get;set;}="";
+        public IFileProvider ContentRootFileProvider {get;set;}=new NullFileProvider();
+    }
+    private sealed class FixtureAuth:IAuthenticationService
+    {
+        public Task<AuthenticateResult> AuthenticateAsync(HttpContext context,string? scheme)
+        {
+            if(scheme!=CustomerPhoneAuth.Scheme||!long.TryParse(context.Request.Headers["X-Fixture-Owner"],out var id)||id<=0)
+                return Task.FromResult(AuthenticateResult.NoResult());
+            var principal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(CustomerPhoneAuth.CustomerClaim,id.ToString()),new Claim(ClaimTypes.NameIdentifier,id.ToString())},scheme));
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal,scheme)));
+        }
+        public Task ChallengeAsync(HttpContext c,string? s,AuthenticationProperties? p)=>throw new NotSupportedException();
+        public Task ForbidAsync(HttpContext c,string? s,AuthenticationProperties? p)=>throw new NotSupportedException();
+        public Task SignInAsync(HttpContext c,string? s,ClaimsPrincipal u,AuthenticationProperties? p)=>throw new NotSupportedException();
+        public Task SignOutAsync(HttpContext c,string? s,AuthenticationProperties? p)=>throw new NotSupportedException();
+    }
+    private sealed class ManualTime(DateTimeOffset now):TimeProvider
+    {
+        private DateTimeOffset value=now;
+        public override DateTimeOffset GetUtcNow()=>value;
+        public void Advance(TimeSpan span)=>value=value.Add(span);
+    }
+    internal static async Task RunAsync()
+    {
+        var name="KhatoonPayableChecks_"+Guid.NewGuid().ToString("N");
+        var options=new DbContextOptionsBuilder<KhatoonDbContext>()
+            .UseSqlServer($"Server=(localdb)\\MSSQLLocalDB;Database={name};Integrated Security=True;TrustServerCertificate=True").Options;
+        KhatoonDbContext Open()=>new(options);
+        await using var db=Open();
+        if(await db.Database.CanConnectAsync())throw new InvalidOperationException("Disposable database already exists.");
+        var ct=CancellationToken.None;
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20270101060000_AddOrderDeliverySnapshots");
+            Check((await db.Database.GetAppliedMigrationsAsync()).Count()==17,"exact payable predecessor");
+            var time=new ManualTime(DateTimeOffset.UtcNow);var now=time.GetUtcNow().UtcDateTime;
+            var user=new Customer{Phone="+989120000071"};
+            var other=new Customer{Phone="+989120000072"};
+            var product=new Product{PersianName="Fixture",Slug="b3b2-fixture",IsPublished=true};
+            var warehouse=new Warehouse{Name="Fixture",Code="B3B2"};
+            var admin=new AdminUser{UserName="B3B2-fixture"};
+            var nonAdmin=new AdminUser{UserName="B3B2-not-admin"};
+            var role=new AdminRole{Name="Administrator",NormalizedName="ADMINISTRATOR"};
+            db.AddRange(user,other,product,warehouse,admin,nonAdmin,role);await db.SaveChangesAsync();
+            db.UserRoles.Add(new IdentityUserRole<long>{UserId=admin.Id,RoleId=role.Id});
+            var variant=new ProductVariant{ProductId=product.Id,Sku="B3B2",RetailPriceIrr=100000};
+            var cart=new Cart{CustomerId=user.Id,Status=CartStatus.Active};
+            var address=new CustomerAddress{CustomerId=user.Id,Title="fixture",RecipientName="fixture",RecipientPhone=user.Phone,
+                Province="زنجان",City="زنجان",AddressLine="fixture",PostalCode="1234567890"};
+            var method=new DeliveryMethod{Name="Fixture fixed",Kind=DeliveryMethodKind.FixedFee,FeeIrr=50000,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id};
+            db.AddRange(variant,cart,address,method);await db.SaveChangesAsync();
+            // The payable predecessor is populated before adding the review/retry
+            // schema. These are non-public synthetic orders in a disposable DB.
+            Order Make()=>new(){CustomerId=user.Id,CartId=cart.Id,OperationId=Guid.NewGuid(),Number="KH-"+Guid.NewGuid().ToString("N").ToUpperInvariant(),
+                IsRehearsal=false,Status=OrderStatus.Reserved,SourceAddressId=address.Id,AddressTitle=address.Title,
+                RecipientName=address.RecipientName,RecipientPhone=address.RecipientPhone,Province=address.Province,City=address.City,
+                AddressLine=address.AddressLine,PostalCode=address.PostalCode,RetailIrr=200000,TotalIrr=200000,
+                CreatedUtc=now,ModifiedUtc=now,ExpiresUtc=now.AddMinutes(30),
+                Items={new OrderItem{ProductVariantId=variant.Id,ProductName="Fixture",ProductSlug=product.Slug,Sku=variant.Sku,VariantLabel="fixture",
+                    Quantity=2,RetailUnitIrr=100000,UnitIrr=100000,TotalIrr=200000}}};
+            var orders=Enumerable.Range(0,12).Select(_=>Make()).ToArray();db.Orders.AddRange(orders);await db.SaveChangesAsync();
+            foreach(var o in orders)
+            {
+                var approval=new DeliveryCheckoutApproval(user.Id,o.OperationId,30,new string('A',64),address.Id,Convert.ToBase64String(address.RowVersion),
+                    method.Id,Convert.ToBase64String(method.RowVersion),method.Name,method.Kind,"زنجان","زنجان",null,
+                    200000,50000,250000,now,now.AddMinutes(15));
+                db.OrderDeliverySnapshots.Add(OrderDeliverySnapshot.Create(o,approval,now));
+                db.OrderReservations.Add(new OrderReservation{OrderId=o.Id,ProductVariantId=variant.Id,WarehouseId=warehouse.Id,Quantity=2,Status=OrderReservationStatus.Held,CreatedUtc=now});
+            }
+            db.InventoryBalances.Add(new InventoryBalance{ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=40,ReservedQuantity=24});
+            await db.SaveChangesAsync();
+            await db.Database.MigrateAsync();
+            db.ChangeTracker.Clear();
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==18&&
+                await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0,"additive review schema preserves all frozen payable rows");
+            var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0;
+            var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            string Authority(int i)=>"A"+new string((char)('a'+i),35);
+            int Index(string number)=>Array.FindIndex(orders,o=>o.Number==number);
+            int AuthorityIndex(string? value)=>value is null?-1:value[1]-'a';
+            async Task<ZarinpalRequestResult> Request(long amount,string number,CancellationToken cancel)
+            {
+                Interlocked.Increment(ref requests);var index=Index(number);
+                await using var seen=Open();
+                var p=await seen.PaymentAttempts.SingleAsync(x=>x.OrderId==orders[index].Id,cancel);
+                Check(p.State==PaymentAttemptState.Requesting&&p.LeaseToken is not null&&p.AmountIrr==250000&&amount==250000&&p.MerchantVersion==v1,
+                    "live-shaped request lease and frozen payable committed before fake I/O");
+                if(index==4)throw new HttpRequestException("synthetic request timeout");
+                return new(ZarinpalRequestState.ReadyToRedirect,100,Authority(index),new Uri("https://example.invalid/untrusted"));
+            }
+            async Task<ZarinpalVerifyResult> Verify(long amount,string? authority,CancellationToken cancel)
+            {
+                Interlocked.Increment(ref verifies);var index=AuthorityIndex(authority);
+                await using var seen=Open();
+                var p=await seen.PaymentAttempts.SingleAsync(x=>x.OrderId==orders[index].Id,cancel);
+                Check(p.State==PaymentAttemptState.Verifying&&p.LeaseToken is not null&&p.AmountIrr==250000&&amount==250000&&p.MerchantVersion==v1,
+                    "live-shaped verify lease exact persisted authority and payable before fake I/O");
+                if(index==10){entered.TrySetResult();await release.Task.WaitAsync(cancel);}
+                if(index==5){Interlocked.Increment(ref timeoutCalls);throw new HttpRequestException("synthetic verify timeout");}
+                return index switch
+                {
+                    1=>new(ZarinpalVerifyState.AlreadyVerified,101),
+                    2=>new(ZarinpalVerifyState.Verified,100,992,200000),
+                    3=>new(ZarinpalVerifyState.Verified,100,990,amount),
+                    _=>new(ZarinpalVerifyState.Verified,100,990+index,amount)
+                };
+            }
+            var old=new OfflinePaymentTransport(v1,Request,Verify);
+            var current=new OfflinePaymentTransport(v2,(_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate));},
+                (_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate));});
+            var registry=new OfflineMerchantRegistry(v1,new[]{old});
+            var coord=new DormantLivePaymentCoordinator(Open,registry,new(true,true),new Env(),time);
+            var off=new DormantLivePaymentCoordinator(Open,registry,new(),new Env(),time);
+            Check((await off.StartAsync(user.Id,orders[0].Number)).Outcome==CoordinatorOutcome.Forbidden&&
+                (await off.ReconcileAsync(Authority(0))).Outcome==CoordinatorOutcome.Forbidden,"both gates default off");
+            var startOff=new DormantLivePaymentCoordinator(Open,registry,new(false,true),new Env(),time);
+            Check((await startOff.StartAsync(user.Id,orders[0].Number)).Outcome==CoordinatorOutcome.Forbidden,"initiation kill switch independent");
+            Check((await coord.StartAsync(other.Id,orders[0].Number)).Outcome==CoordinatorOutcome.NotFound,"foreign order cannot initiate");
+            // A real loopback Kestrel host drives HTTP authorization, CSRF,
+            // redirect, duplicate callback and receipt ownership checks.
+            var builder=WebApplication.CreateBuilder(new WebApplicationOptions{EnvironmentName=Environments.Development});
+            builder.WebHost.ConfigureKestrel(k=>k.Listen(IPAddress.Loopback,0));
+            builder.Services.AddAntiforgery(o=>o.Cookie.SecurePolicy=CookieSecurePolicy.None);
+            builder.Services.AddSingleton<IAuthenticationService,FixtureAuth>();
+            await using var app=builder.Build();
+            app.MapGet("/fixture/token",async (HttpContext c,IAntiforgery f)=>
+            {
+                var auth=await c.AuthenticateAsync(CustomerPhoneAuth.Scheme);
+                if(auth.Succeeded)c.User=auth.Principal!;
+                return Results.Text(f.GetAndStoreTokens(c).RequestToken!);
+            });
+            DormantPaymentEndpoints.MapFixture(app,coord);
+            await app.StartAsync();
+            try
+            {
+                var baseUrl=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var handler=new HttpClientHandler{AllowAutoRedirect=false};
+                using var http=new HttpClient(handler){BaseAddress=new Uri(baseUrl)};
+                async Task<string> Token(long owner)
+                {
+                    using var req=new HttpRequestMessage(HttpMethod.Get,"/fixture/token");
+                    req.Headers.Add("X-Fixture-Owner",owner.ToString());
+                    var response=await http.SendAsync(req);response.EnsureSuccessStatusCode();return await response.Content.ReadAsStringAsync();
+                }
+                var token=await Token(user.Id);
+                async Task<HttpResponseMessage> StartHttp(long owner,string? csrf,string? extra=null)
+                {
+                    var fields=new List<KeyValuePair<string,string>>{new("Number",orders[0].Number)};
+                    if(csrf is not null)fields.Add(new("__RequestVerificationToken",csrf));
+                    if(extra is not null)fields.Add(new("AmountIrr",extra));
+                    using var request=new HttpRequestMessage(HttpMethod.Post,"/payments/zarinpal/start"){Content=new FormUrlEncodedContent(fields)};
+                    if(owner>0)request.Headers.Add("X-Fixture-Owner",owner.ToString());
+                    return await http.SendAsync(request);
+                }
+                Check((await StartHttp(0,token)).StatusCode==HttpStatusCode.Unauthorized,"HTTP guest initiation refused");
+                Check((await StartHttp(user.Id,null)).StatusCode==HttpStatusCode.BadRequest,"HTTP missing antiforgery refused");
+                Check((await StartHttp(user.Id,token,"1")).StatusCode==HttpStatusCode.BadRequest,"HTTP client amount refused");
+                Check((await StartHttp(other.Id,token)).StatusCode==HttpStatusCode.BadRequest,"antiforgery token bound to authenticated identity");
+                var otherToken=await Token(other.Id);
+                Check((await StartHttp(other.Id,otherToken)).StatusCode==HttpStatusCode.NotFound,"HTTP cross-owner initiation refused");
+                var started=await StartHttp(user.Id,token);
+                Check(started.StatusCode==HttpStatusCode.Redirect&&started.Headers.Location?.AbsoluteUri=="https://payment.zarinpal.com/pg/StartPay/"+Authority(0),"HTTP redirect rebuilt from strict authority and fixed provider host");
+                var repeat=await StartHttp(user.Id,token);
+                Check(repeat.StatusCode==HttpStatusCode.Redirect&&requests==1,"HTTP repeat initiation cannot duplicate gateway request");
+                async Task<HttpResponseMessage> Callback(string q)=>await http.GetAsync(DormantPaymentEndpoints.CallbackPath+q);
+                Check((await Callback("?Authority="+Authority(0)+"&Authority="+Authority(1)+"&Status=OK")).StatusCode==HttpStatusCode.BadRequest,"duplicate callback authority rejected");
+                Check((await Callback("?Authority="+Authority(0)+"&Status=OK&amount=1")).StatusCode==HttpStatusCode.BadRequest,"callback amount injection rejected");
+                Check((await Callback("?authority="+Authority(0)+"&Status=OK")).StatusCode==HttpStatusCode.BadRequest,"noncanonical callback parameter rejected");
+                Check((await Callback("?Authority="+Authority(0)+"&Status=NOK")).StatusCode==HttpStatusCode.Redirect&&verifies==0,"NOK no verify or release");
+                var callback=await Callback("?Authority="+Authority(0)+"&Status=OK");
+                Check(callback.StatusCode==HttpStatusCode.Redirect&&callback.Headers.Location?.OriginalString=="/customer/orders"&&callback.Headers.CacheControl?.NoStore==true,"callback generic private fixed redirect");
+                await Callback("?Authority="+Authority(0)+"&Status=OK");
+                Check(verifies==1,"duplicate verified callback replays without another I/O");
+                async Task<HttpResponseMessage> Receipt(long owner)
+                {
+                    using var req=new HttpRequestMessage(HttpMethod.Get,"/payments/receipt/"+orders[0].Number);
+                    if(owner>0)req.Headers.Add("X-Fixture-Owner",owner.ToString());return await http.SendAsync(req);
+                }
+                Check((await Receipt(0)).StatusCode==HttpStatusCode.Unauthorized&&(await Receipt(other.Id)).StatusCode==HttpStatusCode.NotFound,"receipt private to active authenticated owner");
+                var receipt=await Receipt(user.Id);using var json=JsonDocument.Parse(await receipt.Content.ReadAsStringAsync());
+                Check(receipt.StatusCode==HttpStatusCode.OK&&receipt.Headers.CacheControl?.NoStore==true&&json.RootElement.GetProperty("verified").GetBoolean()&&
+                    json.RootElement.GetProperty("goodsIrr").GetInt64()==200000&&json.RootElement.GetProperty("deliveryIrr").GetInt64()==50000&&
+                    json.RootElement.GetProperty("payableIrr").GetInt64()==250000&&!json.RootElement.TryGetProperty("authority",out _),"verified private receipt uses immutable amounts, no authority");
+            }
+            finally{await app.StopAsync();}
+            db.ChangeTracker.Clear();
+            Check((await db.Orders.SingleAsync(x=>x.Id==orders[0].Id)).Status==OrderStatus.Paid&&
+                await db.OrderStatusHistory.CountAsync(x=>x.OrderId==orders[0].Id&&x.Actor==OrderHistoryActor.VerifiedGateway)==1&&
+                (await db.InventoryBalances.SingleAsync()).OnHandQuantity==38,"atomic paid history and inventory deduction once");
+            foreach(int i in new[]{1,2,3})
+            {
+                Check((await coord.StartAsync(user.Id,orders[i].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"fixture authority ready");
+                Check((await coord.ReconcileAsync(Authority(i))).Outcome==CoordinatorOutcome.Review,"101/mismatch/duplicate receipt requires review");
+            }
+            var uncertain=await coord.StartAsync(user.Id,orders[4].Number);var before=requests;
+            Check(uncertain.Outcome==CoordinatorOutcome.Review&&(await coord.StartAsync(user.Id,orders[4].Number)).Outcome==CoordinatorOutcome.Review&&requests==before,"unknown request never retried");
+            Check((await coord.StartAsync(user.Id,orders[5].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"timeout fixture ready");
+            await coord.ReconcileAsync(Authority(5));await coord.ReconcileAsync(Authority(5));
+            Check(timeoutCalls==1,"verification cooldown persisted");
+            time.Advance(TimeSpan.FromSeconds(31));await coord.ReconcileAsync(Authority(5));
+            time.Advance(TimeSpan.FromSeconds(31));Check((await coord.ReconcileAsync(Authority(5))).Outcome==CoordinatorOutcome.Review,"third unknown verify enters review");
+            await coord.ReconcileAsync(Authority(5));Check(timeoutCalls==3,"bounded verify attempts cannot be repeated indefinitely");
+            Check((await coord.StartAsync(user.Id,orders[6].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"expiry fixture pending");
+            Check(!await coord.CancelOwnedAsync(user.Id,orders[6].Number)&&!await coord.CancelOwnedAsync(other.Id,orders[7].Number),"pending payment and foreign owner cannot cancel reservation");
+            await using(var c=Open())
+            {
+                foreach(var o in await c.Orders.Where(x=>x.Id==orders[6].Id||x.Id==orders[7].Id).ToListAsync()){o.ExpiresUtc=now.AddSeconds(1);o.ModifiedUtc=time.GetUtcNow().UtcDateTime;}
+                await c.SaveChangesAsync();
+            }
+            Check(await startOff.SweepExpiredAsync()==2,"expiry sweeps pending attempt to review, releases no-attempt order only");
+            db.ChangeTracker.Clear();
+            Check((await db.Orders.SingleAsync(x=>x.Id==orders[6].Id)).Status==OrderStatus.Reserved&&
+                (await db.Orders.SingleAsync(x=>x.Id==orders[7].Id)).Status==OrderStatus.Expired&&
+                (await db.OrderReservations.SingleAsync(x=>x.OrderId==orders[6].Id)).Status==OrderReservationStatus.Held,"potential funds block stock release");
+            Check((await coord.StartAsync(user.Id,orders[8].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"rotation fixture ready");
+            var rotated=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(v2,new[]{old,current}),new(false,true),new Env(),time);
+            Check((await rotated.ReconcileAsync(Authority(8))).Outcome==CoordinatorOutcome.Applied&&newCalls==0,"initiation disabled; reconciliation uses exact historical merchant");
+            Check((await coord.StartAsync(user.Id,orders[9].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"missing historical binding fixture");
+            var missing=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(v2,new[]{current}),new(false,true),new Env(),time);
+            Check((await missing.ReconcileAsync(Authority(9))).Outcome==CoordinatorOutcome.Review&&newCalls==0,"missing historical merchant never switches to current");
+            Check((await coord.StartAsync(user.Id,orders[10].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"concurrency fixture ready");
+            var task=coord.ReconcileAsync(Authority(10));await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Check((await coord.ReconcileAsync(Authority(10))).Outcome==CoordinatorOutcome.Busy,"concurrent verify fenced");
+            release.TrySetResult();Check((await task).Outcome==CoordinatorOutcome.Applied,"single concurrent verified receipt applied");
+            Check((await coord.StartAsync(user.Id,orders[11].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"amount mismatch fixture ready");
+            await using(var c=Open())
+            {
+                var o=await c.Orders.SingleAsync(x=>x.Id==orders[11].Id);o.TotalIrr=200001;o.RetailIrr=200001;await c.SaveChangesAsync();
+            }
+            before=verifies;Check((await coord.ReconcileAsync(Authority(11))).Outcome==CoordinatorOutcome.Review&&verifies==before,"goods/snapshot mismatch blocks verification");
+            var queue=await coord.ReviewsAsync(admin.Id);
+            Check(queue.Count>=7&&(await coord.ReviewsAsync(nonAdmin.Id)).Count==0,"manual review queue restricted to administrator role");
+            var review=queue.First();var eventId=Guid.NewGuid();
+            Check(!await coord.RecordReviewAsync(nonAdmin.Id,review.AttemptId,eventId,PaymentReviewAction.Acknowledged),"nonadmin cannot append audit");
+            Check(await coord.RecordReviewAsync(admin.Id,review.AttemptId,eventId,PaymentReviewAction.Acknowledged)&&
+                  await coord.RecordReviewAsync(admin.Id,review.AttemptId,eventId,PaymentReviewAction.Acknowledged),"admin review audit idempotent");
+            Check(!await coord.RecordReviewAsync(admin.Id,review.AttemptId,eventId,PaymentReviewAction.Escalated),"same audit id cannot change action");
+            db.ChangeTracker.Clear();Check(await db.PaymentReviewEvents.CountAsync()==1,"single durable review event, no payment transition");
+            var audit=await db.PaymentReviewEvents.SingleAsync();
+            bool blocked=false;try{db.PaymentReviewEvents.Remove(audit);await db.SaveChangesAsync();}catch(InvalidOperationException){blocked=true;}
+            db.ChangeTracker.Clear();Check(blocked,"review audit immutable");
+            Check(await db.Orders.CountAsync(x=>x.Status==OrderStatus.Paid)==3&&await db.OrderStatusHistory.CountAsync(x=>x.Actor==OrderHistoryActor.VerifiedGateway)==3&&
+                (await db.InventoryBalances.SingleAsync()).OnHandQuantity==34,"only three verified receipts consume stock, once each");
+            await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
+        }
+        finally{await db.Database.EnsureDeletedAsync();}
+    }
+}

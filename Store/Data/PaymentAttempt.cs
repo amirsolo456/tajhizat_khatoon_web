@@ -16,7 +16,7 @@ public enum PaymentReviewReason : byte
 {
     RequestUncertain=1, MerchantBinding=2, DuplicateAuthority=3, DuplicateReference=4,
     AlreadyVerified=5, LateOrInactiveOrder=6, AmountMismatch=7, InvalidReservation=8,
-    InvalidProviderEvidence=9, StaleProviderEvidence=10
+    InvalidProviderEvidence=9, StaleProviderEvidence=10, RetryExhausted=11, ReservationExpired=12
 }
 
 public sealed class PaymentAttempt
@@ -40,6 +40,9 @@ public sealed class PaymentAttempt
     public PaymentReviewReason? ReviewReason { get; private set; }
     public DateTime? ApplicationUtc { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+    public int VerificationClaims { get; private set; }
+    public DateTime? NextVerifyUtc { get; private set; }
+    internal const int MaximumLiveVerificationClaims=3;
 
     // A caller must load the owned Order in a transaction. No customer-facing
     // entry point exists yet. Only one attempt per order is allowed in B1.
@@ -100,10 +103,26 @@ public sealed class PaymentAttempt
 
     // Save and commit the rowversion-protected lease BEFORE external I/O.
     // RequestUnknown is never eligible for a repeat request.
-    public Guid BeginRequest(DateTime nowUtc) => Begin(PaymentAttemptState.Created, PaymentAttemptState.Requesting, nowUtc);
+    public Guid BeginRequest(DateTime nowUtc)
+        => Mode==(byte)ZarinpalMode.Sandbox?Begin(PaymentAttemptState.Created,PaymentAttemptState.Requesting,nowUtc):
+            throw new InvalidOperationException("Use guarded live request path.");
+    internal Guid BeginLiveRequest(DateTime nowUtc)
+        => Mode==(byte)ZarinpalMode.Live&&MerchantVersion is not null?Begin(PaymentAttemptState.Created,PaymentAttemptState.Requesting,nowUtc):
+            throw new InvalidOperationException("Live merchant binding required.");
+    internal Guid BeginLiveVerify(DateTime nowUtc)
+    {
+        if(Mode!=(byte)ZarinpalMode.Live||MerchantVersion is null||VerificationClaims>=MaximumLiveVerificationClaims||
+           NextVerifyUtc is DateTime next&&nowUtc<next||
+           State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
+            throw new InvalidOperationException("Live verification unavailable.");
+        var token=Begin(State,PaymentAttemptState.Verifying,nowUtc);
+        VerificationClaims++;
+        NextVerifyUtc=nowUtc.AddSeconds(30);
+        return token;
+    }
     public Guid BeginVerify(DateTime nowUtc)
     {
-        if (State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
+        if (Mode!=(byte)ZarinpalMode.Sandbox||State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
             throw new InvalidOperationException("Payment attempt cannot be verified.");
         return Begin(State, PaymentAttemptState.Verifying, nowUtc);
     }
