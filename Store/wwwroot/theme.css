@@ -734,6 +734,7 @@ h3{font-size:.92rem;min-height:3.6em}
 /* Purchase action: a clipped, RTL gradient fill. Text and icon stay above the paint. */
 .home-glass .purchase-cta{background-image:linear-gradient(to left,#2e7844,#1d6339 55%,#104829);background-repeat:no-repeat;background-position:right center;background-size:0% 100%;transition:background-size 360ms cubic-bezier(.22,.75,.24,1);color:var(--home-text)}
 .home-glass .purchase-cta:not(:disabled):focus-visible,.home-glass .purchase-cta:not(:disabled):active{background-size:100% 100%}
-@media(hover:hover) and (pointer:fine){.home-glass .purchase-cta:not(:disabled):hover{background-size:100% 100%}}
+.home-glass .purchase-cta:not(:disabled):hover{background-size:100% 100%}
+@media(hover:none) and (pointer:coarse){.home-glass .purchase-cta:not(:disabled):hover:not(:active):not(:focus-visible){background-size:0% 100%}}
 .home-glass .purchase-cta:disabled{background-size:0% 100%;transition:none;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.home-glass .purchase-cta{transition:none!important}}

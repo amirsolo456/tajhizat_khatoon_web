@@ -126,8 +126,9 @@ try{
         assert.match(await evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize"),/^0% 100%$/,'initial fill empty');
         await screenshot('purchase-gradient-rest');
         await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:button.x,y:button.y});
-        const mid=await eventually(()=>evaluate(`(()=>{const size=parseFloat(getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize);return size>0&&size<100?size:null;})()`),'animated intermediate gradient');
+        const mid=await eventually(()=>evaluate(`(()=>{const b=document.querySelector('#add-to-cart'),a=b.getAnimations().find(a=>a.transitionProperty==='background-size');if(!a)return null;a.pause();a.currentTime=140;const size=parseFloat(getComputedStyle(b).backgroundSize);return size>0&&size<100?size:null;})()`),'animated intermediate gradient');
         assert.ok(mid>0&&mid<100);await screenshot('purchase-gradient-motion');
+        await evaluate("document.querySelector('#add-to-cart').getAnimations().forEach(a=>a.play())");
         await eventually(()=>evaluate("getComputedStyle(document.querySelector('#add-to-cart')).backgroundSize==='100% 100%'"),'gradient fills');
         const end=await evaluate(`(()=>{const b=document.querySelector('#add-to-cart'),r=b.getBoundingClientRect();return {w:r.width,h:r.height,color:getComputedStyle(b).color};})()`);
         assert.equal(end.w,button.w);assert.equal(end.h,button.h);assert.equal(end.color,'rgb(255, 255, 255)');
