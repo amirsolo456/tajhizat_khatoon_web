@@ -99,7 +99,7 @@ const addressInput=(title,id=0,revision='')=>({'Input.Id':String(id),'Input.Revi
 async function readAddresses(s){const r=await s.request(addressPath);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);return r.text();}
 async function saveAddress(s,input){const h=await page(s,addressPath+'?add=true');return s.request(addressPath+'?handler=Save',{...input,__RequestVerificationToken:token(h)});}
 async function editInfo(s,id){const h=await page(s,addressPath+'?edit='+id);return {h,revision:revisionOf(h),csrf:token(h)};}
-async function addressAction(s,handler,id,revision){const h=await readAddresses(s);return s.request(addressPath+'?handler='+handler,{id:String(id),revision,__RequestVerificationToken:token(h)});}
+async function addressAction(s,handler,id,revision){const h=await page(s,addressPath+'?add=true');return s.request(addressPath+'?handler='+handler,{id:String(id),revision,__RequestVerificationToken:token(h)});}
 assert.equal((await session().request(addressPath)).status,302,'anonymous address book requires customer login');
 assert.equal((await admin.request(addressPath)).status,302,'administrator cookie is not a customer cookie');
 assert.equal(listAddresses(await readAddresses(returning)).length,0);
