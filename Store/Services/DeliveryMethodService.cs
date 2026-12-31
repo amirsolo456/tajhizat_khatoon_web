@@ -99,8 +99,10 @@ public static class DeliveryRules
             var parts=line.Split('|',StringSplitOptions.TrimEntries);
             if(parts.Length is <1 or >2||DestinationPart(parts[0]) is not {} province)return null;
             (string Name,string Key)? city=null;
-            if(parts.Length==2&&!string.IsNullOrWhiteSpace(parts[1]))
+            if(parts.Length==2)
             {
+                // A trailing separator is an incomplete city, not consent to
+                // silently broaden the coverage to the entire province.
                 city=DestinationPart(parts[1]);if(city is null)return null;
             }
             if(!keys.Add((province.Key,city?.Key??""))||result.Count>=MaximumAreas)return null;

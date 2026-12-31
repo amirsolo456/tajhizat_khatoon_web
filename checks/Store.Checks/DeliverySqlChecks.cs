@@ -15,7 +15,7 @@ internal static class DeliverySqlChecks
         Check(DeliveryRules.DestinationPart(" كرمان ")?.Key==DeliveryRules.DestinationPart("کرمان")?.Key,"delivery Persian/Arabic location normalization");
         Check(DeliveryRules.DestinationPart("اسلام‌شهر")?.Key==DeliveryRules.DestinationPart("اسلام شهر")?.Key,"delivery location spacing normalization");
         Check(DeliveryRules.DestinationPart("نامشخص") is null&&DeliveryRules.DestinationPart("unknown") is null,"no unknown destination wildcard");
-        Check(DeliveryRules.ParseCoverage("کرمان\nكرمان | کرمان") is null,"overlapping province and city coverage rejected");
+        Check(DeliveryRules.ParseCoverage("کرمان\nكرمان | کرمان") is null&&DeliveryRules.ParseCoverage("کرمان |") is null,"overlapping coverage and incomplete city rejected");
         Check(DeliveryRules.TryToman("۲۵۰۰۰",out var irr)&&irr==250000,"delivery fee exact تومان to ریال");
         Check(DeliveryRules.TryToman("0",out irr)&&irr==0&&!DeliveryRules.ValidFee(DeliveryMethodKind.FixedFee,0,false),"zero fee requires explicit confirmation");
         Check(!DeliveryRules.ValidFee(DeliveryMethodKind.Pickup,null,true)&&!DeliveryRules.ValidFee(DeliveryMethodKind.ManualQuote,0,false),"pickup must have real zero fee; manual quote never zero/payable");
