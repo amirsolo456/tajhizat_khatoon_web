@@ -28,6 +28,7 @@ Check(!CatalogRules.IsValidSku("abc/def"), "invalid SKU rejected");
 Check(CatalogRules.PageSize(10000) == 100 && CatalogRules.PageSize(0) == 1, "bounded page size");
 Check(new CatalogPage([], 1, 24, 0).TotalPages == 1, "empty page count");
 Check(new CatalogPage([], 1, 24, 25).TotalPages == 2, "pagination rounds up");
+CategoryNavigationChecks.Run();
 var url = new Pagination(1, 2, "/admin/products", "سرنگ", false).Url(2);
 Check(url.Contains("p=2") && url.Contains("published=false") && url.Contains("q="), "pagination preserves filters");
 Check(PricingService.PositiveIrr(100.1m)==1001,"exact fractional Toman conversion");

@@ -70,8 +70,9 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
         var rows=await db.Categories.AsNoTracking()
             .Where(x => x.IsActive && !x.IsArchived)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
-            .Select(x => new {x.Slug,x.DisplayName,x.ImageReference}).ToListAsync(cancellationToken);
-        return categories=rows.Select(x=>new Category(x.Slug,x.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(x.ImageReference)))).ToList();
+            .Select(x => new {x.Id,x.ParentId,x.SortOrder,x.Slug,x.DisplayName,x.ImageReference}).ToListAsync(cancellationToken);
+        return categories=rows.Select(x=>new Category(x.Slug,x.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(x.ImageReference)))
+            {Id=x.Id,ParentId=x.ParentId,SortOrder=x.SortOrder}).ToList();
     }
 
     public async Task<IReadOnlyList<CatalogBrand>> GetBrandsAsync(CancellationToken cancellationToken=default)

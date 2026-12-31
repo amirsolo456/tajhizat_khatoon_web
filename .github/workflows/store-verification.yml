@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui]
+    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/category-glass-menu, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui]
   workflow_dispatch:
 permissions:
   contents: read
@@ -148,7 +148,7 @@ jobs:
             if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
             sleep 2
           done
-          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
+          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs || ! node checks/category-menu-009.mjs; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
           export Orders__EnableRehearsal=false
 
           # Rehearse an upgrade with data produced by the exact prior branch revision.

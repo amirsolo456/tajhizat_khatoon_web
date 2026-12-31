@@ -9,13 +9,7 @@
         <nav class="home-nav" aria-label="منوی اصلی">
             <a href="/" aria-current="@(ViewData["HomeGlass"] is true?"page":null)">خانه</a>
             <a href="/products" aria-current="@(ViewData["CatalogGlass"] is true?"page":ViewData["DetailGlass"] is true?"location":null)">محصولات</a>
-            <details class="home-nav-categories">
-                <summary>دسته‌بندی‌ها</summary>
-                <div class="home-nav-menu">
-                    <a href="/#categories">همه دسته‌بندی‌ها</a>
-                    @foreach(var c in categories){<a href="/category/@Uri.EscapeDataString(c.Slug)">@c.Name</a>}
-                </div>
-            </details>
+            <partial name="_CategoryMenu" model="categories"/>
         </nav>
         <div class="home-header-actions">
             <partial name="_HeaderAccount" model="customer"/>
@@ -29,11 +23,6 @@ else
 <partial name="_Logo"/>
 <form action="/products" role="search"><partial name="_TextField"/><partial name="_Button" model='new ActionButton("جستجو")'/></form>
 <div class="store-header-actions"><partial name="_HeaderAccount" model="customer"/><a href="/cart" class="header-cart" aria-label="سبد خرید، @CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture)) کالا"><span>سبد خرید</span><span class="cart-count" data-cart-count="@count">@CatalogRules.PersianDigits(count.ToString(System.Globalization.CultureInfo.InvariantCulture))</span></a><a href="/products">همه محصولات ←</a></div></div>
-<nav class="wrap" aria-label="دسته‌های محصولات">
-<a href="/#categories">☰　دسته‌بندی‌ها</a>
-@foreach(var c in categories){
-<a href="/category/@Uri.EscapeDataString(c.Slug)">@c.Name</a>
-}
-</nav></header>
+<nav class="wrap storefront-light-category-nav" aria-label="دسته‌های محصولات"><partial name="_CategoryMenu" model="categories"/></nav></header>
 
 }

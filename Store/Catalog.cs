@@ -1,6 +1,12 @@
 namespace Store;
 
-public record Category(string Slug, string Name,string? ImageUrl=null);
+public record Category(string Slug, string Name,string? ImageUrl=null)
+{
+    // Navigation metadata is only used server-side; keep existing public product JSON intact.
+    [System.Text.Json.Serialization.JsonIgnore] public long? Id { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public long? ParentId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] public int SortOrder { get; init; }
+}
 public record CatalogBrand(string Name,string? LogoUrl=null);
 public record CatalogImage(string Url,string ThumbnailUrl,string AlternativeText,int DisplayOrder=0);
 public record CatalogVideo(string Url,string PosterUrl,string Title,int DisplayOrder,int DurationSeconds);

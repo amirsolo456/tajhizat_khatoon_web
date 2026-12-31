@@ -98,7 +98,44 @@ try{
     await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
     socket.addEventListener('message',event=>{const message=JSON.parse(event.data);if(message.method==='Fetch.requestPaused'){if(holdDocument){heldDocument=message.params.requestId;}else void command('Fetch.continueRequest',{requestId:message.params.requestId});return;}const item=waiting.get(message.id);if(!item)return;waiting.delete(message.id);clearTimeout(item.timeout);if(message.error)item.reject(new Error(message.error.message));else item.resolve(message.result);});
     await command('Page.enable');await command('Runtime.enable');
-    if(process.argv.includes('--order-preview')){
+    if(process.argv.includes('--category-menu-preview')){
+        const summary='[data-store-category-menu] summary',panel='[data-category-menu-panel]';
+        for(const width of [1440,390,320]){
+            await viewport(width,width<600?844:900);await navigate('/');
+            assert.equal(await evaluate("document.querySelector('[data-store-category-menu]').open"),false);
+            await key(summary,'Enter','Enter',13);
+            await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'native keyboard disclosure');
+            await delay(240);
+            const state=await evaluate(`(()=>{const p=document.querySelector('${panel}'),r=p.getBoundingClientRect(),a=[...p.querySelectorAll('[data-category-menu-slug]')],f=a.filter(x=>x.dataset.categoryMenuSlug.startsWith('ci-menu-'));const g=p.querySelector('[data-category-menu-slug="ci-menu-parent"]'),c=p.querySelector('[data-category-menu-slug="ci-menu-first"]');return {rtl:getComputedStyle(p).direction==='rtl',blur:getComputedStyle(p).backdropFilter,scrollbar:getComputedStyle(p).scrollbarWidth,scrollable:p.scrollHeight>p.clientHeight,left:r.left,right:r.right,top:r.top,bottom:r.bottom,viewport:document.documentElement.clientWidth,windowHeight:innerHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,all:p.firstElementChild.getAttribute('href'),slugs:f.map(e=>e.dataset.categoryMenuSlug),groups:f.map(e=>e.dataset.categoryGroup),firstLabel:c.querySelector('.category-menu-label').textContent.trim(),indent:parseFloat(getComputedStyle(c).paddingInlineStart)>parseFloat(getComputedStyle(g).paddingInlineStart),iconRight:f.every(e=>e.querySelector('.category-menu-icon').getBoundingClientRect().left>=e.querySelector('.category-menu-label').getBoundingClientRect().right-1)};})()`);
+            assert.equal(state.all,'/#categories');
+            assert.deepEqual(state.slugs,['ci-menu-parent','ci-menu-first','ci-menu-nested','ci-menu-last']);
+            assert.deepEqual(state.groups,['true','true','false','false']);
+            assert.equal(state.firstLabel,'زیرگروه جدید آزمایشی');
+            assert.ok(state.rtl&&state.blur.includes('blur(20px)')&&state.scrollbar==='none'&&state.scrollable&&state.indent&&state.iconRight,'RTL glass groups, right icons, indentation and hidden native scrollbars '+JSON.stringify(state));
+            assert.ok(state.left>=-1&&state.right<=state.viewport+1&&state.top>=0&&state.bottom<=state.windowHeight+2&&state.overflow<=1,'category panel stays in viewport '+JSON.stringify(state));
+            await screenshot('category-menu-'+width);
+            await key('[data-category-menu-slug="ci-menu-first"]','Escape','Escape',27);
+            assert.equal(await evaluate("!document.querySelector('[data-store-category-menu]').open&&document.activeElement===document.querySelector('[data-store-category-menu] summary')"),true,'Escape closes and returns focus');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'pointer opens disclosure');
+            if(width<600){await command('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:width-4,y:4}]});await command('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+            else{await command('Input.dispatchMouseEvent',{type:'mousePressed',x:width-20,y:4,button:'left',clickCount:1});await command('Input.dispatchMouseEvent',{type:'mouseReleased',x:width-20,y:4,button:'left',clickCount:1});}
+            await eventually(()=>evaluate("!document.querySelector('[data-store-category-menu]').open"),'outside closes disclosure');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'reopen');
+            await evaluate("document.querySelector('.home-nav > a').focus();true");
+            assert.equal(await evaluate("!document.querySelector('[data-store-category-menu]').open"),true,'focus leaving closes disclosure');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'real category navigation');
+            await click('[data-category-menu-slug="ci-menu-parent"]');
+            await eventually(()=>evaluate("location.pathname==='/category/ci-menu-parent'&&document.readyState==='complete'"),'actual group category link');
+            await click(summary);await eventually(()=>evaluate("document.querySelector('[data-store-category-menu]').open"),'category pages share menu');
+            assert.equal(await evaluate("document.querySelector('[data-category-menu-slug=ci-menu-parent]').getAttribute('aria-current')"),'page');
+            await click('[data-category-menu-slug="ci-menu-nested"]');
+            await eventually(()=>evaluate("location.pathname==='/category/ci-menu-nested'&&document.readyState==='complete'"),'actual nested category link');
+        }
+        await viewport(1440,900);await navigate('/');await click(summary);
+        await evaluate("document.querySelector('[data-category-menu-slug=ci-e-category] img').scrollIntoView({block:'nearest'});true");
+        await eventually(()=>evaluate("(()=>{const img=document.querySelector('[data-category-menu-slug=ci-e-category] img');return img.complete&&img.naturalWidth>0&&!img.hidden&&img.getAttribute('src').startsWith('/media/');})()"),'real uploaded category thumbnail visible in menu');
+        console.log('PASS: Chrome category menus 1440/390/320, glass RTL, focus and Escape/outside, no overflow or white scrollbar, real DB image and category links');
+    } else if(process.argv.includes('--order-preview')){
         assert.equal(process.env.Orders__EnableRehearsal,'true');
         await viewport(1440,900);await navigate('/customer/login');
         await evaluate("document.querySelector('[name=Phone]').value='09120000023';true");await click('form button[type="submit"]');
