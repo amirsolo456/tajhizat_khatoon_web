@@ -52,6 +52,12 @@ assert.equal((await setMinutes(25,'')).status,200,'stale singleton revision reje
 assert.equal(field(await page(admin,settingsPath),'ReservationMinutes'),'45');
 sql('prepare');
 await signIn(a,'09120000021');await signIn(b,'09120000022');
+const myOrders='/customer/orders';
+assert.equal((await session().request(myOrders)).status,302);
+assert.equal((await admin.request(myOrders)).status,302,'admin identity alone cannot view customer history');
+const customerCount=h=>Number(h.match(/data-customer-order-count="(\d+)"/)[1]);
+assert.equal(customerCount(await page(a,myOrders)),0);assert.equal(customerCount(await page(b,myOrders)),0);
+
 assert.equal((await a.request(settingsPath)).status,302,'customer cannot modify global settings');
 assert.equal((await session().request('/cart/checkout')).status,302,'guest cannot create order');
 await address(a,'CI-HOME-A');await address(b,'CI-HOME-B');
@@ -69,6 +75,11 @@ let s=state();assert.equal(s.orders.length,1);assert.equal(physical(s),5);assert
 const duration=o=>(Date.parse(o.expires)-Date.parse(o.created))/60000;
 assert.ok(Math.abs(duration(s.orders[0])-45)<.01,'global setting determines new expiry');
 assert.match(await receipt(winner,path),/data-order-status="Reserved"/);
+let mine=await page(winner,myOrders);assert.equal(customerCount(mine),1);assert.match(mine,new RegExp('data-customer-order-number="'+number+'"'));
+assert.match(mine,/data-reservation-clock/);assert.equal(customerCount(await page(loser,myOrders)),0,'foreign order not listed');
+assert.equal(customerCount(await page(winner,myOrders+'?status=reserved&p=999')),1);
+assert.equal(customerCount(await page(winner,myOrders+'?status=cancelled')),0);
+
 assert.equal((await loser.request(path)).status,404,'cross owner read rejected');
 assert.equal((await loser.request(path+'?handler=Cancel',{__RequestVerificationToken:lq.__RequestVerificationToken})).status,404);
 assert.equal(receiptPath(await place(winner,wq)),path,'retry returns same order, cart not double consumed');assert.equal(state().orders.length,1);
@@ -81,7 +92,11 @@ const beforePrice=state().orders[0].total;
 sql('price-850','cart');
 let rh=await receipt(winner,path);assert.doesNotMatch(rh,/CI-CHANGED-ADDRESS/);assert.match(rh,new RegExp('data-order-total-irr="'+beforePrice+'"'));
 assert.equal(await (await winner.request(path+'?handler=Cancel',{})).status,400,'cancel requires CSRF');
-assert.equal((await winner.request(path+'?handler=Cancel',{__RequestVerificationToken:token(rh)})).status,302);
+const confirmation=await page(winner,path+'?confirmCancel=true');
+assert.match(confirmation,/id="cancel-confirm-title"/);
+assert.equal(state().orders[0].status,1,'GET confirmation is read-only');
+assert.equal((await loser.request(path+'?confirmCancel=true')).status,404);
+assert.equal((await winner.request(path+'?handler=Cancel',{__RequestVerificationToken:token(confirmation)})).status,302);
 s=state();assert.equal(held(s),0);assert.equal(physical(s),5);assert.equal(s.orders[0].status,2);assert.equal(s.sales,0);
 assert.equal(receiptPath(await place(winner,wq)),path);assert.equal(held(state()),0,'replay cancelled request does not re-reserve');
 const stale=await place(loser,lq);assert.equal(stale.status,302);assert.ok(!receiptPath(stale).includes('/cart/order/'),'stale price rejected');assert.equal(state().orders.length,1);
@@ -129,5 +144,20 @@ const hist=historyOf(adminTarget.id);assert.equal(hist.length,2,'parallel admini
 assert.equal(hist[1].actor,2);assert.equal(hist[1].to,2);assert.equal(hist[1].reason,reason);assert.notEqual(hist[1].actorId,'999');assert.equal(hist[1].actorLabel,process.env.AdminBootstrap__Email);
 detail=await page(admin,detailPath);assert.match(detail,/data-history-actor="Administrator"/);assert.match(detail,/&lt;script&gt;/);assert.doesNotMatch(detail,/CI verified admin cancellation <script>/);assert.doesNotMatch(detail,/name="reason"/);
 assert.match(await receipt(winner,receiptPath(r4)),/data-order-status="Cancelled"/);
+const ownerHistory=await receipt(winner,receiptPath(r4));
+assert.match(ownerHistory,/data-customer-order-event="Cancelled"/);
+assert.doesNotMatch(ownerHistory,/CI verified admin cancellation|CI-HOME-A.*CI-HOME-B/);
+assert.ok(!ownerHistory.includes(process.env.AdminBootstrap__Email),'never expose administrator identity or internal reasons to customer');
+assert.doesNotMatch(ownerHistory,/data-history-actor|data-allocation-status/);
+const winnerList=await page(winner,myOrders),loserList=await page(loser,myOrders);
+assert.equal(customerCount(winnerList),3);assert.equal(customerCount(loserList),1);
+assert.match(winnerList,new RegExp('data-customer-order-number="'+adminTarget.number+'"'));
+assert.ok(!loserList.includes(adminTarget.number),'owner only after administrator cancellation');
+assert.equal(customerCount(await page(winner,myOrders+'?status=cancelled')),2);
+assert.equal(customerCount(await page(winner,myOrders+'?status=paid')),1);
+assert.equal(customerCount(await page(loser,myOrders+'?status=expired')),1);
+console.log(sql('customer-history'));
+console.log('PASS: 008-F customer orders owner isolation, status filters, current count, confirmation, snapshots, sanitized timeline and production rehearsal exclusion');
+
 console.log(sql('history'));
 console.log('PASS: 008-E admin orders list, filters, snapshot details, authorization/CSRF, reason validation, stale/concurrent cancellation, immutable audit and safe XSS rendering');

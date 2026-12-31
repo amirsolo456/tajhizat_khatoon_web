@@ -1,0 +1,59 @@
+@page "/customer/orders"
+@model Store.Pages.Customer.OrdersModel
+@using Store.Services
+@using Store.Data
+@{
+    ViewData["Title"]="سفارش‌های من";
+    ViewData["AddressGlass"]=true;
+    ViewData["NoIndex"]=true;
+    var now=DateTime.UtcNow;
+    string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+}
+<section class="customer-address-page customer-orders-page" aria-labelledby="customer-orders-title">
+    <div class="address-heading"><div><a asp-page="/Customer/Index" class="address-back">← حساب کاربری</a><h1 id="customer-orders-title">سفارش‌های من</h1><p>سفارش‌ها و وضعیت رزرو را در این بخش پیگیری کنید.</p></div><a href="/products" class="address-action">مشاهده محصولات</a></div>
+    <partial name="_CustomerAccountNav" model='new string("orders")'/>
+    @if(Model.RehearsalAvailable){<p class="customer-order-note">محیط آزمایشی: سفارش‌های آزمایشی هیچ پرداخت یا ارسال واقعی ندارند.</p>}
+    <form method="get" class="customer-order-filter" aria-label="فیلتر سفارش‌ها">
+        <div class="address-field"><label for="order-status-filter">وضعیت سفارش</label>
+        <select id="order-status-filter" name="status"><option value="" selected="@(string.IsNullOrEmpty(Model.Status))">همه سفارش‌ها</option><option value="reserved" selected="@(Model.Status=="reserved")">رزرو موقت</option><option value="cancelled" selected="@(Model.Status=="cancelled")">لغوشده</option><option value="expired" selected="@(Model.Status=="expired")">منقضی‌شده</option><option value="paid" selected="@(Model.Status=="paid")">پرداخت تأییدشده / آزمون کسر</option></select></div>
+        <button class="address-action address-primary" type="submit">نمایش سفارش‌ها</button>
+    </form>
+    <p class="address-hint" data-customer-order-count="@Model.Listing.Total">تعداد سفارش‌ها: @Number(Model.Listing.Total)</p>
+    @if(Model.Listing.Rows.Count==0)
+    {
+        <section class="address-panel address-empty"><h2>@(string.IsNullOrEmpty(Model.Status)?"هنوز سفارشی ثبت نکرده‌اید.":"سفارشی با این وضعیت یافت نشد.")</h2><p>@(Model.RehearsalAvailable?"برای آزمایش می‌توانید محصولات را به سبد اضافه کنید.":"ثبت سفارش واقعی به‌زودی فعال می‌شود.")</p><a class="address-action address-primary" href="/products">رفتن به فروشگاه</a></section>
+    }
+    else
+    {
+        <div class="customer-orders-grid">
+        @foreach(var o in Model.Listing.Rows)
+        {
+            var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>now;
+            <article class="address-panel customer-order-card" data-customer-order-number="@o.Number" data-customer-order-status="@o.Status">
+                <div class="customer-order-card-heading"><span class="customer-order-status @OrderPresentation.StatusClass(o.Status)">@OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now)</span>
+                    @if(o.IsRehearsal){<span class="customer-order-test">آزمایشی</span>}</div>
+                <h2>@(o.FirstProductName??"سفارش ثبت‌شده") @if(o.ItemCount>1){<small>و @Number(o.ItemCount-1) ردیف دیگر</small>}</h2>
+                <p class="customer-order-number">شماره سفارش: <bdi>@o.Number</bdi></p>
+                <dl><div><dt>تاریخ ثبت (ایران)</dt><dd><bdi>@CustomerOrderPresentation.LocalDate(o.CreatedUtc)</bdi></dd></div>
+                    <div><dt>تعداد کالا</dt><dd>@Number(o.Quantity)</dd></div>
+                    <div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div>
+                </dl>
+                @if(active)
+                {
+                    <p class="customer-reservation-clock" data-reservation-clock data-expires="@CustomerOrderPresentation.UtcIso(o.ExpiresUtc)" data-server-now="@CustomerOrderPresentation.UtcIso(now)">مهلت رزرو: <bdi data-reservation-remaining>@CustomerOrderPresentation.Remaining(o.ExpiresUtc,now)</bdi><span data-reservation-ended hidden role="status">مهلت به پایان رسیده؛ وضعیت را دوباره بررسی کنید.</span></p>
+                }
+                <a class="address-action address-primary" asp-page="/OrderReceipt" asp-route-number="@o.Number">مشاهده جزئیات سفارش <span aria-hidden="true">←</span></a>
+            </article>
+        }
+        </div>
+    }
+    @if(Model.Listing.Pages>1)
+    {
+        <nav class="customer-order-pagination" aria-label="صفحه‌بندی سفارش‌ها">
+            @if(Model.Listing.Page>1){<a class="address-action" asp-page="/Customer/Orders" asp-route-status="@Model.Status" asp-route-p="@(Model.Listing.Page-1)">صفحه قبل</a>}
+            <span>صفحه @Number(Model.Listing.Page) از @Number(Model.Listing.Pages)</span>
+            @if(Model.Listing.Page<Model.Listing.Pages){<a class="address-action" asp-page="/Customer/Orders" asp-route-status="@Model.Status" asp-route-p="@(Model.Listing.Page+1)">صفحه بعد</a>}
+        </nav>
+    }
+</section>
+<script src="~/customer-reservation.js" asp-append-version="true" defer></script>

@@ -16,8 +16,6 @@ public sealed class OrderService(KhatoonDbContext db,CartService cart,CartSessio
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=10000;
         IF @result < 0 THROW 51004, 'Order owner lock unavailable', 1;",ct);
     public Task<bool> ActiveCustomerAsync(long customerId,CancellationToken ct)=>db.Customers.AsNoTracking().AnyAsync(c=>c.Id==customerId&&c.IsActive,ct);
-    public Task<Order?> ReadAsync(long customerId,string number,CancellationToken ct)=>db.Orders.AsNoTracking()
-        .Where(o=>o.CustomerId==customerId&&o.Customer.IsActive&&o.Number==number&&o.IsRehearsal).Include(o=>o.Items).SingleOrDefaultAsync(ct);
     public async Task<OrderResult> PlaceAsync(HttpContext context,string? token,string? addressKey,CancellationToken ct)
     {
         if(!policy.Enabled)return new(OrderOutcome.Forbidden,"ثبت سفارش فقط در محیط آزمایشی فعال است.");

@@ -228,6 +228,9 @@ jobs:
           $tokens = $null; $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Upgrade-LocalMain007.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors) { $errors | Format-List; throw 'Invalid PowerShell script' }
+          $tokens = $null; $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'scripts/Start-LocalRehearsal.ps1'), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors) { $errors | Format-List; throw 'Invalid rehearsal launcher' }
       - name: Exercise local backup, fresh restore, and in-place migration
         shell: powershell
         run: |
@@ -313,3 +316,20 @@ jobs:
             $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 9 OR OBJECT_ID('dbo.OrderStatusHistory','U') IS NULL OR (SELECT COUNT(*) FROM dbo.OrderStatusHistory) <> 1 OR NOT EXISTS (SELECT 1 FROM dbo.OrderStatusHistory h JOIN dbo.Orders o ON h.OrderId=o.Id WHERE o.Number='KH-LEGACY-CI-ORDER' AND o.Status=2 AND h.Actor=5 AND h.FromStatus IS NULL AND h.ToStatus=2 AND h.ActorId IS NULL) OR NOT EXISTS (SELECT 1 FROM dbo.Categories WHERE Slug='upgrade-fixture') THROW 51000, 'Legacy order history migration failed', 1;"
             [void]$cmd.ExecuteNonQuery()
           } finally { $connection.Dispose() }
+
+          # Exercise the actual launcher on the last fresh restored E copy.
+          $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+          try {
+            $connection.Open(); $cmd = $connection.CreateCommand()
+            $cmd.CommandText = "SELECT TOP(1) name FROM sys.databases WHERE name LIKE 'KhatoonEquipmentDb[_]Upgrade[_]%' ORDER BY create_date DESC,name DESC;"
+            $rehearsalName = [string]$cmd.ExecuteScalar()
+          } finally { $connection.Dispose() }
+          if (!$rehearsalName) { throw 'CI fresh restored rehearsal not found' }
+          $originalBlocked = $false
+          try { & .\scripts\Start-LocalRehearsal.ps1 -Database 'KhatoonEquipmentDb' -VerifyOnly } catch { if ($_.Exception.Message -like '*Original database is forbidden*') { $originalBlocked = $true } else { throw } }
+          if (!$originalBlocked) { throw 'Launcher accepted original database' }
+          $beforeConnection = $env:ConnectionStrings__KhatoonEquipmentDb
+          $beforeProvider = $env:CustomerAuth__Provider
+          & .\scripts\Start-LocalRehearsal.ps1 -Database $rehearsalName -VerifyOnly -Port 22227
+          if ($env:ConnectionStrings__KhatoonEquipmentDb -ne $beforeConnection -or $env:CustomerAuth__Provider -ne $beforeProvider) { throw 'Launcher leaked environment changes' }
+          Write-Host 'PASS: actual Windows rehearsal login launcher, original DB rejected, scoped environment restored.'

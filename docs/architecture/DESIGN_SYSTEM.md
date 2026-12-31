@@ -127,3 +127,7 @@ The rehearsal checkout uses two balanced RTL glass panels, radio-address selecti
 ## 008-E order management
 
 Use the canonical admin shell, status badges, two-column/full-width filter row, accessible scrollable tables, pagination and confirmation dialog. Order detail aligns status/price and delivery snapshot in equal-width panels and stacks them on mobile. Tables show real lines, warehouse reservations and history, explicitly distinguishing rehearsal and actual orders. Administrative cancellation has a full-width required reason, destructive-styled button and explicit confirmation; there is no misleading enabled payment or shipment action. Existing storefront appearance remains unchanged.
+
+## 008-F customer orders
+
+Keep the existing login, verify and account profile forms; add the obvious Orders link and shared account navigation in the glass address/history screens. Responsive equal-width order cards use persisted product label, count, number, price, recorded date and actual status. The native status filter and page links have full width on small screens. The detail preserves the actual receipt layout and adds a customer-safe timeline and explicit read-only cancellation confirmation. The countdown is the server-recorded expiry, displayed as Persian HH:mm:ss without changing layout or making network requests; terminal orders do not show misleading remaining time. No alteration to approved product/banner/header designs or auth form logic.

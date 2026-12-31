@@ -1,23 +1,22 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
-using Store.Data;
 using Store.Services;
 
 namespace Store.Pages;
 
 [Authorize(Policy="CustomerOnly")]
-public sealed class OrderReceiptModel(OrderRehearsalPolicy policy,OrderService orders,OrderLifecycleService lifecycle) : PageModel
+public sealed class OrderReceiptModel(CustomerOrderService orders,OrderRehearsalPolicy policy,OrderLifecycleService lifecycle) : PageModel
 {
-    public Order Order {get;private set;}=null!;
+    public CustomerOrderDetail Detail {get;private set;}=null!;
+    public bool ConfirmCancel {get;private set;}
     [TempData] public string? Notice {get;set;}
     private long Id=>long.TryParse(User.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value,out var id)?id:0;
-    public async Task<IActionResult> OnGetAsync(string number,CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(string number,bool confirmCancel,CancellationToken ct)
     {
-        if(!policy.IsRehearsalDatabase)return NotFound();
-        var order=await orders.ReadAsync(Id,number,ct);
-        if(order is null)return NotFound();
-        Order=order;return Page();
+        var detail=await orders.ReadAsync(Id,number,ct);
+        if(detail is null)return NotFound();
+        Detail=detail;ConfirmCancel=confirmCancel&&detail.CanCancel;return Page();
     }
     public async Task<IActionResult> OnPostCancelAsync(string number,CancellationToken ct)
     {

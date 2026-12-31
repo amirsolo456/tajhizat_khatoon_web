@@ -3,33 +3,50 @@
 @using Store.Services
 @using Store.Data
 @{
-    ViewData["Title"]="رسید سفارش آزمایشی";
+    var o=Model.Detail.Order;
+    ViewData["Title"]=o.IsRehearsal?"جزئیات سفارش آزمایشی":"جزئیات سفارش";
     ViewData["NoIndex"]=true;
     ViewData["CartGlass"]=true;
-    var o=Model.Order;
-    var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>DateTime.UtcNow;
+    var now=DateTime.UtcNow;
+    var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>now;
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    var label=o.Status switch {OrderStatus.Reserved=>active?"رزرو موقت":"مهلت رزرو پایان یافته؛ در حال آزادسازی",OrderStatus.Cancelled=>"لغو شده",OrderStatus.Expired=>"منقضی شده",OrderStatus.Paid=>"آزمون کسر موجودی (بدون پرداخت واقعی)",_=>"نامشخص"};
+    var label=OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now);
 }
 <section class="order-page" data-order-number="@o.Number" data-order-status="@o.Status" data-order-total-irr="@o.TotalIrr" data-order-created="@o.CreatedUtc.ToString("O")" data-order-expires="@o.ExpiresUtc.ToString("O")">
-    <div class="cart-heading"><h1>رسید سفارش آزمایشی</h1><p>شماره سفارش: <bdi>@o.Number</bdi> · @label</p></div>
+    <div class="cart-heading"><a asp-page="/Customer/Orders" class="address-back">← بازگشت به سفارش‌های من</a><h1>@ViewData["Title"]</h1><p>شماره سفارش: <bdi>@o.Number</bdi> · @label</p></div>
     @if(Model.Notice is string notice){<p class="address-message" role="status">@notice</p>}
     <div class="order-checkout-form">
-        <section class="cart-glass-panel order-address-panel"><h2>نشانی ثبت‌شده در سفارش</h2>
+        <section class="cart-glass-panel order-address-panel" aria-labelledby="order-delivery-title"><h2 id="order-delivery-title">نشانی ثبت‌شده در سفارش</h2>
             <p>@o.AddressTitle · @o.RecipientName</p><p>@o.Province، @o.City، @o.AddressLine@if(o.Plaque is string plaque){<text>، پلاک @plaque</text>}@if(o.Unit is string unit){<text>، واحد @unit</text>}</p>
             <p>موبایل: <bdi>@o.RecipientPhone</bdi> · کد پستی: <bdi>@o.PostalCode</bdi></p>
-            <p>انقضای رزرو: <bdi>@Number((long)Math.Max(0,Math.Ceiling((o.ExpiresUtc-DateTime.UtcNow).TotalMinutes)))</bdi> دقیقه باقی‌مانده (در زمان بارگذاری صفحه)</p>
-            <p class="cart-checkout-note">این سفارش فقط آزمایشی است؛ هیچ پرداخت، ارسال یا فاکتور واقعی وجود ندارد.</p>
+            <p>زمان ثبت: <bdi>@CustomerOrderPresentation.LocalDate(o.CreatedUtc)</bdi> (ایران)</p>
             @if(active)
             {
-                <form method="post" asp-page-handler="Cancel" asp-antiforgery="true" class="order-cancel"><button type="submit" class="address-action address-danger">لغو سفارش و آزادسازی رزرو</button></form>
+                <p class="customer-reservation-clock" data-reservation-clock data-expires="@CustomerOrderPresentation.UtcIso(o.ExpiresUtc)" data-server-now="@CustomerOrderPresentation.UtcIso(now)">مهلت رزرو: <bdi data-reservation-remaining>@CustomerOrderPresentation.Remaining(o.ExpiresUtc,now)</bdi><span data-reservation-ended hidden role="status">مهلت به پایان رسیده؛ وضعیت را دوباره بررسی کنید.</span></p>
             }
+            else if(o.Status==OrderStatus.Reserved){<p class="cart-checkout-note">مهلت رزرو به پایان رسیده؛ وضعیت را تازه‌سازی کنید.</p>}
+            @if(o.IsRehearsal){<p class="cart-checkout-note">این سفارش فقط آزمایشی است؛ هیچ پرداخت، ارسال یا فاکتور واقعی وجود ندارد.</p>}
+            @if(Model.Detail.CanCancel)
+            {
+                @if(Model.ConfirmCancel)
+                {
+                    <section class="order-cancel-confirm" aria-labelledby="cancel-confirm-title">
+                        <h3 id="cancel-confirm-title">سفارش لغو شود؟</h3><p>رزرو آزاد می‌شود و این سفارش قابل بازگشت نیست.</p>
+                        <form method="post" asp-page-handler="Cancel" asp-route-number="@o.Number" asp-antiforgery="true" class="order-cancel">
+                            <button type="submit" class="address-action address-danger">تأیید لغو سفارش آزمایشی</button>
+                        </form>
+                        <a class="address-action" asp-page="/OrderReceipt" asp-route-number="@o.Number">انصراف</a>
+                    </section>
+                }
+                else{<a class="address-action address-danger" asp-page="/OrderReceipt" asp-route-number="@o.Number" asp-route-confirmCancel="true">لغو سفارش و آزادسازی رزرو</a>}
+            }
+            <a class="address-action" asp-page="/Customer/Orders">سفارش‌های من</a>
             <a class="address-action" href="/cart">بازگشت به سبد خرید</a>
         </section>
-        <section class="cart-glass-panel order-summary"><h2>اقلام ثبت‌شده</h2>
+        <section class="cart-glass-panel order-summary" aria-labelledby="order-items-title"><h2 id="order-items-title">اقلام ثبت‌شده</h2>
             @foreach(var i in o.Items.OrderBy(x=>x.ProductVariantId))
             {
-                <div class="order-summary-line"><div><strong>@i.ProductName</strong><small>@i.VariantLabel · <bdi>@i.Sku</bdi> · @Number(i.Quantity) عدد</small></div><partial name="_PriceDisplay" model="i.TotalIrr"/></div>
+                <div class="order-summary-line"><div><strong>@i.ProductName</strong><small>@i.VariantLabel · <bdi>@i.Sku</bdi> · @Number(i.Quantity) عدد</small><small>قیمت هر واحد: <partial name="_PriceDisplay" model="i.UnitIrr"/></small></div><partial name="_PriceDisplay" model="i.TotalIrr"/></div>
             }
             <dl class="cart-totals"><div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
                 @if(o.DiscountIrr>0){<div><dt>تخفیف</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>}
@@ -37,4 +54,19 @@
                 <div class="cart-total-final"><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div></dl>
         </section>
     </div>
+    <section class="cart-glass-panel customer-order-history" aria-labelledby="order-history-title">
+        <h2 id="order-history-title">مسیر و تاریخچه سفارش</h2>
+        @if(Model.Detail.History.Count==0){<p>هنوز تاریخچه‌ای برای این سفارش ثبت نشده است.</p>}
+        else
+        {
+            <ol>
+            @foreach(var h in Model.Detail.History)
+            {
+                <li data-customer-order-event="@h.ToStatus"><span class="customer-history-dot" aria-hidden="true"></span><div><strong>@OrderPresentation.StatusLabel(h.ToStatus,o.IsRehearsal)</strong><p>@CustomerOrderPresentation.EventLabel(h)</p><time datetime="@CustomerOrderPresentation.UtcIso(h.RecordedUtc)">@CustomerOrderPresentation.LocalDate(h.RecordedUtc) (ایران)</time></div></li>
+            }
+            </ol>
+        }
+        @if(o.IsRehearsal){<p class="cart-checkout-note">رهگیری ارسال پس از راه‌اندازی سفارش و ارسال واقعی اضافه خواهد شد.</p>}
+    </section>
 </section>
+<script src="~/customer-reservation.js" asp-append-version="true" defer></script>

@@ -75,6 +75,18 @@ internal static class OrderSqlChecks
             if(await db.InventoryTransactions.Where(t=>t.TransactionType=="OrderSale"&&t.Reference=="008D|"+number).SumAsync(t=>t.QuantityDelta)!=-2)throw new InvalidOperationException("Missing or repeated sale ledger");
             Console.WriteLine("PASS: exact verified test amount, one physical deduction, release and idempotent internal receipt (no payment provider)");
         }
+        else if(mode=="customer-history")
+        {
+            var order=await db.Orders.AsNoTracking().FirstAsync(o=>o.IsRehearsal);
+            var service=new CustomerOrderService(db,policy,settings);
+            var own=await service.ReadAsync(order.CustomerId,order.Number,default);
+            if(own is null||own.History.Count!=2)throw new InvalidOperationException("Rehearsal owner history unavailable");
+            if(await service.ReadAsync(-1,order.Number,default) is not null)throw new InvalidOperationException("Invalid owner read");
+            env.EnvironmentName="Production";
+            if(await service.ReadAsync(order.CustomerId,order.Number,default) is not null||(await service.ListAsync(order.CustomerId,null,1,default))?.Total!=0)
+                throw new InvalidOperationException("Rehearsal history visible in production");
+            Console.WriteLine("PASS: named rehearsal history reads allowed, production and foreign owners excluded");
+        }
         else if(mode=="history")
         {
             var orders=await db.Orders.AsNoTracking().ToListAsync();

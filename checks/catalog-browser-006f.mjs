@@ -121,6 +121,20 @@ try{
         await click('.order-summary button[type="submit"]');await eventually(()=>evaluate("location.pathname.startsWith('/cart/order/')&&document.querySelector('[data-order-status]')?.dataset.orderStatus==='Reserved'"),'actual reserved receipt');
         await layout('order-receipt-mobile',390);await viewport(1440,900);await layout('order-receipt-desktop',1440);
         const receiptUrl=await evaluate("location.pathname"),orderNumber=await evaluate("document.querySelector('[data-order-number]').dataset.orderNumber");
+        const clockBefore=await evaluate("document.querySelector('[data-reservation-remaining]').textContent");
+        await eventually(()=>evaluate("document.querySelector('[data-reservation-remaining]').textContent!=="+JSON.stringify(clockBefore)),'real server expiry countdown ticks');
+        await navigate('/customer');await click('a[href="/customer/orders"]');
+        await eventually(()=>evaluate("location.pathname==='/customer/orders'&&!!document.querySelector('[data-customer-order-number]')"),'profile link to actual order history');
+        for(const width of [1440,390]){
+            await viewport(width,width<600?844:900);await layout('customer-orders-'+width,width);
+            assert.equal(await evaluate("document.querySelector('[data-customer-order-count]').dataset.customerOrderCount"),'1');
+        }
+        await click('.customer-order-card a.address-action');await eventually(()=>evaluate("location.pathname.startsWith('/cart/order/')&&!!document.querySelector('[data-customer-order-event=Reserved]')"),'history receipt from account');
+        await click('a[href*="confirmCancel"]');await eventually(()=>evaluate("!!document.querySelector('#cancel-confirm-title')"),'customer cancellation read-only confirmation');
+        await layout('customer-cancel-confirm-mobile',390);
+        await click('.order-cancel-confirm a.address-action');await eventually(()=>evaluate("document.querySelector('[data-order-status]').dataset.orderStatus==='Reserved'&&!document.querySelector('#cancel-confirm-title')"),'customer cancellation dismissed');
+        await viewport(1440,900);
+
         // Admin and customer cookies remain separate; the admin uses the real
         // protected list/detail and the shared native confirmation dialog.
         await navigate('/account/login');
@@ -147,6 +161,12 @@ try{
         await layout('admin-order-cancelled',1440,true);
         await navigate(receiptUrl);await eventually(()=>evaluate("document.querySelector('[data-order-status]')?.dataset.orderStatus==='Cancelled'"),'customer sees administrative cancellation');
         console.log('PASS: 008-E actual admin desktop/mobile list/detail, native confirmation dismiss/accept, audit and customer-visible cancellation');
+        assert.ok(await evaluate("!!document.querySelector('[data-customer-order-event=Cancelled]')&&!document.querySelector('#cancel-confirm-title')"));
+        assert.ok(await evaluate("!document.body.textContent.includes('CI browser administrator cancellation')"),'internal cancellation reason not displayed');
+        await navigate('/customer/orders?status=cancelled');await layout('customer-orders-cancelled',1440);
+        assert.equal(await evaluate("document.querySelector('[data-customer-order-status]').dataset.customerOrderStatus"),'Cancelled');
+        console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
+
 
         console.log('PASS: responsive actual browser rehearsal checkout, receipt, cancellation and shared glass header');
     } else if(process.argv.includes('--home-preview')){

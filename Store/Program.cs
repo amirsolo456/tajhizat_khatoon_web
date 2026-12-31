@@ -124,6 +124,7 @@ builder.Services.AddScoped<OrderCheckoutToken>();
 builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<OrderLifecycleService>();
 builder.Services.AddScoped<OrderAdminService>();
+builder.Services.AddScoped<CustomerOrderService>();
 builder.Services.AddHostedService<OrderExpiryWorker>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();

@@ -13,6 +13,7 @@
         @if(!Model.ShowForm && Model.ConfirmDelete is null && Model.Addresses.Count<Store.Services.CustomerAddressService.MaximumAddresses)
         {<a asp-page="/Customer/Addresses" asp-route-add="true" class="address-action address-primary">+ افزودن آدرس</a>}
     </div>
+    <partial name="_CustomerAccountNav" model='new string("addresses")'/>
     @if(Model.Notice is not null){<p class="address-message" role="status">@Model.Notice</p>}
     @if(Model.Error is not null){<p class="address-message address-error" role="alert">@Model.Error</p>}
     @if(Model.ConfirmDelete is {} deleting)
