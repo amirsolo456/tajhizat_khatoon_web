@@ -64,6 +64,8 @@ try {
   Write-Host ('PASS bad reviewed-helper guard: '+$script)
  }
 }catch{
+ if($null -ne $tarProcess -and $tarProcess.HasExited){Write-Host ('Synthetic tar exit=' + $tarProcess.ExitCode);try{Write-Host ('Synthetic tar stderr=' + $tarError.GetAwaiter().GetResult())}catch{}}
+ if($null -ne $process -and $process.HasExited){Write-Host ('Synthetic age exit=' + $process.ExitCode);try{Write-Host ('Synthetic age stderr=' + $stderr.GetAwaiter().GetResult())}catch{}}
  Write-Host ('Synthetic failure exact type=' + $_.Exception.GetType().FullName + ' line=' + $_.InvocationInfo.ScriptLineNumber + ' message=' + $_.Exception.Message)
  throw
 }finally{
