@@ -12,7 +12,7 @@ param(
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-F0-9]{64}$')][string]$ApprovedRecipientFileSha256
 )
 $ErrorActionPreference='Stop'
-$stage='Prerequisites';$mutex=$null;$process=$null;$tarProcess=$null;$listFile=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
+$stage='Prerequisites';$mutex=$null;$process=$null;$cipherStage=$null;$indexPath=$null;$indexCreated=$false;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  if((Get-FileHash -LiteralPath $ExactBackupHelper -Algorithm SHA256).Hash -cne '9E36FBC470A91C6A109E911F5BE96F0FDA35383289017F152C615B5FAEE39754'){throw 'Exact reviewed backup helper required'}
  . $ExactBackupHelper
@@ -42,15 +42,39 @@ try {
  $bytes=[decimal]0
  foreach($entry in $entries){$bytes+=(Get-Item -LiteralPath (Get-KhatoonFilePath $bundle ([string]$entry.Path))).Length}
  Assert-KhatoonCapacity $outRoot ($bytes+64MB)
- $name=(Split-Path -Leaf $bundle)+'_'+[Guid]::NewGuid().ToString('N')+'.tar.age'
+ $name=(Split-Path -Leaf $bundle)+'_'+[Guid]::NewGuid().ToString('N')+'.encrypted.zip'
  $final=Join-Path $outRoot $name;$partial=$final+'.partial'
  if((Test-Path -LiteralPath $partial) -or (Test-Path -LiteralPath $final)){throw 'Unique output collision'}
- $stage='EncryptStream'
- $tarExe=Join-Path $env:SystemRoot 'System32\tar.exe'
- if(!(Test-Path -LiteralPath $tarExe -PathType Leaf)){throw 'Windows system tar unavailable'}
- Assert-KhatoonPathChain $tarExe
- if($entries.Count -gt 2000){throw 'Too many input files for reviewed held-handle export'}
- $names=[Collections.Generic.List[string]]::new()
+ $stage='EncryptEachFile'
+ Add-Type -AssemblyName System.IO.Compression
+ Add-Type -AssemblyName System.IO.Compression.FileSystem
+ if($entries.Count -gt 2000){throw 'Too many input files for reviewed export'}
+ $cipherStage=$partial+'.cipher'
+ if(Test-Path -LiteralPath $cipherStage){throw 'Unique ciphertext staging collision'}
+ $null=New-Item -ItemType Directory -Path $cipherStage
+ Assert-KhatoonPathChain $cipherStage;Assert-KhatoonPrivateAcl $cipherStage
+ $index=[Collections.Generic.List[object]]::new();$cipherHashes=@{};$number=0
+ function Encrypt-One([string]$Source,[string]$Cipher){
+   if(Test-Path -LiteralPath $Cipher){throw 'Unique ciphertext collision'}
+   $psi=[Diagnostics.ProcessStartInfo]::new()
+   $psi.FileName=$AgeExe;$psi.Arguments='-r '+$recipient+' -o "'+$Cipher+'" "'+$Source+'"'
+   $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true;$psi.RedirectStandardError=$true
+   $psi.EnvironmentVariables['AGE_PQC_REQUIRED']='YES'
+   $child=[Diagnostics.Process]::Start($psi)
+   if($null -eq $child){throw 'Encryption subprocess missing'}
+   try{
+     $stderr=$child.StandardError.ReadToEndAsync()
+     if(!$child.WaitForExit(600000)){throw 'Encryption timed out'}
+     $null=$stderr.GetAwaiter().GetResult()
+     if($child.ExitCode -ne 0){throw 'Encryption failed'}
+   }finally{try{if(!$child.HasExited){$child.Kill();$child.WaitForExit()}}catch{};$child.Dispose()}
+   Assert-KhatoonPathChain $Cipher;Assert-KhatoonPrivateAcl $Cipher
+   if((Get-Item -LiteralPath $Cipher).Length -le 0){throw 'Encrypted file missing'}
+   $inspection=@(& $AgeInspectExe --json $Cipher 2>&1)
+   if($LASTEXITCODE -ne 0){throw 'Ciphertext inspection failed'}
+   $shape=($inspection -join "`n") | ConvertFrom-Json
+   if($shape.version -cne 'age-encryption.org/v1' -or $shape.postquantum -cne 'yes' -or @($shape.stanza_types).Count -ne 1 -or $shape.stanza_types[0] -cne 'mlkem768x25519'){throw 'Unexpected encryption format'}
+ }
  foreach($entry in $entries){
    $relative=[string]$entry.Path
    if($relative -cnotmatch '^(?:manifest\.json|COMPLETE|database\.bak|media/(?:[a-f0-9]{32}(?:-thumb)?\.webp|videos/[a-f0-9]{32}(?:\.mp4|-poster\.png)))$'){throw 'Unexpected portable input filename'}
@@ -61,49 +85,39 @@ try {
    $sha=[Security.Cryptography.SHA256]::Create()
    try{$actual=[BitConverter]::ToString($sha.ComputeHash($sourceStream)).Replace('-','')}finally{$sha.Dispose()}
    if($actual -cne [string]$entry.Sha256){throw 'Source digest changed'}
-   $names.Add($relative)
+   $number++;$name=$number.ToString('D6')+'.age'
+   $cipher=Join-Path $cipherStage $name
+   Encrypt-One $source $cipher
+   $cipherHash=Get-KhatoonHash $cipher;$cipherHashes.Add($name,$cipherHash)
+   $index.Add([ordered]@{File=$name;Path=$relative;PlainSha256=$actual;PlainLength=$sourceStream.Length;CipherSha256=$cipherHash})
  }
- $psi=[Diagnostics.ProcessStartInfo]::new()
- $psi.FileName=$AgeExe
- # Recipient is public, never the owner's private identity. No shell is invoked.
- $psi.Arguments='-r '+$recipient+' -o "'+$partial+'"'
- $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
- $psi.RedirectStandardInput=$true;$psi.RedirectStandardError=$true
- $psi.EnvironmentVariables['AGE_PQC_REQUIRED']='YES'
- $process=[Diagnostics.Process]::Start($psi)
- if($null -eq $process){throw 'Encryption process did not start'}
- $stderr=$process.StandardError.ReadToEndAsync()
- # Windows .NET Framework ZipArchive requires seeking at teardown. Use trusted
- # system bsdtar as a binary producer instead; no plaintext archive is created.
- $tpsi=[Diagnostics.ProcessStartInfo]::new()
- # Windows bsdtar's -T - stdin mode is unreliable; provide a private
- # ASCII metadata-only filename list (never plaintext backup data).
- $listFile=$partial+'.names'
- $listing=[Text.Encoding]::ASCII.GetBytes(($names -join "`n")+"`n")
- $listStream=[IO.File]::Open($listFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
- try{$listStream.Write($listing,0,$listing.Length);$listStream.Flush($true)}finally{$listStream.Dispose()}
- Assert-KhatoonPathChain $listFile;Assert-KhatoonPrivateAcl $listFile
- $tpsi.FileName=$tarExe;$tpsi.Arguments='-cf - -C "'+$bundle+'" -T "'+$listFile+'"'
- $tpsi.UseShellExecute=$false;$tpsi.CreateNoWindow=$true
- $tpsi.RedirectStandardInput=$false;$tpsi.RedirectStandardOutput=$true;$tpsi.RedirectStandardError=$true
- $tarProcess=[Diagnostics.Process]::Start($tpsi)
- if($null -eq $tarProcess){throw 'Archive process did not start'}
- $tarError=$tarProcess.StandardError.ReadToEndAsync()
- $tarProcess.StandardOutput.BaseStream.CopyTo($process.StandardInput.BaseStream)
- $process.StandardInput.BaseStream.Close()
- if(!$tarProcess.WaitForExit(600000) -or !$process.WaitForExit(600000)){throw 'Archive/encryption timeout'}
- $null=$tarError.GetAwaiter().GetResult();$null=$stderr.GetAwaiter().GetResult()
- if($tarProcess.ExitCode -ne 0 -or $process.ExitCode -ne 0){throw 'Archive/encryption failed'}
- $tarProcess.Dispose();$tarProcess=$null
- [IO.File]::Delete($listFile);$listFile=$null
- $process.Dispose();$process=$null
+ # Index is metadata only (no customer data or secrets), stored temporarily in
+ # the same private root. Encrypt it before assembling the ciphertext-only ZIP.
+ $indexPath=Join-Path $outRoot ([Guid]::NewGuid().ToString('N')+'.index.partial')
+ $indexText=[ordered]@{Format='KhatoonEncryptedBackup.v1';Files=@($index.ToArray())}|ConvertTo-Json -Depth 6 -Compress
+ $bytes=[Text.Encoding]::UTF8.GetBytes($indexText)
+ $f=[IO.File]::Open($indexPath,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None);$indexCreated=$true
+ try{$f.Write($bytes,0,$bytes.Length);$f.Flush($true)}finally{$f.Dispose()}
+ Assert-KhatoonPathChain $indexPath;Assert-KhatoonPrivateAcl $indexPath
+ $encryptedIndex=Join-Path $cipherStage 'index.age';Encrypt-One $indexPath $encryptedIndex
+ $cipherHashes.Add('index.age',(Get-KhatoonHash $encryptedIndex))
+ [IO.File]::Delete($indexPath);$indexCreated=$false;$indexPath=$null
+ # Seekable ZIP contains only age ciphertext files. No plaintext archive exists.
+ [IO.Compression.ZipFile]::CreateFromDirectory($cipherStage,$partial,[IO.Compression.CompressionLevel]::NoCompression,$false)
+ $zip=[IO.Compression.ZipFile]::OpenRead($partial)
+ try{
+   if($zip.Entries.Count -ne $cipherHashes.Count){throw 'Unexpected ciphertext ZIP inventory'}
+   $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+   foreach($z in $zip.Entries){
+     if(!$cipherHashes.ContainsKey($z.FullName) -or !$seen.Add($z.FullName)){throw 'Unexpected ciphertext member'}
+     $zs=$z.Open();try{$sha=[Security.Cryptography.SHA256]::Create();try{$actual=[BitConverter]::ToString($sha.ComputeHash($zs)).Replace('-','')}finally{$sha.Dispose()};if($actual -cne $cipherHashes[$z.FullName]){throw 'Ciphertext member digest mismatch'}}finally{$zs.Dispose()}
+   }
+ }finally{$zip.Dispose()}
+ foreach($name in $cipherHashes.Keys){[IO.File]::Delete((Join-Path $cipherStage $name))}
+ [IO.Directory]::Delete($cipherStage,$false);$cipherStage=$null
  Assert-KhatoonPathChain $partial;Assert-KhatoonPrivateAcl $partial
  if((Get-Item -LiteralPath $partial).Length -le 0){throw 'Encrypted transport empty'}
  $stage='VerifyCipherAndSource'
- $inspection=@(& $AgeInspectExe --json $partial 2>&1)
- if($LASTEXITCODE -ne 0){throw 'Ciphertext inspection failed'}
- $shape=($inspection -join "`n") | ConvertFrom-Json
- if($shape.version -cne 'age-encryption.org/v1' -or $shape.postquantum -cne 'yes' -or @($shape.stanza_types).Count -ne 1 -or $shape.stanza_types[0] -cne 'mlkem768x25519'){throw 'Unexpected encryption format'}
  $null=Read-KhatoonManifest $bundle '.\SQLEXPRESS' 'KhatoonEquipmentDb' $server
  $digest=Get-KhatoonHash $partial
  [IO.File]::Move($partial,$final)
@@ -115,8 +129,7 @@ try {
  exit 1
 } finally {
  foreach($h in $held){try{$h.Dispose()}catch{}}
- if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
- if($null -ne $listFile){try{[IO.File]::Delete($listFile)}catch{}}
+ if($indexCreated -and $null -ne $indexPath){try{[IO.File]::Delete($indexPath)}catch{}}
  if($null -ne $mutex){Close-KhatoonMutex $mutex}
 }

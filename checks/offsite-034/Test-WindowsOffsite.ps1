@@ -8,7 +8,7 @@ foreach($p in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'){
 }
 $root=Join-Path $env:RUNNER_TEMP ('KhatoonOffsiteCI-'+[Guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
-$process=$null;$tarProcess=$null;$listFile=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
+$process=$null;$cipherStage=$null;$indexPath=$null;$indexCreated=$false;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  $download=Join-Path $root 'age.zip'
  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip' -OutFile $download
@@ -29,30 +29,35 @@ try {
  $entries=@(Get-ChildItem -LiteralPath $bundle -File -Recurse | ForEach-Object {[pscustomobject]@{Path=$_.FullName.Substring($bundle.Length+1).Replace('\','/');Sha256=(Get-FileHash $_.FullName).Hash}})
  # Use actual encryption implementation, extracted solely from checked-in operator wrapper.
  # Production helper path/SQL/ACL guards are not bypassed in the wrapper itself.
- $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'New-KhatoonEncryptedOffsiteCopy.ps1'));$start=$source.IndexOf(' $tarExe=Join-Path');$end=$source.IndexOf(' $process.Dispose();$process=$null',$start)
+ $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'New-KhatoonEncryptedOffsiteCopy.ps1'));$start=$source.IndexOf(" `$stage='EncryptEachFile'");$end=$source.IndexOf(" `$stage='VerifyCipherAndSource'",$start)
  if($start -lt 0 -or $end -le $start){throw 'Exact tested source block unavailable'}
- $block=[scriptblock]::Create($source.Substring($start,$end-$start+' $process.Dispose();$process=$null'.Length))
+ $block=[scriptblock]::Create($source.Substring($start,$end-$start))
  function Get-KhatoonFilePath($r,$rel){$p=[IO.Path]::GetFullPath((Join-Path $r $rel));if(!$p.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture escape'};return $p}
  function Assert-KhatoonPathChain($p){if((Get-Item -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Fixture reparse'}}
- function Assert-KhatoonPrivateAcl($p){if(-not $p.StartsWith($bundle+'\',[StringComparison]::OrdinalIgnoreCase) -and $p -cne ($partial+'.names')){throw 'Fixture path mismatch'}}
+ function Assert-KhatoonPrivateAcl($p){if(-not $p.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture path mismatch'}}
+ function Get-KhatoonHash($p){(Get-FileHash -LiteralPath $p).Hash}
  Add-Type -AssemblyName System.IO.Compression
  Add-Type -AssemblyName System.IO.Compression.FileSystem
- $partial=Join-Path $outRoot 'synthetic.tar.age.partial';. $block
+ $AgeInspectExe=$Inspect
+ $partial=Join-Path $outRoot 'synthetic.encrypted.zip.partial';. $block
  if(@(Get-ChildItem $outRoot -Force).Count -ne 1 -or !(Test-Path -LiteralPath $partial)){throw 'Unexpected plaintext output'}
- $format=((& $Inspect --json $partial) -join "`n")|ConvertFrom-Json
- if($LASTEXITCODE -ne 0 -or $format.postquantum -cne 'yes' -or $format.stanza_types[0] -cne 'mlkem768x25519'){throw 'Unexpected PQ cipher'}
- $restore=Join-Path $root 'verified-restore.tar';& $AgeExe -d -i $key -o $restore $partial
- if($LASTEXITCODE -ne 0){throw 'Synthetic decrypt failed'}
  $restoredRoot=Join-Path $root 'restored';$null=New-Item -ItemType Directory $restoredRoot
- $tar=Join-Path $env:SystemRoot 'System32\tar.exe'
- & $tar -xf $restore -C $restoredRoot
- if($LASTEXITCODE -ne 0){throw 'Synthetic restore tar extraction failed'}
- $restoredFiles=@(Get-ChildItem -LiteralPath $restoredRoot -File -Recurse)
- if($restoredFiles.Count -ne $entries.Count){throw 'TAR entry count'}
- foreach($entry in $entries){$f=Join-Path $restoredRoot $entry.Path;if(!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileHash $f).Hash -cne $entry.Sha256){throw 'Entry hash mismatch'}}
- Write-Host 'PASS actual Windows wrapper encryption block: trusted system tar through age stdin, only ciphertext on source, authenticated restore matches every entry'
- $bad=Join-Path $root 'corrupt.age';$bits=[IO.File]::ReadAllBytes($partial);$bits[$bits.Length-20]=$bits[$bits.Length-20] -bxor 1;[IO.File]::WriteAllBytes($bad,$bits)
- $old=$ErrorActionPreference;$ErrorActionPreference='Continue';try{& $AgeExe -d -i $key -o (Join-Path $root 'rejected.zip') $bad 2>$null;$exit=$LASTEXITCODE}finally{$ErrorActionPreference=$old}
+ $encryptedRoot=Join-Path $root 'encrypted-restored';[IO.Compression.ZipFile]::ExtractToDirectory($partial,$encryptedRoot)
+ $indexRestore=Join-Path $restoredRoot 'index.json';& $AgeExe -d -i $key -o $indexRestore (Join-Path $encryptedRoot 'index.age')
+ if($LASTEXITCODE -ne 0){throw 'Index decryption failed'}
+ $i=[IO.File]::ReadAllText($indexRestore)|ConvertFrom-Json
+ if($i.Format -cne 'KhatoonEncryptedBackup.v1' -or @($i.Files).Count -ne $entries.Count -or @(Get-ChildItem -LiteralPath $encryptedRoot -File).Count -ne ($entries.Count+1)){throw 'Authenticated index inventory mismatch'}
+ foreach($record in $i.Files){
+  $cipher=Join-Path $encryptedRoot $record.File
+  if((Get-FileHash $cipher).Hash -cne $record.CipherSha256){throw 'Cipher member hash mismatch'}
+  $plain=Join-Path $restoredRoot $record.Path
+  $null=New-Item -ItemType Directory ([IO.Path]::GetDirectoryName($plain)) -Force
+  & $AgeExe -d -i $key -o $plain $cipher
+  if($LASTEXITCODE -ne 0 -or (Get-FileHash $plain).Hash -cne $record.PlainSha256 -or (Get-Item $plain).Length -ne $record.PlainLength -or (Get-FileHash (Join-Path $bundle $record.Path)).Hash -cne $record.PlainSha256){throw 'Restored plain member mismatch'}
+ }
+ Write-Host 'PASS actual Windows wrapper: age encrypts each file, authenticated index and ciphertext-only seekable ZIP, exact all-file restored hashes'
+ $bad=Join-Path $root 'corrupt.age';$bits=[IO.File]::ReadAllBytes((Join-Path $encryptedRoot '000001.age'));$bits[$bits.Length-20]=$bits[$bits.Length-20] -bxor 1;[IO.File]::WriteAllBytes($bad,$bits)
+ $old=$ErrorActionPreference;$ErrorActionPreference='Continue';try{& $AgeExe -d -i $key -o (Join-Path $root 'rejected.bin') $bad 2>$null;$exit=$LASTEXITCODE}finally{$ErrorActionPreference=$old}
  if($exit -eq 0){throw 'Tampered ciphertext accepted'};Write-Host 'PASS tampered ciphertext refused'
  # Exercise public wrapper prerequisite guards with synthetic inputs; no SQL or provider connection.
  foreach($script in @('New-KhatoonEncryptedOffsiteCopy.ps1','Review-V3-Policy.ps1','Enable-ReviewedPrivatePilot.ps1','ReadOnly-PostDeployPayment.ps1')){
@@ -64,14 +69,11 @@ try {
   Write-Host ('PASS bad reviewed-helper guard: '+$script)
  }
 }catch{
- if($null -ne $tarProcess -and $tarProcess.HasExited){Write-Host ('Synthetic tar exit=' + $tarProcess.ExitCode);try{$msg=$tarError.GetAwaiter().GetResult();Write-Host ('Synthetic tar category=' + $(if($msg -match 'No such file'){ 'Missing path' }elseif($msg -match 'Permission denied'){ 'Access denied' }else{'Other error'}))}catch{}}
  if($null -ne $process -and $process.HasExited){Write-Host ('Synthetic age exit=' + $process.ExitCode);try{Write-Host ('Synthetic age stderr=' + $stderr.GetAwaiter().GetResult())}catch{}}
  Write-Host ('Synthetic failure exact type=' + $_.Exception.GetType().FullName + ' line=' + $_.InvocationInfo.ScriptLineNumber + ' message=' + $_.Exception.Message)
  throw
 }finally{
  foreach($h in $held){try{$h.Dispose()}catch{}}
- if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
- if($null -ne $listFile){try{[IO.File]::Delete($listFile)}catch{}}
  if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
 }
