@@ -934,6 +934,15 @@ try{
     await evaluate("document.querySelector('[data-product-panel] form').requestSubmit()");
     await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')"),'editor POST stays in workspace');
     await navigate('/admin/media/product/'+id);await layout('admin-media-desktop',1366,true);
+    await navigate('/admin/inventory/warehouses');await layout('admin-warehouse-actions-desktop',1366,true);
+    assert.ok(await evaluate(`(()=>{
+        const rows=[...document.querySelectorAll('tr[data-warehouse-id] .admin-row-actions')];
+        const row=rows.find(r=>r.querySelector('a.admin-button')&&r.querySelector('form button.admin-button'));
+        if(!row)return false;
+        const boxes=[...row.querySelectorAll('.admin-button')].map(b=>b.getBoundingClientRect());
+        return boxes.every(b=>Math.abs(b.top-boxes[0].top)<2&&Math.abs(b.height-boxes[0].height)<2);
+    })()`),'warehouse links and form actions align on one desktop row');
+
     await viewport(390,844);
     await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);await checkFilterGrid(true);
     await navigate('/admin/products/edit/'+id);await layout('admin-editor-mobile',390,true);
@@ -946,6 +955,7 @@ try{
     await productTab('media','#detail-gallery');await layout('admin-media-tab-mobile',390,true);
     await navigate('/admin/media/product/'+id);await layout('admin-media-mobile',390,true);
     await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
+    await navigate('/admin/inventory/warehouses');await layout('admin-warehouse-actions-mobile',390,true);
     await navigate('/');await layout('store-mobile',390);
     await navigate('/products');await layout('store-catalog-mobile',390);
     async function checkCards(width) {

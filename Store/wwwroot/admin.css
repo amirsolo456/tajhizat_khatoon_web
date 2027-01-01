@@ -363,6 +363,10 @@
 .admin-shell .admin-sidebar form,.admin-shell .admin-row-actions form,.admin-shell .admin-modal form,.admin-shell .admin-review-actions,.admin-shell .admin-table form{background:transparent}
 .admin-shell .admin-review-actions{padding:10px 0 0;max-width:none}
 .admin-shell .admin-table form:not(.admin-form){max-width:none;gap:8px;flex-wrap:wrap;padding:6px 0}
+/* Table actions mix links with single-button forms. Equalize their vertical box; retain wrapping on narrow screens. */
+.admin-shell .admin-table .admin-row-actions{align-items:center}
+.admin-shell .admin-table .admin-row-actions > form:not(.admin-form){padding:0;margin:0;align-items:center}
+.admin-shell .admin-table .admin-row-actions > .admin-button,.admin-shell .admin-table .admin-row-actions > form > .admin-button{align-self:center;white-space:nowrap}
 .admin-shell .admin-content .admin-filter-bar{max-width:none;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--admin-surface);color:var(--admin-text);border:1px solid var(--admin-edge);border-radius:12px;padding:12px}
 .admin-shell .admin-content .admin-filter-bar :is(input,select){flex:1 1 200px;min-height:44px}
 .admin-shell :is(.admin-status,.admin-badge,.status){display:inline-block;background:#253e2b;border:1px solid #6f9c76;color:#bcf5c7;border-radius:999px;font-size:.81rem;font-weight:650;padding:5px 10px;line-height:1.5}
