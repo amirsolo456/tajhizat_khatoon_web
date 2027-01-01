@@ -10,6 +10,25 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
+// Local operator command only: no web route, migrations, writes, OTP, or
+// payment transport. Review the exact exported IRR data against business records
+// before approving its digest in separate protected production configuration.
+if(args.Length==1&&args[0]=="--review-payment-prices")
+{
+    var cli=WebApplication.CreateBuilder(Array.Empty<string>());
+    var options=new DbContextOptionsBuilder<KhatoonDbContext>()
+        .UseSqlServer(cli.Configuration.GetConnectionString("KhatoonEquipmentDb")).Options;
+    await using var db=new KhatoonDbContext(options);
+    if((await db.Database.GetPendingMigrationsAsync()).Any())
+        throw new InvalidOperationException("Review requires the exact current database schema.");
+    await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+    var review=await ApprovedPricePolicy.CaptureAsync(db,CancellationToken.None);
+    await transaction.CommitAsync();
+    Console.WriteLine(System.Text.Encoding.UTF8.GetString(review.Document));
+    Console.WriteLine("APPROVED_PRICING_DIGEST="+review.Digest);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Hosting request logs include query strings (gateway authority). Disable info-level request logging.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);

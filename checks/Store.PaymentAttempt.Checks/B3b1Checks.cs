@@ -85,6 +85,21 @@ internal static class B3b1Checks
             Check(await db.OrderDeliverySnapshots.CountAsync()==0&&await db.DeliveryMethods.CountAsync()==5&&
                 (await db.DeliveryMethods.SingleAsync(x=>x.Id==method.Id)).RowVersion.SequenceEqual(methodRevision),"additive migration preserves populated delivery settings");
             db.ChangeTracker.Clear();
+            string approvedDigest;
+            await using(var policyTx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct))
+            {
+                approvedDigest=(await ApprovedPricePolicy.CaptureAsync(db,ct)).Digest;
+                await policyTx.CommitAsync(ct);
+            }
+            Check(await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"reviewed product and delivery policy matches protected digest");
+            Check(!await ApprovedPricePolicy.MatchesAsync(db,null,ct),"missing independent price policy fails closed");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=1000 WHERE Id={variant.Id}",ct);
+            Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database retail price mutation fails protected policy");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=100000 WHERE Id={variant.Id}",ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.DeliveryMethods SET FeeIrr=1000 WHERE Id={method.Id}",ct);
+            Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database delivery fee mutation fails protected policy");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.DeliveryMethods SET FeeIrr=50000 WHERE Id={method.Id}",ct);
+            Check(await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"same explicitly reviewed business policy accepted despite metadata rowversion change");
             var protection=new EphemeralDataProtectionProvider();
             var env=new Env();
             using var customerServices=new ServiceCollection().AddSingleton<IAuthenticationService>(new Auth(user.Id)).BuildServiceProvider();

@@ -7,7 +7,8 @@ using Store.Data;
 namespace Store.Services;
 
 internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService cart,CartSession session,CartPriceReview prices,
-    DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,Func<KhatoonDbContext,bool> allowed)
+    DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,Func<KhatoonDbContext,bool> allowed,
+    Func<KhatoonDbContext,CancellationToken,Task<bool>>? approvedPolicy=null)
 {
     private Task LockAsync(string key,CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=10000;
@@ -32,7 +33,7 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
     }
     internal async Task<(DeliveryQuoteResult? Quote,string? Token)> PreviewAsync(HttpContext context,long addressId,long methodId,CancellationToken ct)
     {
-        if(!allowed(db))return (null,null);
+        if(!allowed(db)||approvedPolicy is not null&&!await approvedPolicy(db,ct))return (null,null);
         var owner=await session.OwnerAsync(context);
         if(owner?.CustomerId is not long id||!await ActiveCustomerAsync(id,ct))return (null,null);
         var view=await cart.ReadAsync(context,ct);
@@ -66,6 +67,8 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
                     return new(OrderOutcome.Conflict,"درخواست قبلی با اطلاعات تأییدشده مطابقت ندارد.");
                 await tx.CommitAsync(ct);return new(OrderOutcome.Saved,"این درخواست قبلاً ثبت شده است.",prior.Number);
             }
+            if(approvedPolicy is not null&&!await approvedPolicy(db,ct))
+                return new(OrderOutcome.Conflict,"قیمت یا تعرفه ارسال نیاز به تأیید مجدد دارد؛ پرداخت انجام نشد.");
             var view=await cart.ReadAsync(context,ct);
             var snapshot=OrderCheckoutToken.Snapshot(view);
             if(!view.IsCustomer||view.CartId is not long cartId||view.Lines.Count==0||view.Lines.Count>CartService.MaximumLines

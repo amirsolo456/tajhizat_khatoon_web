@@ -163,6 +163,7 @@ internal static class B3b2Checks
             {
                 ["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
                 ["Payments:ActivationConfirmed"]="true",["Payments:CallbackLoggingReviewed"]="true",
+                ["Payments:Integrity:ApprovedPricingDigest"]=new string('A',64),
                 ["ConnectionStrings:KhatoonEquipmentDb"]="Server=fixture-invalid;Database=KhatoonEquipmentDb;Integrated Security=True",
                 ["Payments:Zarinpal:Mode"]="Live",["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com",
                 ["Payments:Zarinpal:CurrentVersion"]=runtimeVersion.ToString("D"),
@@ -175,6 +176,8 @@ internal static class B3b2Checks
             }
             Check(BadConfig(new Env()),"production provider cannot enable in development");
             var prod=new Env{EnvironmentName=Environments.Production};
+            testConfig["Payments:Integrity:ApprovedPricingDigest"]=null;Check(BadConfig(prod),"live initiation rejects missing independent price approval");
+            testConfig["Payments:Integrity:ApprovedPricingDigest"]=new string('A',64);
             testConfig["Payments:EnableReconciliation"]="false";Check(BadConfig(prod),"new initiation requires recovery enabled");
             testConfig["Payments:EnableReconciliation"]="true";testConfig["Payments:CallbackLoggingReviewed"]="false";Check(BadConfig(prod),"operator logging preflight required");
             testConfig["Payments:CallbackLoggingReviewed"]="true";testConfig["Payments:Zarinpal:CallbackOrigin"]="https://example.invalid";Check(BadConfig(prod),"canonical origin required");

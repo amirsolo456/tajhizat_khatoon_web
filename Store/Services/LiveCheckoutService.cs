@@ -14,7 +14,8 @@ public sealed class LiveCheckoutService
         Enabled=runtime.Initiation;
         var access=(ILivePaymentAccess)runtime;
         foundation=new(db,cart,session,prices,new DeliveryCheckoutToken(protection),settings,quotes,delivery,inventory,
-            c=>runtime.Initiation&&access.Allows(c));
+            c=>runtime.Initiation&&access.Allows(c),
+            (c,ct)=>ApprovedPricePolicy.MatchesAsync(c,runtime.ApprovedPricingDigest,ct));
     }
     public Task<(DeliveryQuoteResult? Quote,string? Token)> PreviewAsync(HttpContext context,long addressId,long methodId,CancellationToken ct)
         =>foundation.PreviewAsync(context,addressId,methodId,ct);

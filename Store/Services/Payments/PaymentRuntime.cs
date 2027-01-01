@@ -54,6 +54,7 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
 {
     private readonly Dictionary<Guid,(IDisposable Gateway,OfflinePaymentTransport Binding)> merchants=[];
     private Guid? current;
+    internal string? ApprovedPricingDigest {get;private set;}
     public bool Initiation {get;private set;}
     public bool Reconciliation {get;private set;}
     public bool Configured=>merchants.Count>0;
@@ -79,6 +80,10 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
         if(!environment.IsProduction()||!reconcile||!config.GetValue<bool>("Payments:ActivationConfirmed")||
             !config.GetValue<bool>("Payments:CallbackLoggingReviewed")||!ProductionDb(config.GetConnectionString("KhatoonEquipmentDb")))
             throw new InvalidOperationException("Live payment activation prerequisites are not satisfied.");
+        var expected=config["Payments:Integrity:ApprovedPricingDigest"];
+        if(initiation&&!ApprovedPricePolicy.ValidDigest(expected))
+            throw new InvalidOperationException("An independently reviewed pricing policy is required.");
+        runtime.ApprovedPricingDigest=expected;
         var selectedProvider=config["Payments:Provider"]??"Zarinpal";
         if(selectedProvider is not ("Zarinpal" or "Zibal"))throw new InvalidOperationException("Unknown payment provider.");
         try

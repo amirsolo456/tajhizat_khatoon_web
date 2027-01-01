@@ -118,3 +118,10 @@ OrderCheckoutToken v2 binds a digest of the already-rendered commercial identity
 
 ## Official storefront trust seal
 The footer links to the HTTPS eNAMAD verification endpoint with the owner-issued public identifier and logo code. The required origin referrer is explicit on the link and image. Only cart/customer CSP image sources additionally permit `https://trustseal.enamad.ir`; admin/account restrictions and the script, style, frame and form policies remain unchanged. No external script, secret or database migration is introduced.
+
+## 017 payment amount integrity (under development)
+Production checkout requires a separately reviewed price/delivery policy digest outside SQL.
+Database price changes are not automatically trusted; check the same serializable transaction
+that reads cart pricing. The additional immutable order and receipt seals and server-side
+least-privilege deployment are release gates, not optional substitutes. See
+[phase 017](../phases/017-PAYMENT-INTEGRITY.md).
