@@ -238,6 +238,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/10830197.txt",(HttpContext context,IWebHostEnvironment environment,CancellationToken ct)=>PublicValidationFile.ReadAsync(context,environment,ct));
 app.MapGet("/health/live",()=>Results.Text("live","text/plain; charset=utf-8"));
 app.MapGet("/health/ready",async (StoreReadiness readiness,CancellationToken ct)=>
     await readiness.CheckAsync(ct)?Results.Text("ready","text/plain; charset=utf-8"):
