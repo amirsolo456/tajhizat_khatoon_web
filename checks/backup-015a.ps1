@@ -15,6 +15,7 @@ $media=Join-Path $root 'media'
 $backupScript=Join-Path $repo 'scripts\Backup-KhatoonStore.ps1'
 $verifyScript=Join-Path $repo 'scripts\Test-KhatoonBackup.ps1'
 $fixtureHistory=$script:KhatoonHistory[-1]
+$predecessorHistory=$script:KhatoonHistory[10]
 $cs="Server=$server;Database=$db;Integrated Security=True;Encrypt=False"
 $prior=@{}
 foreach($name in @('ASPNETCORE_ENVIRONMENT','DOTNET_ENVIRONMENT','ConnectionStrings__KhatoonEquipmentDb','Catalog__SeedDemoData','Database__ApplyPendingMigrations','CustomerAuth__Provider')){
@@ -66,10 +67,10 @@ try {
     $env:Database__ApplyPendingMigrations='false'
     $env:CustomerAuth__Provider='Disabled'
     Push-Location $repo
-    try { & dotnet.exe ef database update $fixtureHistory --project Store --startup-project Store --connection $cs; if($LASTEXITCODE -ne 0){throw 'Disposable migration failed.'} }
+    try { & dotnet.exe ef database update $predecessorHistory --project Store --startup-project Store --connection $cs; if($LASTEXITCODE -ne 0){throw 'Disposable migration failed.'} }
     finally {Pop-Location}
-    $hist=@(Get-KhatoonHistory $server $db $true)
-    Assert-CI (($hist -join '|') -ceq ($script:KhatoonHistory -join '|')) 'Fixture history differs.'
+    $predecessor=@(Get-KhatoonHistory $server $db $true)
+    Assert-CI (($predecessor -join '|') -ceq ($script:KhatoonHistory[0..10] -join '|')) 'Predecessor fixture history differs.'
     $seedSql=@'
 INSERT dbo.Categories (Slug,DisplayName,ImageReference,SortOrder,CreatedUtc,ModifiedUtc,IsActive,IsArchived) VALUES ('backup-fixture','CI archived category','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp',1,SYSUTCDATETIME(),SYSUTCDATETIME(),0,1);
 INSERT dbo.Brands (Slug,Name,LogoReference,CreatedUtc,ModifiedUtc,IsActive,IsArchived) VALUES ('backup-fixture','CI archived brand','bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.webp',SYSUTCDATETIME(),SYSUTCDATETIME(),0,1);
@@ -92,6 +93,34 @@ UPDATE dbo.StoreBranding SET LogoReference='eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.web
     Assert-CI ((@(Get-KhatoonMediaReferences $server $db $true) -join '|') -ceq ($expected -join '|')) 'Archive references not complete.'
     $before=@(Invoke-KhatoonSql $server $db $true "SELECT COUNT_BIG(*) AS N FROM dbo.Products;")[0].N
     $backupArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot',$backups,'-MediaRoot',$media,'-AllowDisposableFixture','-ReleaseCommit',('a'*40))
+    # Default/latest, wrong explicit and unreviewed transitional histories are refused.
+    $null=Invoke-CIChild $backupScript $backupArgs $false
+    $null=Invoke-CIChild $backupScript ($backupArgs+@('-ExpectedCurrentMigration',$script:KhatoonHistory[11])) $false
+    $null=Invoke-CIChild $backupScript ($backupArgs+@('-ExpectedCurrentMigration',$script:KhatoonHistory[13])) $false
+    $null=Invoke-CIChild $backupScript ($backupArgs+@('-ExpectedCurrentMigration','UnknownMigration')) $false
+    Assert-CI ((Get-CICompleteCount) -eq 0) 'Wrong prefix produced a verified backup.'
+    $old=Invoke-CIChild $backupScript ($backupArgs+@('-ExpectedCurrentMigration',$predecessorHistory)) $true
+    $oldBundle=[string]($old.Lines | Where-Object {$_ -is [string] -and (Test-Path -LiteralPath $_ -PathType Container)} | Select-Object -Last 1)
+    Assert-CI (![string]::IsNullOrWhiteSpace($oldBundle)) 'Predecessor bundle missing.'
+    $oldManifest=Get-Content -LiteralPath (Join-Path $oldBundle 'manifest.json') -Raw | ConvertFrom-Json
+    Assert-CI ((@($oldManifest.MigrationHistory) -join '|') -ceq ($predecessor -join '|')) 'Predecessor manifest mismatch.'
+    Assert-CI ((@($oldManifest.MediaFiles | ForEach-Object {$_.Reference} | Sort-Object) -join '|') -ceq ($expected -join '|')) 'Predecessor bundle omitted media.'
+    $oldVerifyArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot',$backups,'-BundlePath',$oldBundle,'-AllowDisposableFixture')
+    $null=Invoke-CIChild $verifyScript $oldVerifyArgs $false
+    $null=Invoke-CIChild $verifyScript ($oldVerifyArgs+@('-ExpectedCurrentMigration',$script:KhatoonHistory[11])) $false
+    $null=Invoke-CIChild $verifyScript ($oldVerifyArgs+@('-ExpectedCurrentMigration',$predecessorHistory)) $true
+    Assert-KhatoonExpectedHistory @(Get-KhatoonHistory $server $db $true) $predecessor
+    Assert-CI (@(Invoke-KhatoonSql $server $db $true "SELECT COUNT_BIG(*) AS N FROM dbo.Products;")[0].N -eq $before) 'Predecessor source data changed.'
+    Write-Host 'PASS: predecessor 11 migration backup and new independently verified restore with real durable media; explicit wrong/default/unknown boundaries refused.'
+    # Advance only our disposable fixture, never downgrade or mutate an existing production DB.
+    Push-Location $repo
+    try { & dotnet.exe ef database update $fixtureHistory --project Store --startup-project Store --connection $cs; if($LASTEXITCODE -ne 0){throw 'Disposable latest migration failed.'} }
+    finally {Pop-Location}
+    $hist=@(Get-KhatoonHistory $server $db $true)
+    Assert-KhatoonExpectedHistory $hist $script:KhatoonHistory
+    Assert-CI ((@(Get-KhatoonMediaReferences $server $db $true) -join '|') -ceq ($expected -join '|')) 'Fixture upgrade changed durable references.'
+    $null=Invoke-CIChild $verifyScript ($oldVerifyArgs+@('-ExpectedCurrentMigration',$predecessorHistory)) $true
+    $null=Invoke-CIChild $backupScript ($backupArgs+@('-ExpectedCurrentMigration',$predecessorHistory)) $false
     $success=Invoke-CIChild $backupScript $backupArgs $true
     $bundle=[string]($success.Lines | Where-Object {$_ -is [string] -and (Test-Path -LiteralPath $_ -PathType Container)} | Select-Object -Last 1)
     Assert-CI (![string]::IsNullOrWhiteSpace($bundle)) 'Backup success bundle missing.'

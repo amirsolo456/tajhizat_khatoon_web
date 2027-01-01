@@ -145,6 +145,21 @@ function Get-KhatoonDatabaseFootprint([string]$SqlInstance,[string]$Database,[bo
     if($rows.Count -ne 1 -or $null -eq $rows[0].AllocatedBytes -or [decimal]$rows[0].AllocatedBytes -le 0 -or [int]$rows[0].UnsupportedFiles -ne 0){throw 'Unsupported source database file layout.'}
     return [decimal]$rows[0].AllocatedBytes
 }
+# Only explicit reviewed boundaries; default release/scheduled backups require the full chain.
+function Get-KhatoonExpectedHistory([string]$ExpectedCurrentMigration) {
+    $last=$script:KhatoonHistory.Count-1
+    if($ExpectedCurrentMigration -ne ''){
+        $last=-1
+        for($i=0;$i -lt $script:KhatoonHistory.Count;$i++){
+            if($script:KhatoonHistory[$i] -ceq $ExpectedCurrentMigration){$last=$i;break}
+        }
+        if(($last+1) -notin @(11,12,13,15,16,17,18,19)){throw 'Expected migration is not an explicitly reviewed boundary.'}
+    }
+    return @($script:KhatoonHistory[0..$last])
+}
+function Assert-KhatoonExpectedHistory([string[]]$Actual,[string[]]$Expected) {
+    if(($Actual -join '|') -cne ($Expected -join '|')){throw 'History differs from the explicit reviewed migration boundary.'}
+}
 function Get-KhatoonHistory([string]$SqlInstance,[string]$Database,[bool]$Fixture) {
     $h=@(Invoke-KhatoonSql $SqlInstance $Database $Fixture 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;' | ForEach-Object {[string]$_.MigrationId})
     if ($h.Count -lt 11 -or $h.Count -gt $script:KhatoonHistory.Count -or $h.Count -eq 14 -or ($h -join '|') -cne ($script:KhatoonHistory[0..($h.Count-1)] -join '|')) { throw 'Unreviewed or incomplete migration chain.' }

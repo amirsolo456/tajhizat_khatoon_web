@@ -7,12 +7,14 @@ param(
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$MediaRoot,
     [ValidatePattern('^[a-f0-9]{40}$')][string]$ReleaseCommit,
+    [ValidateNotNullOrEmpty()][string]$ExpectedCurrentMigration,
     [switch]$AllowDisposableFixture
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'KhatoonBackup.Common.ps1')
 $mutex=$null;$attempt=Get-KhatoonUtc;$statusEnabled=$false;$bundleName=$null;$completed=$false
 try {
+    $expectedHistory=@(Get-KhatoonExpectedHistory $ExpectedCurrentMigration)
     Assert-KhatoonTarget $SqlInstance $Database -AllowDisposableFixture:$AllowDisposableFixture
     $fixture=[bool]$AllowDisposableFixture
     $BackupRoot=Get-KhatoonRoot $BackupRoot $true
@@ -26,6 +28,7 @@ try {
     $server=Get-KhatoonServer $SqlInstance $fixture
     Assert-KhatoonDatabase $SqlInstance $Database $fixture
     $liveHistory=@(Get-KhatoonHistory $SqlInstance $Database $fixture)
+    Assert-KhatoonExpectedHistory $liveHistory $expectedHistory
     $script:KhatoonStage='Capacity'
     # Before backup, reserve space for allocated DB bytes twice: full backup + disposable restore.
     $allocated=Get-KhatoonDatabaseFootprint $SqlInstance $Database $fixture
@@ -50,6 +53,7 @@ try {
     Assert-KhatoonPathChain $file;Assert-KhatoonPrivateAcl $file
     if((Get-Item -LiteralPath $file).Length -le 0){throw 'Empty SQL backup.'}
     $evidence=Invoke-KhatoonRestoredEvidence $SqlInstance $fixture $BackupRoot $file $Database $server
+    Assert-KhatoonExpectedHistory @($evidence.History) $expectedHistory
     if(($evidence.History -join '|') -cne ($liveHistory -join '|')){throw 'Migration history changed during backup.'}
     $script:KhatoonStage='MediaCopy'
     # Derive durable references only from the restored database, never from a later live query.

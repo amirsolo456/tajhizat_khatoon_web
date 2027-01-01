@@ -5,12 +5,14 @@ param(
     [Parameter(Mandatory=$true)][string]$Database,
     [Parameter(Mandatory=$true)][string]$BackupRoot,
     [Parameter(Mandatory=$true)][string]$BundlePath,
+    [ValidateNotNullOrEmpty()][string]$ExpectedCurrentMigration,
     [switch]$AllowDisposableFixture
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'KhatoonBackup.Common.ps1')
 $mutex=$null
 try {
+    $expectedHistory=@(Get-KhatoonExpectedHistory $ExpectedCurrentMigration)
     Assert-KhatoonTarget $SqlInstance $Database -AllowDisposableFixture:$AllowDisposableFixture
     $fixture=[bool]$AllowDisposableFixture
     $BackupRoot=Get-KhatoonRoot $BackupRoot $true
@@ -21,9 +23,11 @@ try {
     $server=Get-KhatoonServer $SqlInstance $fixture
     $script:KhatoonStage='Manifest'
     $m=Read-KhatoonManifest $bundle $SqlInstance $Database $server
+    Assert-KhatoonExpectedHistory @($m.MigrationHistory) $expectedHistory
     $file=Join-Path $bundle 'database.bak'
     # No live production database is opened or restored over; only master and the unique restored copy.
     $evidence=Invoke-KhatoonRestoredEvidence $SqlInstance $fixture $BackupRoot $file $Database $server
+    Assert-KhatoonExpectedHistory @($evidence.History) $expectedHistory
     $script:KhatoonStage='RestoredReferences'
     if((@($evidence.History) -join '|') -cne (@($m.MigrationHistory) -join '|')){throw 'Restored history differs from manifest.'}
     $actual=@($evidence.References | Sort-Object)

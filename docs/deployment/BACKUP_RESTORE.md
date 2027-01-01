@@ -18,9 +18,11 @@ From the reviewed maintenance directory:
 
 Replace instance and directory examples with the real local explicit SQL and private storage paths. For a manual pre-release backup, optionally pass -ReleaseCommit followed by the exact 40-character lowercase commit SHA of the release for association. This is a label, not a substitute for compatibility verification; scheduled backups do not use a fixed release label.
 
+By default both scripts require the complete 19-migration chain. For a separately reviewed pre-migration backup of an existing predecessor, explicitly supply `-ExpectedCurrentMigration '20261231174500_AddStoreSocialLinks'` (example: exact 11-migration predecessor). Only exact IDs at reviewed boundaries 11, 12, 13, 15, 16, 17, 18 and 19 are allowed; unknown and transitional 14 are refused. Pass the same explicit ID to independent verification. This does not upgrade the source and does not satisfy the final release guard: after a separately reviewed migration, make a fresh default (19-chain) backup and verify it independently before release. Never infer the expected boundary from untrusted manifest contents.
+
 Each invocation uses a mutex scoped to the canonical private backup root. A concurrent backup/test is refused. It:
 
-1. Validates the exact reviewed migration prefix on the live database (11 or later through the chain known to these scripts; incomplete 14 or unknown history is refused).
+1. Validates the exact expected reviewed migration prefix on the live database and its restored backup (default 19; explicit reviewed predecessor only).
 2. Creates a uniquely named partial staging directory and SQL full COPY_ONLY backup WITH CHECKSUM, and independently executes RESTORE VERIFYONLY WITH CHECKSUM.
 3. Restores using MOVE to unique private data/log filenames in a uniquely named disposable database (no REPLACE); runs CHECKDB, reads the exact migration history and all actual durable image, derived thumbnails, uploaded branding/logo, video and poster references **from the restored database**, including inactive and archived records. Recognizes the single bundled default logo as a Git asset, not a portable media ref.
 4. Copies only those strict immutable media references with locks and SHA-256 evidence. Missing, invalid, empty or conflicting files fail closed, rather than silently skipping archival data.
