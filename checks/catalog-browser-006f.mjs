@@ -1477,6 +1477,7 @@ try{
         }
         const locations=await evaluate(`(async()=>{const r=await fetch('/customer/addresses?add=true'),doc=new DOMParser().parseFromString(await r.text(),'text/html');return {provinces:doc.querySelector('#Input_Province').options.length-1,groups:doc.querySelectorAll('#Input_City optgroup').length,cities:doc.querySelector('#Input_City').options.length-1};})()`);
         assert.deepEqual(locations,{provinces:31,groups:31,cities:1478},'complete server-rendered native location choices without JS');
+        await eventually(()=>evaluate("document.querySelector('#Input_City').dataset.addressEnhanced==='true'"),'actual location enhancement initialized');
         assert.ok(await evaluate("document.querySelector('#Input_City').disabled&&document.querySelector('#Input_Province').tagName==='SELECT'"),'select province first, no free text');
         await evaluate("(()=>{const p=document.querySelector('#Input_Province');p.value='زنجان';p.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
         assert.ok(await evaluate("(()=>{const c=document.querySelector('#Input_City');return !c.disabled&&[...c.options].some(o=>o.value==='ابهر')&&![...c.options].some(o=>o.value==='مشهد');})()"),'only matching cities for selected province');

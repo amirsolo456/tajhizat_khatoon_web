@@ -8,7 +8,7 @@
     const status = document.querySelector('[data-address-city-status]');
     if (!province || !city || !search || !wrap || !status) return;
     const groups = new Map([...city.querySelectorAll('optgroup')].map(group =>
-        [group.dataset.province, [...group.options].map(option => ({value:option.value,label:option.textContent}))]));
+        [group.dataset.province, [...group.querySelectorAll("option")].map(option => ({value:option.value,label:option.textContent}))]));
     const normalize = value => value.trim().replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[\s\u200c-]+/g,'');
     function render(selected = city.value) {
         const choices = groups.get(province.value) ?? [];
@@ -24,6 +24,7 @@
     }
     wrap.hidden = false;
     render(city.dataset.selectedCity ?? '');
+    city.dataset.addressEnhanced='true';
     province.addEventListener('change', () => { search.value = ''; render(''); });
     search.addEventListener('input', () => render());
     city.addEventListener('change', () => { if(search.value){search.value='';render();} });
