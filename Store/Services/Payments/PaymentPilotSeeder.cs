@@ -37,7 +37,7 @@ internal static class PaymentPilotSeeder
             throw new InvalidOperationException("A test product already exists; inspect it rather than replenishing automatically.");
         var suffix=Guid.NewGuid().ToString("N");
         var now=DateTime.UtcNow;
-        var product=new Product{PersianName="محصول آزمایشی پرداخت خاتون",Slug=PaymentPilot.Prefix+suffix,IsPublished=true,
+        var product=new Store.Data.Product{PersianName="محصول آزمایشی پرداخت خاتون",Slug=PaymentPilot.Prefix+suffix,IsPublished=true,
             ShortDescription="صرفاً آزمون کنترل‌شده مالک فروشگاه؛ کالای فروشی عمومی نیست."};
         var warehouse=new Warehouse{Name="موجودی جداگانه تست پرداخت",Code="PAYMENTTEST-"+suffix[..12]};
         var method=new DeliveryMethod{Name=PaymentPilot.DeliveryPrefix+suffix[..12],Kind=DeliveryMethodKind.Pickup,
