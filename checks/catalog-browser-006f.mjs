@@ -399,24 +399,28 @@ try{
                 const selector='.home-social-hub [data-social-platform='+platform+']';
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await delay(320);
                 await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',behavior:'instant'});true`);
+                if(platform==='instagram')await eventually(()=>evaluate("(()=>{const lights=Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)'));return lights.length===2&&lights.every(x=>getComputedStyle(x).filter==='none');})()"),'both Instagram lights settle before hover');
                 const before=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {x:r.x+r.width/2,y:r.y+r.height/2,glow:[...e.querySelectorAll('.social-icon-instagram,.social-instagram-cta')].map(x=>[getComputedStyle(x).boxShadow,getComputedStyle(x).filter]),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.x,y:before.y});await delay(320);
+                // The actual filter/shadow transition lasts 300ms. A fixed wall-clock
+                // sleep can end before Chrome paints the terminal interpolated state on CI.
+                if(platform==='instagram')await eventually(()=>evaluate("(()=>{const card=document.querySelector('.home-social-hub .social-instagram-card'),lights=Array.from(card.querySelectorAll(':is(.social-icon-instagram,.social-instagram-cta)'));return card.matches(':hover')&&lights.length===2&&lights.every(x=>getComputedStyle(x).filter.includes('brightness(1.12)')&&getComputedStyle(x).boxShadow.includes('rgba(220, 57, 112'));})()"),'both Instagram elements finish actual hover glow');
                 const after=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),icon=e.querySelector('.social-app-icon'),copy=e.querySelector('.social-link-copy,h3'),cs=getComputedStyle(e),m=new DOMMatrixReadOnly(cs.transform),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {hover:e.matches(':hover'),media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],hit:e.contains(document.elementFromPoint(${before.x},${before.y})),lift:m.m42,scale:m.m11,icon:new DOMMatrixReadOnly(getComputedStyle(icon).transform).m11,copy:new DOMMatrixReadOnly(getComputedStyle(copy).transform).m11,shadow:cs.boxShadow,opacity:parseFloat(getComputedStyle(e,'::before').opacity),cursor:cs.cursor,inert:!e.matches('a,button')&&!e.hasAttribute('href'),glow:[...e.querySelectorAll('.social-icon-instagram,.social-instagram-cta')].map(x=>[getComputedStyle(x).boxShadow,getComputedStyle(x).filter]),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
                 assert.ok(after.hover&&after.hit&&after.lift<-2&&after.scale>1&&after.icon>1.025&&after.copy>1.02&&after.shadow!=='none'&&after.opacity<1,'card and icon/copy hover motion '+platform+' '+JSON.stringify(after));
                 assert.ok(after.neighbors.every((r,i)=>r.every((v,j)=>Math.abs(v-before.neighbors[i][j])<.6)),'hover does not move neighbors '+platform);
                 if(!configured)assert.ok(after.inert&&after.cursor==='default','unconfigured card stays inert on decorative hover');
-                if(platform==='instagram')assert.ok(after.glow.length===2&&after.glow.every((g,i)=>g[0]!==before.glow[i][0]&&g[0].includes('rgba(220, 57, 112')&&g[1].includes('brightness(1.12)')),'CTA and Instagram gradient icon illuminate together across full card hover');
+                if(platform==='instagram')assert.ok(before.glow.length===2&&after.glow.length===2&&after.glow.every((g,i)=>g[0]!==before.glow[i][0]&&g[0].includes('rgba(220, 57, 112')&&g[1].includes('brightness(1.12)')),'CTA and Instagram gradient icon illuminate together across full card hover');
 
                 if(!configured||platform==='instagram')await screenshot('social-hover-'+(configured?'active-':'missing-')+platform);
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
                 await eventually(()=>evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).transform==='none'`),'smooth hover return '+platform);
                 if(platform==='instagram'){
-                    await eventually(()=>evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter==='none')"),'both Instagram lights return to resting state');
+                    await eventually(()=>evaluate("(()=>{const lights=Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)'));return lights.length===2&&lights.every(x=>getComputedStyle(x).filter==='none');})()"),'both Instagram lights return to resting state');
                     if(configured){
                         await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
                         await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
                         await evaluate("document.querySelector('.home-social-hub a.social-instagram-card[data-social-state=saved]').focus({preventScroll:true});true");
-                        await eventually(()=>evaluate("document.activeElement?.matches('a.social-instagram-card:focus-visible')&&Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter.includes('brightness(1.12)'))"),'genuine Instagram link keyboard focus lights both elements');
+                        await eventually(()=>evaluate("(()=>{const lights=Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)'));return document.activeElement?.matches('a.social-instagram-card:focus-visible')&&lights.length===2&&lights.every(x=>getComputedStyle(x).filter.includes('brightness(1.12)'));})()"),'genuine Instagram link keyboard focus lights both elements');
                         await evaluate("document.activeElement.blur();true");
                     }
                 }
@@ -435,7 +439,7 @@ try{
             }
             await eventually(()=>evaluate("!document.querySelector('.home-social-hub .social-entry-running')"),'entrance settles');
             assert.ok(await evaluate(`Array.from(document.querySelectorAll('${selector}')).every(e=>getComputedStyle(e).transform==='none')`),'mobile settled geometry');
-            assert.ok(await evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter==='none')"),'no forced Instagram hover glow on coarse mobile');
+            assert.ok(await evaluate("(()=>{const lights=Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)'));return lights.length===2&&lights.every(x=>getComputedStyle(x).filter==='none');})()"),'no forced Instagram hover glow on coarse mobile');
 
             await evaluate("window.scrollTo(0,0);true");await delay(150);
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'});true");await delay(600);
