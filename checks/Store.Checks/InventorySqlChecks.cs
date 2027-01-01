@@ -41,6 +41,26 @@ internal static class InventorySqlChecks
         await using(var db=new KhatoonDbContext(options))
         {var movement=await db.InventoryTransactions.SingleAsync(x=>x.Id==receipt.MovementId);Check(InventoryService.MovementReason(movement.Reference)=="allowed reserved fixture","immutable history update rejected");db.InventoryTransactions.Remove(movement);try{await db.SaveChangesAsync();throw new Exception("history delete unexpectedly allowed");}catch(InvalidOperationException){ }}
         await using(var db=new KhatoonDbContext(options)){Check(await db.InventoryTransactions.AnyAsync(x=>x.Id==receipt.MovementId),"immutable history deletion rejected");}
+        // The new downstream real-browser tier discovery fixture uses this
+        // same CI-D SKU. Its four-unit hold was synthetic (not an order).
+        // Complete the reservation-protection checks above first, then release
+        // only that test hold and restore physical stock through the real ledger.
+        string restoreRevision;
+        await using(var db=new KhatoonDbContext(options))
+        {
+            var balance=await db.InventoryBalances.SingleAsync(x=>x.ProductVariantId==variantId&&x.WarehouseId==warehouseId);
+            Check(balance.OnHandQuantity==4&&balance.ReservedQuantity==4,"only expected synthetic stock and hold restored");
+            balance.ReservedQuantity=0;await db.SaveChangesAsync();
+            restoreRevision=Convert.ToBase64String(balance.RowVersion);
+        }
+        var restored=await Apply(new(){OperationId=Guid.NewGuid(),ExpectedVersion=restoreRevision,Kind="Intake",Quantity=3,Reason="restore disposable tier browser fixture"});
+        Check(restored.Succeeded&&restored.MovementId.HasValue,"browser fixture stock restored with real stock ledger");
+        await using(var db=new KhatoonDbContext(options))
+        {
+            var balance=await db.InventoryBalances.AsNoTracking().SingleAsync(x=>x.ProductVariantId==variantId&&x.WarehouseId==warehouseId);
+            Check(balance.OnHandQuantity==7&&balance.ReservedQuantity==0,"tier browser fixture available seven units after isolated stock tests");
+            Check(await db.InventoryTransactions.CountAsync(x=>x.ProductVariantId==variantId&&x.WarehouseId==warehouseId)==originalCount+2,"fixture restoration records its own intake without modifying tested history");
+        }
         Console.WriteLine("PASS: SQL Server reserved stock, rowversion, atomic ledger and immutable history");
     }
     private static void Check(bool condition,string message){if(!condition)throw new InvalidOperationException(message);Console.WriteLine("PASS: "+message);}
