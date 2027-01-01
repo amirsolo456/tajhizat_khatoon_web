@@ -68,7 +68,7 @@ public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clo
     }
     private static async Task<DeliveryMethodKind?> EligibleAsync(KhatoonDbContext db,Order order,CancellationToken ct,PaymentRuntime? runtime)
     {
-        if(order.IsRehearsal||order.Status!=OrderStatus.Paid||order.Items.Count==0)return null;
+        if(order.IsRehearsal||order.Status!=OrderStatus.Paid||order.Items.Count==0||order.Items.Any(x=>PaymentPilot.IsTestSlug(x.ProductSlug)))return null;
         var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
         if(runtime is not null&&runtime.Integrity is null||await FrozenOrderPayable.VerifiedAmountAsync(db,order,snapshot,ct,runtime?.Integrity) is not long amount)return null;
         var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);

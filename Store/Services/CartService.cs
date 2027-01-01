@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
@@ -20,7 +21,7 @@ public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool
     public CartAmounts? Amounts=>PricingService.CartTotal(Lines.Select(x=>x.Amounts));
 }
 
-public sealed class CartService(KhatoonDbContext db,CartSession session,InventoryService inventory,PricingService pricing)
+public sealed class CartService(KhatoonDbContext db,CartSession session,InventoryService inventory,PricingService pricing,PaymentRuntime? runtime=null)
 {
     public const int MaximumLines=100;
     private IQueryable<Cart> Owned(CartOwner owner)
@@ -67,7 +68,8 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
         var lines=items.Select(i=>
         {
             var variant=i.Variant;var product=variant.Product;var available=stock.GetValueOrDefault(variant.Id);
-            var eligible=available?.Eligible==true;
+            var eligible=available?.Eligible==true&&(!PaymentPilot.IsTestSlug(product.Slug)||
+                runtime?.Pilot is {} pilot&&pilot.Visible(owner.CustomerId,product.Slug)&&pilot.VariantId==variant.Id);
             var attributes=variant.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived)
                 .OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value);
             var label=string.Join(" · ",new[]{variant.Model,variant.Color,variant.Capacity,variant.Power,variant.Size}.Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(attributes));
@@ -102,6 +104,8 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             {
                 var availability=(await inventory.AvailabilityAsync([variantId],ct)).GetValueOrDefault(variantId);
                 if(availability is null||!availability.Eligible||(change==CartChange.Add&&productSlug!=availability.ProductSlug))return new(false,"این تنوع محصول قابل فروش نیست.");
+                if(PaymentPilot.IsTestSlug(availability.ProductSlug)&&(runtime?.Pilot is not {} pilot||!pilot.Visible(owner.CustomerId,availability.ProductSlug)||variantId!=pilot.VariantId||target>PaymentPilot.MaximumQuantity))
+                    return new(false,"این محصول آزمایشی برای این حساب یا تعداد در دسترس نیست.");
                 if(target>availability.AvailableQuantity)return new(false,"موجودی قابل فروش برای تعداد درخواستی کافی نیست.");
             }
             if(item is null&&(cart?.Items.Count??0)>=MaximumLines)return new(false,"حداکثر ۱۰۰ تنوع در یک سبد خرید مجاز است.");

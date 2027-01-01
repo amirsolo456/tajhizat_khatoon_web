@@ -61,6 +61,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 if(o is null)return new Work(new(CoordinatorOutcome.NotFound));
                 var p=await Attempt(db,o.Id,ct);var now=Now();
                 var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
+                if(!access.AllowsOrder(customerId,o,snapshot))return new Work(new(CoordinatorOutcome.Forbidden));
                 var amount=await FrozenOrderPayable.VerifiedAmountAsync(db,o,snapshot,ct,access.Integrity);
                 var merchant=p is null?access.Current:access.Find(p.MerchantVersion);
                 if(p is null)

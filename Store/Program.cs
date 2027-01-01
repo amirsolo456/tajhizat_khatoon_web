@@ -29,10 +29,25 @@ if(args.Length==1&&args[0]=="--review-payment-prices")
     return;
 }
 
+if(args.Length==4&&args[0]=="--prepare-payment-pilot"&&long.TryParse(args[1],out var pilotCustomer)
+    &&long.TryParse(args[2],out var pilotAdmin)&&long.TryParse(args[3],out var pilotCategory))
+{
+    var cli=WebApplication.CreateBuilder(Array.Empty<string>());
+    if(cli.Configuration.GetValue<bool>("Payments:EnableNewCheckout")||cli.Configuration.GetValue<bool>("Payments:EnableReconciliation"))
+        throw new InvalidOperationException("Disable both payment gates before preparing a test fixture.");
+    var dbOptions=new DbContextOptionsBuilder<KhatoonDbContext>()
+        .UseSqlServer(cli.Configuration.GetConnectionString("KhatoonEquipmentDb")).Options;
+    await using var db=new KhatoonDbContext(dbOptions);
+    var pilot=await PaymentPilotSeeder.PrepareAsync(db,cli.Environment,pilotCustomer,pilotAdmin,pilotCategory,CancellationToken.None);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(pilot));
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 // Hosting request logs include query strings (gateway authority). Disable info-level request logging.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
 var persistentSessionKeys=PersistentSessionKeys.Configure(builder.Services,builder.Configuration,builder.Environment);
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"))
     .AddMvcOptions(options =>
     {
@@ -201,6 +216,8 @@ app.Use(async (context,next)=>
     context.Response.OnStarting(()=>
     {
         var headers=context.Response.Headers;
+        if(context.Request.Path.Value?.Contains(PaymentPilot.Prefix,StringComparison.OrdinalIgnoreCase)==true)
+        {headers["Cache-Control"]="private, no-store";headers["X-Robots-Tag"]="noindex,nofollow";}
         headers["X-Content-Type-Options"]="nosniff";
         headers["Referrer-Policy"]="strict-origin-when-cross-origin";
         if(context.Request.Path.StartsWithSegments("/health"))

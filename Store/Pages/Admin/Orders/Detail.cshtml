@@ -18,7 +18,7 @@
     <section class="admin-order-panel" aria-labelledby="order-overview">
         <h2 id="order-overview">وضعیت و مبالغ</h2>
         <dl class="admin-order-details">
-            <div><dt>وضعیت</dt><dd><partial name="_AdminStatusBadge" model='new AdminStatus(d.Payment?.Verified==true?"پرداخت تأییدشده":d.Payment?.ReviewRequired==true?"نیازمند بررسی":OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now),OrderPresentation.StatusClass(o.Status))'/></dd></div>
+            <div><dt>وضعیت</dt><dd><partial name="_AdminStatusBadge" model='new AdminStatus(d.Payment?.Verified==true?"پرداخت تأییدشده":d.Payment?.ReviewRequired==true?"پرداخت نیازمند بررسی":OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now),d.Payment?.ReviewRequired==true?"inactive":OrderPresentation.StatusClass(o.Status))'/></dd></div>
             <div><dt>زمان ثبت (UTC)</dt><dd><bdi>@o.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
             <div><dt>انقضای رزرو (UTC)</dt><dd><bdi>@o.ExpiresUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
             <div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>

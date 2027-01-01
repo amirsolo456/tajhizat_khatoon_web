@@ -10,7 +10,7 @@ namespace Store.Pages;
 public sealed class OrderReceiptModel(CustomerOrderService orders,OrderRehearsalPolicy policy,OrderLifecycleService lifecycle,PaymentRuntime payments,LivePaymentCustomerActions live) : PageModel
 {
     public CustomerOrderDetail Detail {get;private set;}=null!;
-    public bool PaymentInitiation=>payments.Initiation;
+    public bool PaymentInitiation=>payments.AllowsCustomer(Id);
     public bool CanCancel=>Detail.CanCancel||live.CanCancel&&Detail.Payment?.CanCancel==true;
     public bool ConfirmCancel {get;private set;}
     [TempData] public string? Notice {get;set;}

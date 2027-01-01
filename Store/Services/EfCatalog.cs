@@ -1,14 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
-public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
+public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,IHttpContextAccessor? contextAccessor=null,CartSession? session=null) : ICatalog
 {
     private IReadOnlyList<Category>? categories;
 
     // Only active categories and variants are eligible for public display.
-    internal static IQueryable<Data.Product> Published(KhatoonDbContext db) =>
+    internal static IQueryable<Data.Product> Published(KhatoonDbContext db) => PublishedIncludingPilot(db).Where(p=>!p.Slug.StartsWith(PaymentPilot.Prefix));
+    private static IQueryable<Data.Product> PublishedIncludingPilot(KhatoonDbContext db) =>
         db.Products.AsNoTracking().Where(p => p.IsPublished && p.IsActive && !p.IsArchived
             && p.ProductCategories.Any(x => x.Category.IsActive && !x.Category.IsArchived)
             && p.Variants.Any(v => v.IsActive && !v.IsArchived && v.RetailPriceIrr > 0));
@@ -52,7 +54,14 @@ public sealed class EfCatalog(KhatoonDbContext db) : ICatalog
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)
     {
-        var item = await WithDisplayData(Published(db).Where(p => p.Slug == slug))
+        var query=Published(db);
+        if(PaymentPilot.IsTestSlug(slug))
+        {
+            if(runtime?.Pilot is not {} pilot||contextAccessor?.HttpContext is not {} context||session is null||
+               !pilot.Visible((await session.OwnerAsync(context))?.CustomerId,slug))return null;
+            query=PublishedIncludingPilot(db).Where(p=>p.Variants.Count==1&&p.Variants.Any(v=>v.Id==pilot.VariantId));
+        }
+        var item = await WithDisplayData(query.Where(p => p.Slug == slug))
             .Include(p=>p.Images.Where(i=>i.IsActive&&!i.IsArchived).OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).Take(21))
             .Include(p=>p.Videos.Where(v=>v.IsActive&&!v.IsArchived).OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Take(5))
             .Include(p => p.Specifications.Where(s => s.IsActive && !s.IsArchived))

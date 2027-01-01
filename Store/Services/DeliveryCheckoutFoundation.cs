@@ -9,7 +9,8 @@ namespace Store.Services;
 
 internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService cart,CartSession session,CartPriceReview prices,
     DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,Func<KhatoonDbContext,bool> allowed,
-    Func<KhatoonDbContext,CancellationToken,Task<bool>>? approvedPolicy=null,PaymentIntegrity? integrity=null)
+    Func<KhatoonDbContext,CancellationToken,Task<bool>>? approvedPolicy=null,PaymentIntegrity? integrity=null,
+    Func<long,CartView,bool>? allowedCart=null,Func<long,DeliveryPayableQuote,bool>? allowedQuote=null)
 {
     private Task LockAsync(string key,CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=10000;
@@ -38,9 +39,9 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
         var owner=await session.OwnerAsync(context);
         if(owner?.CustomerId is not long id||!await ActiveCustomerAsync(id,ct))return (null,null);
         var view=await cart.ReadAsync(context,ct);
-        if(view.Amounts is not {} amounts||!prices.IsAcknowledged(context,view))return (null,null);
+        if(view.Amounts is not {} amounts||!prices.IsAcknowledged(context,view)||allowedCart is not null&&!allowedCart(id,view))return (null,null);
         var result=await quotes.ResolveOwnedAddressAsync(id,addressId,methodId,amounts.TotalIrr,ct);
-        if(result is not DeliveryPayableQuote payable)return (result,null);
+        if(result is not DeliveryPayableQuote payable||allowedQuote is not null&&!allowedQuote(id,payable))return (result,null);
         var minutes=(await settings.ReadAsync(ct)).Minutes;
         return (result,tokens.Create(id,view,minutes,payable,DateTime.UtcNow));
     }
@@ -73,6 +74,7 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
             if(approvedPolicy is not null&&!await approvedPolicy(db,ct))
                 return new(OrderOutcome.Conflict,"قیمت یا تعرفه ارسال نیاز به تأیید مجدد دارد؛ پرداخت انجام نشد.");
             var view=await cart.ReadAsync(context,ct);
+            if(allowedCart is not null&&!allowedCart(id,view))return new(OrderOutcome.Forbidden,"ثبت سفارش فقط برای خرید مجاز آزمایشی فعال است.");
             var snapshot=OrderCheckoutToken.Snapshot(view);
             if(!view.IsCustomer||view.CartId is not long cartId||view.Lines.Count==0||view.Lines.Count>CartService.MaximumLines
                 ||view.Amounts is not {} amounts||view.NeedsReview||view.MergePending||snapshot!=attempt.CartSnapshot||!prices.IsAcknowledged(context,view))
@@ -84,7 +86,7 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
             if(minutes!=attempt.ReservationMinutes||minutes is <1 or >OrderSettingsService.MaximumMinutes)return new(OrderOutcome.Conflict,"مدت رزرو تغییر کرده است؛ سفارش را دوباره بررسی کنید.");
             var quote=await quotes.ResolveOwnedAddressAsync(id,addressId,attempt.MethodId,amounts.TotalIrr,ct);
             var now=DateTime.UtcNow;
-            if(quote is not DeliveryPayableQuote payable||!attempt.ValidAt(now)||!attempt.Matches(payable))
+            if(quote is not DeliveryPayableQuote payable||!attempt.ValidAt(now)||!attempt.Matches(payable)||allowedQuote is not null&&!allowedQuote(id,payable))
                 return new(OrderOutcome.Conflict,"هزینه یا شرایط ارسال تغییر کرده؛ دوباره بررسی کنید.");
             var order=new Order{CustomerId=id,CartId=cartId,OperationId=attempt.OperationId,Number="KH-"+Guid.NewGuid().ToString("N").ToUpperInvariant(),
                 IsRehearsal=false,Status=OrderStatus.Reserved,SourceAddressId=address.Id,AddressTitle=address.Title,

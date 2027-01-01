@@ -26,6 +26,7 @@ internal static class LivePaymentEndpoints
             var auth=await context.AuthenticateAsync(CustomerPhoneAuth.Scheme);
             if(!auth.Succeeded||auth.Principal is null||!long.TryParse(auth.Principal.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value,
                 NumberStyles.None,CultureInfo.InvariantCulture,out var owner)||owner<=0)return Results.Unauthorized();
+            if(!runtime.AllowsCustomer(owner))return Results.NotFound();
             context.User=auth.Principal;
             if(context.Request.ContentType?.Split(';',2)[0]!="application/x-www-form-urlencoded"||context.Request.ContentLength is >4096)
                 return Results.BadRequest();

@@ -161,7 +161,7 @@ internal static class B3b2Checks
             var runtimeVersion=MerchantVersionIdentity.Derive("12345678-1234-4321-8765-123456789abc");
             var testConfig=new Dictionary<string,string?>
             {
-                ["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
+                ["Payments:PublicCheckoutApproved"]="true",["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
                 ["Payments:ActivationConfirmed"]="true",["Payments:CallbackLoggingReviewed"]="true",
                 ["Payments:Integrity:ApprovedPricingDigest"]=new string('A',64),
                 ["Payments:Integrity:SigningKey"]=Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),

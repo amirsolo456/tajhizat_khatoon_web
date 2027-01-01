@@ -251,6 +251,61 @@ internal static class B3b1Checks
             var blockedDowngrade=false;
             try{await db.GetService<IMigrator>().MigrateAsync("20270101130000_AddZibalPaymentMode");}catch(Microsoft.Data.SqlClient.SqlException){blockedDowngrade=true;}
             Check(blockedDowngrade&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23,"authenticated provider evidence prevents downgrade");
+            // The real pilot is separately approved and hidden from public
+            // discovery. Test its exact 1,000 Toman / 3-unit inventory here.
+            var role=new AdminRole{Name="Administrator",NormalizedName="ADMINISTRATOR"};
+            db.Roles.Add(role);await db.SaveChangesAsync();
+            db.UserRoles.Add(new Microsoft.AspNetCore.Identity.IdentityUserRole<long>{UserId=admin.Id,RoleId=role.Id});
+            await db.SaveChangesAsync();
+            var pilot=await PaymentPilotSeeder.PrepareAsync(db,env,user.Id,admin.Id,category.Id,ct);
+            var pilotSettings=new Dictionary<string,string?>
+            {
+                ["Payments:Pilot:CustomerId"]=pilot.CustomerId.ToString(),
+                ["Payments:Pilot:VariantId"]=pilot.VariantId.ToString(),
+                ["Payments:Pilot:ProductSlug"]=pilot.ProductSlug,
+                ["Payments:Pilot:DeliveryMethodId"]=pilot.DeliveryMethodId.ToString()
+            };
+            using var pilotRuntime=PaymentRuntime.Read(new ConfigurationBuilder().AddInMemoryCollection(pilotSettings).Build(),env);
+            var pilotSession=new CartSession(protection,env);
+            var accessor=new HttpContextAccessor{HttpContext=Context(services:otherServices)};
+            var catalog=new EfCatalog(db,pilotRuntime,accessor,pilotSession);
+            Check(await catalog.FindAsync(pilot.ProductSlug,ct) is null&&
+                !(await catalog.SearchPageAsync(query:"محصول آزمایشی پرداخت خاتون",cancellationToken:ct)).Items.Any(),
+                "pilot test SKU hidden from public and foreign customer");
+            var pilotCart=new CartService(db,pilotSession,new InventoryService(db),new PricingService(),pilotRuntime);
+            Check(!(await pilotCart.ChangeAsync(Context(services:otherServices),CartChange.Add,pilot.VariantId,1,ct,pilot.ProductSlug)).Succeeded,
+                "another authenticated customer cannot directly add pilot SKU");
+            accessor.HttpContext=Context();
+            Check((await catalog.FindAsync(pilot.ProductSlug,ct))?.Irr==PaymentPilot.UnitIrr,"owner can open private exact-price SKU");
+            Check(!(await pilotCart.ChangeAsync(Context(),CartChange.Add,pilot.VariantId,4,ct,pilot.ProductSlug)).Succeeded,
+                "four units blocked at cart server boundary");
+            Check((await pilotCart.ChangeAsync(Context(),CartChange.Add,pilot.VariantId,3,ct,pilot.ProductSlug)).Succeeded,
+                "three approved units accepted");
+            var pilotView=await pilotCart.ReadAsync(Context(),ct);
+            Check(pilot.AllowsCart(user.Id,pilotView)&&!pilot.AllowsCart(other.Id,pilotView)&&pilotView.Amounts?.TotalIrr==30000,
+                "owner, exact pilot SKU, quantity and integer price bound");
+            var pilotCookieContext=Context();new CartPriceReview(protection,env).Observe(pilotCookieContext,pilotView);
+            var pilotCookie=pilotCookieContext.Response.Headers.SetCookie.Single()!.Split(';')[0];
+            string pilotDigest;
+            await using(var policyTx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct))
+            {
+                pilotDigest=(await ApprovedPricePolicy.CaptureAsync(db,ct)).Digest;await policyTx.CommitAsync(ct);
+            }
+            db.ChangeTracker.Clear();
+            var foundation=new DeliveryCheckoutFoundation(db,pilotCart,pilotSession,new CartPriceReview(protection,env),
+                new DeliveryCheckoutToken(protection),new OrderSettingsService(db),new DeliveryQuoteService(db),new DeliveryMethodService(db),
+                new InventoryService(db),c=>ReferenceEquals(c,db)&&PaymentPilotSeeder.AllowedContext(c,env),
+                (c,cancel)=>ApprovedPricePolicy.MatchesAsync(c,pilotDigest,cancel),integrity,pilot.AllowsCart,pilot.AllowsQuote);
+            var pilotQuote=await foundation.PreviewAsync(Context(pilotCookie),address.Id,pilot.DeliveryMethodId,ct);
+            Check(pilotQuote.Quote is DeliveryPayableQuote{PayableIrr:30000,FeeIrr:0}&&pilotQuote.Token is not null,
+                "pilot preview exact amount with test pickup and protected policy");
+            var pilotOrder=await foundation.PlaceAsync(Context(pilotCookie),pilotQuote.Token,ct);
+            Check(pilotOrder.Outcome==OrderOutcome.Saved&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync(b=>b.ProductVariantId==pilot.VariantId)).ReservedQuantity==3,
+                "pilot reservation holds all three units transactionally");
+            Check(await coordinator.CancelOwnedAsync(user.Id,pilotOrder.Number)&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync(b=>b.ProductVariantId==pilot.VariantId)).ReservedQuantity==0,
+                "pilot cancel releases all three units without payment or physical deduction");
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
         }
         finally{await db.Database.EnsureDeletedAsync();}

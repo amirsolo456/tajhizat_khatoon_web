@@ -7,17 +7,19 @@ namespace Store.Pages;
 public sealed class CartModel(CartService cart,CartSession session,ICatalog catalog,CartPriceReview prices,OrderRehearsalPolicy orders,LiveCheckoutService live) : PageModel
 {
     public bool OrderRehearsalEnabled=>orders.Enabled;
-    public bool LiveCheckoutEnabled=>live.Enabled&&!orders.Enabled;
+    public bool LiveCheckoutEnabled {get;private set;}
     public CartView Cart {get;private set;}=new([],false,false);
     [TempData] public string? CartNotice {get;set;}
     public CartPriceState PriceState {get;private set;}=new(null,false,false,null);
     public async Task OnGetAsync(CancellationToken ct)
     {
+        LiveCheckoutEnabled=!orders.Enabled&&await live.CanEnterAsync(HttpContext);
         Cart=await cart.ReadAsync(HttpContext,ct);
         PriceState=prices.Observe(HttpContext,Cart);
     }
     public async Task<IActionResult> OnPostAcknowledgePricesAsync(string? quoteToken,CancellationToken ct)
     {
+        LiveCheckoutEnabled=!orders.Enabled&&await live.CanEnterAsync(HttpContext);
         var current=await cart.ReadAsync(HttpContext,ct);
         CartNotice=ModelState.IsValid&&prices.Acknowledge(HttpContext,current,quoteToken)
             ?((orders.Enabled||LiveCheckoutEnabled)?"مبلغ فعلی کالاهای سبد تأیید شد.":"مبلغ فعلی کالاهای سبد را بررسی و تأیید کردید. ثبت سفارش هنوز فعال نیست.")

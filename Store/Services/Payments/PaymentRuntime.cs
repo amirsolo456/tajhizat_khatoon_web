@@ -23,6 +23,7 @@ internal interface ILivePaymentAccess
     bool Initiation {get;}
     bool Reconciliation {get;}
     bool Allows(KhatoonDbContext db);
+    bool AllowsOrder(long customer,Order order,OrderDeliverySnapshot? snapshot);
     OfflinePaymentTransport? Current {get;}
     OfflinePaymentTransport? Find(Guid? version);
 }
@@ -33,6 +34,7 @@ internal sealed class FixturePaymentAccess(OfflineMerchantRegistry merchants,Dor
     public bool Initiation=>gate.Initiation;
     public bool Reconciliation=>gate.Reconciliation;
     public OfflinePaymentTransport? Current=>merchants.Current;
+    public bool AllowsOrder(long customer,Order order,OrderDeliverySnapshot? snapshot)=>true;
     public OfflinePaymentTransport? Find(Guid? version)=>merchants.Find(version);
     public bool Allows(KhatoonDbContext db)
     {
@@ -58,6 +60,13 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
     private Guid? current;
     internal string? ApprovedPricingDigest {get;private set;}
     internal PaymentIntegrity? Integrity {get;private set;}
+    internal PaymentPilot? Pilot {get;private set;}
+    private bool publicCheckout;
+    public bool AllowsCustomer(long customer)=>Initiation&&customer>0&&(publicCheckout||Pilot?.CustomerId==customer);
+    internal bool AllowsCart(long customer,CartView cart)=>AllowsCustomer(customer)&&(publicCheckout?cart.Lines.All(x=>!PaymentPilot.IsTestSlug(x.Slug)):Pilot!.AllowsCart(customer,cart));
+    internal bool AllowsQuote(long customer,DeliveryPayableQuote quote)=>AllowsCustomer(customer)&&(publicCheckout?!PaymentPilot.IsTestDelivery(quote.Identity.Title):Pilot!.AllowsQuote(customer,quote));
+    internal bool AllowsDelivery(long customer,long methodId,string name)=>AllowsCustomer(customer)&&(publicCheckout?!PaymentPilot.IsTestDelivery(name):Pilot!.DeliveryMethodId==methodId&&PaymentPilot.IsTestDelivery(name));
+    bool ILivePaymentAccess.AllowsOrder(long customer,Order order,OrderDeliverySnapshot? snapshot)=>AllowsCustomer(customer)&&(publicCheckout?order.Items.All(x=>!PaymentPilot.IsTestSlug(x.ProductSlug))&&!PaymentPilot.IsTestDelivery(snapshot?.MethodTitle):Pilot!.AllowsOrder(customer,order,snapshot));
     PaymentIntegrity? ILivePaymentAccess.Integrity=>Integrity;
     public bool Initiation {get;private set;}
     public bool Reconciliation {get;private set;}
@@ -76,9 +85,10 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
     }
     public static PaymentRuntime Read(IConfiguration config,IWebHostEnvironment environment)
     {
-        var runtime=new PaymentRuntime { Integrity=PaymentIntegrity.FromConfiguration(config) };
+        var runtime=new PaymentRuntime { Integrity=PaymentIntegrity.FromConfiguration(config), Pilot=PaymentPilot.Read(config), publicCheckout=config.GetValue<bool>("Payments:PublicCheckoutApproved") };
         var initiation=config.GetValue<bool>("Payments:EnableNewCheckout");
         var reconcile=config.GetValue<bool>("Payments:EnableReconciliation");
+        if(initiation&&(runtime.publicCheckout==(runtime.Pilot is not null)))throw new InvalidOperationException("Exactly one reviewed public or restricted pilot checkout mode is required.");
         // No merchant values are read or transport constructed when disabled.
         if(!initiation&&!reconcile)return runtime;
         if(runtime.Integrity is null||!environment.IsProduction()||!reconcile||!config.GetValue<bool>("Payments:ActivationConfirmed")||

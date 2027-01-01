@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
@@ -132,7 +133,7 @@ public sealed class CatalogMediaService(KhatoonDbContext db, MediaStorage storag
         if(!MediaStorage.IsReference(reference))return false;
         var full=reference.EndsWith("-thumb.webp",StringComparison.Ordinal)?reference[..^11]+".webp":reference;
         if(await db.ProductImages.AsNoTracking().AnyAsync(i=>(i.FileReference==reference||i.DerivativeReference==reference)&&i.IsActive&&!i.IsArchived&&
-            (administrator||i.Product.IsPublished&&i.Product.IsActive&&!i.Product.IsArchived&&
+            (administrator||!i.Product.Slug.StartsWith(PaymentPilot.Prefix)&&i.Product.IsPublished&&i.Product.IsActive&&!i.Product.IsArchived&&
             i.Product.ProductCategories.Any(c=>c.Category.IsActive&&!c.Category.IsArchived)&&i.Product.Variants.Any(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0)),ct))return true;
         if(await db.Categories.AsNoTracking().AnyAsync(c=>c.ImageReference==full&&(administrator||c.IsActive&&!c.IsArchived),ct))return true;
         if(await db.Brands.AsNoTracking().AnyAsync(b=>b.LogoReference==full&&(administrator||b.IsActive&&!b.IsArchived),ct))return true;

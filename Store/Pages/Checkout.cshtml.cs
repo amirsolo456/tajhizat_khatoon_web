@@ -10,7 +10,7 @@ namespace Store.Pages;
 public sealed class CheckoutModel(OrderRehearsalPolicy policy,OrderService orders,CartService cart,CartPriceReview prices,
     OrderCheckoutToken tokens,CustomerAddressService addresses,OrderSettingsService settings,LiveCheckoutService live,DeliveryMethodService delivery) : PageModel
 {
-    public bool Live=>!policy.Enabled&&live.Enabled;
+    public bool Live=>!policy.Enabled&&live.AllowsCustomer(Id);
     public IReadOnlyList<DeliveryMethodView> Methods {get;private set;}=[];
     public DeliveryQuoteResult? Quote {get;private set;}
     public string? LiveApproval {get;private set;}
@@ -34,7 +34,7 @@ public sealed class CheckoutModel(OrderRehearsalPolicy policy,OrderService order
         {CartNotice="ابتدا مبلغ، تعداد و موجودی سبد خرید را دوباره بررسی کنید.";return RedirectToPage("/Cart");}
         Addresses=await addresses.ListAsync(Id,ct);
         ReservationMinutes=(await settings.ReadAsync(ct)).Minutes;
-        if(Live)Methods=(await delivery.ListAsync(ct)).Where(x=>x.IsEnabled).ToArray();
+        if(Live)Methods=(await delivery.ListAsync(ct)).Where(x=>x.IsEnabled&&live.AllowsDelivery(Id,x.Id,x.Name)).ToArray();
         else if(Addresses.Count>0)CheckoutToken=tokens.Create(Id,Cart,ReservationMinutes);
         return Page();
     }

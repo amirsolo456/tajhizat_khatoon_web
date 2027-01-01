@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
@@ -86,7 +87,7 @@ public sealed class ProductVideoService(KhatoonDbContext db,IVideoStorage storag
     {
         if(!VideoReferences.IsReference(reference))return false;
         return await db.ProductVideos.AsNoTracking().AnyAsync(v=>(v.FileReference==reference||v.PosterReference==reference)&&v.IsActive&&!v.IsArchived&&
-            (administrator||v.Product.IsPublished&&v.Product.IsActive&&!v.Product.IsArchived&&
+            (administrator||!v.Product.Slug.StartsWith(PaymentPilot.Prefix)&&v.Product.IsPublished&&v.Product.IsActive&&!v.Product.IsArchived&&
             v.Product.ProductCategories.Any(c=>c.Category.IsActive&&!c.Category.IsArchived)&&v.Product.Variants.Any(x=>x.IsActive&&!x.IsArchived&&x.RetailPriceIrr>0)),ct);
     }
 }

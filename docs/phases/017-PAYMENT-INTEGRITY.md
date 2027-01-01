@@ -59,3 +59,28 @@ rotation/recovery and legitimate admin price edits. This phase keeps payment off
   restrictions and prepare a clearly identified 1,000 Toman (10,000 IRR)
   test SKU with three units. Never seed the public catalog with a fake test
   product or enable public checkout for an unreviewed merchant/configuration.
+
+## Restricted owner connectivity test
+The live initiation gates now require exactly one of a configured restricted pilot or
+`Payments__PublicCheckoutApproved=true`. Keep public approval off during the pilot.
+The reserved `khatoon-payment-test-` slug namespace is excluded from all public
+product lists, related/search results and reviews; the exact product detail and
+cart access require the configured authenticated customer. The reserved delivery
+method is pilot-only. Test paid orders must not enter real shipment fulfillment.
+
+After the signed version is installed and verified on a **payment-disabled** server,
+the authorized local SQL operator can run
+`Store.exe --prepare-payment-pilot <customer-id> <admin-id> <existing-category-id>`
+only against the reviewed server database (or explicitly named restored LocalDB
+rehearsal). It inserts one private SKU, dedicated stock of 3, 10,000 IRR unit
+price and zero-fee test pickup, prints the resulting identifiers, and refuses a
+second active fixture. Use the actual owner's verified customer identity; never
+use a guessed ID or change a real customer's data. Confirm the running application
+already hides the reserved namespace before creating the product. Review the
+new price policy (including the test SKU) and protect the exact digest/key
+separately. Set the four pilot bindings (CustomerId, VariantId, ProductSlug,
+DeliveryMethodId) under `Payments__Pilot__` configuration. No real bank call is
+made by provisioning. The owner performs the first small real transaction with
+separate consent after merchant/egress validation. Disable initiation first,
+then archive fixture and pickup after existing transactions are fully reconciled,
+before separate approval for public payment.
