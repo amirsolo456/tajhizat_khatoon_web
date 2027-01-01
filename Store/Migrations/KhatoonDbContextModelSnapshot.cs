@@ -1784,6 +1784,59 @@ namespace Store.Migrations
                     b.ToTable("ProductVideos", "dbo");
                 });
 
+            modelBuilder.Entity("Store.Data.PublicInformationPage", b =>
+                {
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(12000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("ModifiedByAdminId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ModifiedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("PublishedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.HasKey("Kind");
+
+                    b.HasIndex("ModifiedByAdminId");
+
+                    b.ToTable("PublicInformationPages", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_PublicInformationPages_BodyLength", "DATALENGTH([Body]) <= 24000");
+
+                            t.HasCheckConstraint("CK_PublicInformationPages_Kind", "[Kind] BETWEEN 1 AND 7");
+
+                            t.HasCheckConstraint("CK_PublicInformationPages_Publication", "(([IsPublished] = 0 AND [PublishedUtc] IS NULL) OR ([IsPublished] = 1 AND [PublishedUtc] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_PublicInformationPages_PublishedContent", "[IsPublished] = 0 OR (LEN(LTRIM(RTRIM([Title]))) > 0 AND LEN(LTRIM(RTRIM([Body]))) > 0)");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.StoreBranding", b =>
                 {
                     b.Property<int>("Id")
@@ -2306,6 +2359,18 @@ namespace Store.Migrations
                         .HasConstraintName("FK_ProductVideos_Products");
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Store.Data.PublicInformationPage", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", "ModifiedByAdmin")
+                        .WithMany()
+                        .HasForeignKey("ModifiedByAdminId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PublicInformationPages_AdminUsers");
+
+                    b.Navigation("ModifiedByAdmin");
                 });
 
             modelBuilder.Entity("Store.Data.VariantAttributeValue", b =>

@@ -1,5 +1,9 @@
 @model MobileNavigationView
+@inject Store.Services.PublicInformationService Information
 @{
+    var published=await Information.PublishedAsync(Context.RequestAborted);
+    var about=published.Any(x=>x.Slug=="about");
+    var contact=published.Any(x=>x.Slug=="contact");
     var path=Context.Request.Path.Value?.ToLowerInvariant()??"/";
     var category=path.StartsWith("/category/")||path=="/products"||path.StartsWith("/brand/");
     var account=path.StartsWith("/customer");
@@ -9,7 +13,7 @@
     <a href="/" aria-current="@(path=="/"?"page":null)"><partial name="_HomeIcon" model='("home")'/><span>خانه</span></a>
     <a href="/#categories" data-mobile-open="mobile-categories" aria-haspopup="dialog" aria-controls="mobile-categories" aria-expanded="false" aria-current="@(category?"location":null)"><partial name="_HomeIcon" model='("category")'/><span>دسته‌بندی</span></a>
     <a href="/cart" aria-current="@(cart?"location":null)"><partial name="_HomeIcon" model='("cart")'/><span>سبد خرید</span></a>
-    <a href="/#home-social-title" data-mobile-open="mobile-contact" aria-haspopup="dialog" aria-controls="mobile-contact" aria-expanded="false"><partial name="_HomeIcon" model='("contact")'/><span>ارتباط</span></a>
+    <a href="@(contact?"/information/contact":"/#home-social-title")" data-mobile-open="mobile-contact" aria-haspopup="dialog" aria-controls="mobile-contact" aria-expanded="false"><partial name="_HomeIcon" model='("contact")'/><span>ارتباط</span></a>
     <a href="/customer" data-mobile-open="mobile-account" aria-haspopup="dialog" aria-controls="mobile-account" aria-expanded="false" aria-current="@(account?"location":null)"><partial name="_HomeIcon" model='("account")'/><span>حساب من</span></a>
 </nav>
 <dialog id="mobile-drawer" class="mobile-dialog mobile-drawer" aria-labelledby="mobile-drawer-title">
@@ -22,7 +26,8 @@
             <a href="/#categories" data-mobile-open="mobile-categories" aria-haspopup="dialog" aria-controls="mobile-categories" aria-expanded="false"><partial name="_HomeIcon" model='("category")'/>دسته‌بندی‌ها</a>
             <a href="/cart"><partial name="_HomeIcon" model='("cart")'/>سبد خرید</a>
             <a href="/customer" data-mobile-open="mobile-account" aria-haspopup="dialog" aria-controls="mobile-account" aria-expanded="false"><partial name="_HomeIcon" model='("account")'/>حساب من</a>
-            <a href="#store-about"><partial name="_HomeIcon" model='("book")'/>درباره خاتون</a>
+            @if(!about){<a href="#store-about"><partial name="_HomeIcon" model='("book")'/>درباره خاتون</a>}
+            @foreach(var item in published){<a data-public-info-link="@item.Slug" href="/information/@item.Slug"><partial name="_HomeIcon" model='("book")'/>@item.Label</a>}
             <a href="@StoreTrustSeal.Link" target="_blank" rel="noopener" referrerpolicy="origin"><partial name="_HomeIcon" model='("trust")'/>استعلام اینماد</a>
         </nav>
         <h3 class="mobile-social-title">با خاتون در ارتباط باشید</h3>
@@ -44,6 +49,7 @@
     <div class="mobile-dialog-heading"><h2 id="mobile-contact-title">ارتباط با خاتون</h2><button type="button" class="mobile-close" data-mobile-close aria-label="بستن"><partial name="_HomeIcon" model='("close")'/></button></div>
     <div class="mobile-dialog-scroll">
         <partial name="_MobileSocialLinks"/>
-        <div class="mobile-contact-links"><a href="#store-about"><partial name="_HomeIcon" model='("book")'/>درباره خاتون</a><a href="@StoreTrustSeal.Link" referrerpolicy="origin" target="_blank" rel="noopener"><partial name="_HomeIcon" model='("trust")'/>استعلام اینماد</a></div>
+        <div class="mobile-contact-links">@if(!about){<a href="#store-about"><partial name="_HomeIcon" model='("book")'/>درباره خاتون</a>}
+        @foreach(var item in published){<a data-public-info-link="@item.Slug" href="/information/@item.Slug"><partial name="_HomeIcon" model='("book")'/>@item.Label</a>}<a href="@StoreTrustSeal.Link" referrerpolicy="origin" target="_blank" rel="noopener"><partial name="_HomeIcon" model='("trust")'/>استعلام اینماد</a></div>
     </div>
 </dialog>

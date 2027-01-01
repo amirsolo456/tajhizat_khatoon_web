@@ -1,0 +1,8 @@
+@inject Store.Services.PublicInformationService Information
+@{var pages=await Information.PublishedAsync(Context.RequestAborted);}
+@if(pages.Count>0)
+{
+    <nav class="wrap footer-information-links" aria-label="اطلاعات و راهنمای فروشگاه">
+        @foreach(var item in pages){<a data-public-info-link="@item.Slug" href="/information/@item.Slug">@item.Label</a>}
+    </nav>
+}

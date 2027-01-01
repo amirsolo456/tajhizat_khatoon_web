@@ -1,0 +1,19 @@
+@page "/information/{slug}"
+@model Store.Pages.InformationModel
+@using Store.Data
+@{
+    ViewData["Title"]=Model.PageContent.Title;
+    ViewData["Description"]=Model.PageContent.Summary??Model.PageContent.Title;
+    ViewData["AddressGlass"]=true;
+}
+<section class="public-info-page wrap" aria-labelledby="public-info-title">
+    <a class="public-info-back" href="/">← بازگشت به فروشگاه</a>
+    <article class="public-info-panel">
+        <header class="public-info-heading"><partial name="_LogoImage"/><div><h1 id="public-info-title">@Model.PageContent.Title</h1>@if(Model.PageContent.Summary is string summary){<p data-public-info-summary>@summary</p>}</div></header>
+        <div class="public-info-body" data-public-info-body>@Model.PageContent.Body</div>
+        @if(Model.PageContent.Definition.Kind==PublicInformationKind.Contact)
+        {
+            <section class="public-info-social" aria-labelledby="public-info-social-title"><h2 id="public-info-social-title">شبکه‌های اجتماعی خاتون</h2><partial name="_MobileSocialLinks"/><partial name="_TrustSeal"/></section>
+        }
+    </article>
+</section>
