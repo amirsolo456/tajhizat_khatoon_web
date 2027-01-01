@@ -103,7 +103,7 @@
                 <div><dt>تعداد کل کالاها</dt><dd>@Number(Model.Cart.Count)</dd></div>
                 @if(Model.PriceState.Amounts is {} amounts)
                 {
-                    <div><dt>جمع قیمت عادی کالاها</dt><dd><partial name="_PriceDisplay" model="amounts.RetailIrr"/></dd></div>
+                    <div><dt>جمع قیمت واحد در حداقل سفارش</dt><dd><partial name="_PriceDisplay" model="amounts.RetailIrr"/></dd></div>
                     @if(amounts.DiscountIrr>0){<div class="cart-total-discount"><dt>تخفیف تعدادی واقعی</dt><dd><partial name="_PriceDisplay" model="amounts.DiscountIrr"/></dd></div>}
                     @if(amounts.PremiumIrr>0){<div><dt>افزایش قیمت پلکانی</dt><dd><partial name="_PriceDisplay" model="amounts.PremiumIrr"/></dd></div>}
                     <div class="cart-shipping"><dt>هزینه ارسال</dt><dd>هنوز محاسبه نشده</dd></div>

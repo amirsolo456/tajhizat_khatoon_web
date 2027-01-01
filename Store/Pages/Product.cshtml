@@ -128,7 +128,7 @@
                     {
                         <div class="detail-tier-wrap">
                             <h2>قیمت عمده (هر واحد)</h2>
-                            <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr><td>@Number(tier.MinimumQuantity)</td><td>@(tier.MaximumQuantity is int max?Number(max):"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
+                            <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr data-derived-tier="@(tier.IsDerived?"true":"false")"><td>@Number(tier.MinimumQuantity)@(tier.IsDerived?" به بالا":"")</td><td>@(tier.IsDerived?"ادامه آخرین پله":tier.MaximumQuantity is int max?Number(max):"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
                         </div>
                     }
                 }

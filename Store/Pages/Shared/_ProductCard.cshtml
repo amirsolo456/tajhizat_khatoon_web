@@ -8,6 +8,7 @@
         <div class="product-card-price-value">
             @if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
             <partial name="_PriceDisplay" model="Model.Irr"/>
+            @if(Model.MinimumOrderQuantity>1){<small title="قیمت هر واحد در حداقل سفارش">برای هر واحد (@Model.MinimumOrderQuantity عدد)</small>}
         </div>
         @if(glass)
         {

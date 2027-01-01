@@ -65,7 +65,7 @@ internal static class B3b1Checks
             db.AddRange(user,other,warehouse,admin,category);await db.SaveChangesAsync();
             db.ProductCategories.Add(new ProductCategory{ProductId=product.Id,CategoryId=category.Id});
             await db.SaveChangesAsync();
-            var variant=new ProductVariant{ProductId=product.Id,Sku="B3B1",RetailPriceIrr=100000};
+            var variant=new ProductVariant{ProductId=product.Id,Sku="B3B1",RetailPriceIrr=110000};
             var address=new CustomerAddress{CustomerId=user.Id,Title="fixture",RecipientName="fixture",RecipientPhone=user.Phone,
                 Province="زنجان",City="زنجان",AddressLine="fixture",PostalCode="1234567890"};
             var foreign=new CustomerAddress{CustomerId=other.Id,Title="fixture",RecipientName="fixture",RecipientPhone=other.Phone,
@@ -74,6 +74,9 @@ internal static class B3b1Checks
             db.AddRange(variant,address,foreign,cartRow);await db.SaveChangesAsync();
             db.InventoryBalances.Add(new InventoryBalance{ProductVariantId=variant.Id,WarehouseId=warehouse.Id,OnHandQuantity=20,ReservedQuantity=0});
             db.CartItems.Add(new CartItem{CartId=cartRow.Id,ProductVariantId=variant.Id,Quantity=2});
+            // Only one bounded tier; the two-unit checkout must continue it,
+            // not revert to the different base price.
+            db.PriceTiers.Add(new PriceTier{ProductVariantId=variant.Id,MinimumQuantity=1,MaximumQuantity=1,PriceIrr=100000});
             await db.SaveChangesAsync();
             var method=new DeliveryMethod{ Name="Fixed fixture",Kind=DeliveryMethodKind.FixedFee,FeeIrr=50000,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
             var manual=new DeliveryMethod{ Name="Manual fixture",Kind=DeliveryMethodKind.ManualQuote,IsEnabled=true,Nationwide=true,ModifiedByAdminId=admin.Id };
@@ -91,7 +94,10 @@ internal static class B3b1Checks
             string approvedDigest;
             await using(var policyTx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct))
             {
-                approvedDigest=(await ApprovedPricePolicy.CaptureAsync(db,ct)).Digest;
+                var captured=await ApprovedPricePolicy.CaptureAsync(db,ct);
+                using var policyDocument=System.Text.Json.JsonDocument.Parse(captured.Document);
+                Check(policyDocument.RootElement.GetProperty("Version").GetInt32()==3&&policyDocument.RootElement.GetProperty("PricingRule").GetString()!.Contains("LastEffectiveTierContinues"),"approved policy explicitly binds tail semantics");
+                approvedDigest=captured.Digest;
                 await policyTx.CommitAsync(ct);
             }
             Check(await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"reviewed product and delivery policy matches protected digest");
@@ -101,7 +107,7 @@ internal static class B3b1Checks
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=1 WHERE Id={product.Id}",ct);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=1000 WHERE Id={variant.Id}",ct);
             Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database retail price mutation fails protected policy");
-            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=100000 WHERE Id={variant.Id}",ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=110000 WHERE Id={variant.Id}",ct);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.DeliveryMethods SET FeeIrr=1000 WHERE Id={method.Id}",ct);
             Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database delivery fee mutation fails protected policy");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.DeliveryMethods SET FeeIrr=50000 WHERE Id={method.Id}",ct);
@@ -128,7 +134,7 @@ internal static class B3b1Checks
             {
                 await using var c=Open();var ctx=Context();var session=new CartSession(protection,env);
                 var view=await new CartService(c,session,new InventoryService(c),new PricingService()).ReadAsync(ctx,ct);
-                Check(view.Amounts?.TotalIrr==200000&&!view.NeedsReview,"fixture cart saleable through real catalog category and inventory");
+                Check(view.Amounts?.TotalIrr==200000&&view.Lines.Single().UnitIrr==100000&&view.Lines.Single().RetailIrr==100000&&!view.NeedsReview,"actual cart uses derived last-tier and default minimum reference instead of base price");
                 new CartPriceReview(protection,env).Observe(ctx,view);
                 return ctx.Response.Headers.SetCookie.Single()!.Split(';')[0];
             }
@@ -248,7 +254,9 @@ internal static class B3b1Checks
                 "tampered sealed order cannot initiate a provider call");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Fixture' WHERE OrderId={order.Id}");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=3 WHERE Id={product.Id}",ct);
-            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity)==260000,"existing frozen order is grandfathered after minimum increases");
+            db.PriceTiers.Add(new PriceTier{ProductVariantId=variant.Id,MinimumQuantity=2,MaximumQuantity=5,PriceIrr=90000});await db.SaveChangesAsync();
+            Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"changed last-tier policy requires independent reapproval");
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity)==260000,"existing frozen order is grandfathered after minimum and tail changes");
             Check((await coordinator.StartAsync(user.Id,order.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&requests==1,
                 "authentic sealed order obtains one offline authority");
             Check((await coordinator.ReconcileAsync(authority,ct,ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied&&verifications==1,

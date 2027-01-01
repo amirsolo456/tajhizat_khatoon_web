@@ -46,7 +46,7 @@ internal static class ApprovedPricePolicy
         // Ordinal in-memory ordering makes the policy independent of SQL collation.
         var coverage=await BoundedAsync(db.DeliveryCoverages.AsNoTracking().OrderBy(x=>x.DeliveryMethodId).ThenBy(x=>x.ProvinceKey).ThenBy(x=>x.CityKey)
             .Select(x=>new{x.DeliveryMethodId,x.ProvinceKey,x.CityKey}),ct);
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{Version=2,Products=products,Variants=variants,Tiers=tiers,
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{Version=3,PricingRule="LastEffectiveTierContinues;MinimumOrderUnitReference",Products=products,Variants=variants,Tiers=tiers,
             Attributes=attributes,Methods=methods,Coverage=coverage.OrderBy(x=>x.DeliveryMethodId)
                 .ThenBy(x=>x.ProvinceKey,StringComparer.Ordinal).ThenBy(x=>x.CityKey,StringComparer.Ordinal).ToArray()});
         return new(bytes,Convert.ToHexString(SHA256.HashData(bytes)));

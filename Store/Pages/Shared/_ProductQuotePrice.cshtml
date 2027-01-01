@@ -5,6 +5,7 @@
     var quote=Model.Quote;
     var stock=selected.AvailableQuantity;
     var minimum=selected.MinimumOrderQuantity;
+    var defaultUnit=PricingService.DefaultUnitIrr(selected);
     var stockText=CatalogRules.PersianDigits(stock.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
 <div data-detail-live-quote data-detail-variant-id="@selected.Id" data-detail-quantity="@Model.Quantity" data-detail-stock="@stock" data-detail-stock-text="@stockText" data-detail-minimum="@minimum" data-detail-minimum-text="@CatalogRules.PersianDigits(minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))" data-detail-stock-label="@(stock>=minimum?"موجود در انبار":stock>0?"موجودی کمتر از حداقل سفارش":"ناموجود")" data-detail-quote-valid="@(quote is not null?"true":"false")">
@@ -12,7 +13,7 @@
     @if(quote is not null)
     {
         <div class="detail-price" data-quote-unit-irr="@quote.UnitIrr" data-quote-total-irr="@quote.TotalIrr">
-            @if(quote.UnitIrr<selected.RetailIrr){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="selected.RetailIrr"/></del><small>قیمت عادی هر واحد</small></div>}
+            @if(quote.UnitIrr<defaultUnit){<div class="detail-old-price"><del><partial name="_PriceDisplay" model="defaultUnit"/></del><small>قیمت هر واحد در حداقل سفارش</small></div>}
             <small>قیمت هر واحد</small>
             <partial name="_PriceDisplay" model="quote.UnitIrr"/>
             <div class="detail-price-total"><span>مبلغ کل</span><div class="detail-total-value">

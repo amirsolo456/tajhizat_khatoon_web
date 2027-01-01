@@ -3,7 +3,7 @@
 @using System.Globalization
 @{ViewData["Title"]="قیمت‌های پلکانی";ViewData["ProductWorkspace"]=new ProductWorkspace(Model.Editor.ProductId,Model.Editor.ProductName,"variants");var input=Model.Input;var max=(long.MaxValue/10m).ToString(CultureInfo.InvariantCulture);var now=DateTime.UtcNow;}
 <div class="admin-title-row"><h2>قیمت پلکانی</h2><partial name="_AdminButton" model='new ActionButton("بازگشت به تنوع‌ها",$"/admin/products/variants?scopeId={Model.Editor.ProductId}",CssClass:"admin-button")'/></div>
-<p>کد: <bdi>@Model.Editor.Sku</bdi> · قیمت خرده: <partial name="_PriceDisplay" model="Model.Editor.RetailIrr"/></p>
+<p>کد: <bdi>@Model.Editor.Sku</bdi> · قیمت پایه (در صورت نبود پله معتبر): <partial name="_PriceDisplay" model="Model.Editor.RetailIrr"/></p>
 @if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
 @if(Model.Failure is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Failure,"warning")'/>}
 @if(Model.Editor.Selected?.IsArchived!=true)
@@ -15,7 +15,7 @@
 <partial name="_AdminPriceField" model='new AdminField("Input.PriceToman","قیمت هر واحد",input.PriceToman.ToString(CultureInfo.InvariantCulture),Required:true,Min:"0.1",Max:max,Step:"0.1")'/>
 <partial name="_AdminTextField" model='new AdminField("Input.ValidFromUtc","شروع اعتبار (UTC)",input.ValidFromUtc?.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture),Type:"datetime-local",Step:"1")'/>
 <partial name="_AdminTextField" model='new AdminField("Input.ValidToUtc","پایان اعتبار (UTC)",input.ValidToUtc?.ToString("yyyy-MM-ddTHH:mm:ss",CultureInfo.InvariantCulture),Type:"datetime-local",Step:"1")'/></div>
-<p class="admin-muted">حداقل و حداکثر شامل خود عدد هستند. تاریخ و ساعت بر اساس UTC است؛ در صورت خالی بودن، محدودیت زمانی ندارد. برای حداقل تکراری پله موجود را ویرایش یا بازیابی کنید.</p>
+<p class="admin-muted">حداقل و حداکثر شامل خود عدد هستند. تاریخ و ساعت بر اساس UTC است؛ در صورت خالی بودن، محدودیت زمانی ندارد. برای حداقل تکراری پله موجود را ویرایش یا بازیابی کنید. قیمت آخرین پله فعال و معتبر برای تعدادهای بیشتر نیز اعمال می‌شود تا پله جدیدی تعریف شود؛ این ادامه خودکار ردیف جداگانه‌ای در دیتابیس ندارد. فاصله بین پله‌های تعریف‌شده با قیمت پایه محاسبه می‌شود.</p>
 <div admin-row-actions><partial name="_AdminButton" model='new ActionButton("ذخیره",CssClass:"admin-button primary")'/>@if(Model.EditId.HasValue){<partial name="_AdminButton" model='new ActionButton("انصراف",$"/admin/pricing/tiers?variantId={Model.VariantId}",CssClass:"admin-button")'/>}</div></form>
 }
 <table admin-table="پله‌های قیمت"><thead><tr><th scope="col">حداقل</th><th scope="col">حداکثر</th><th scope="col">قیمت واحد</th><th scope="col">شروع UTC</th><th scope="col">پایان UTC</th><th scope="col">وضعیت</th><th scope="col">عملیات</th></tr></thead><tbody>

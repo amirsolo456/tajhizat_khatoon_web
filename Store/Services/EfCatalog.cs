@@ -28,9 +28,12 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
     {
         var links = p.ProductCategories.OrderBy(c => c.Category.SortOrder).ThenBy(c => c.CategoryId);
         var category = links.FirstOrDefault(c => c.Category.Slug == categorySlug) ?? links.FirstOrDefault();
-        // The displayed price is the lowest active retail variant, never an archived SKU.
-        // List reads remain lightweight; detail reads also carry available variant and effective tier data.
-        var variants = p.Variants.OrderBy(v => v.RetailPriceIrr).ThenBy(v => v.Id).ToList();
+        // Card/default detail selects the lowest actual unit at the product's
+        // minimum order, not an unused seed/base price. Use one time snapshot.
+        var now=DateTime.UtcNow;
+        var tiers=p.Variants.ToDictionary(v=>v.Id,v=>PricingService.EffectiveTiers(v,now));
+        long Unit(ProductVariant v)=>PricingService.SelectPriceIrr(v.RetailPriceIrr,tiers[v.Id],p.MinimumOrderQuantity);
+        var variants = p.Variants.OrderBy(Unit).ThenBy(v => v.Id).ToList();
         var variant = variants.FirstOrDefault();
         if (category is null || variant is null) return null;
         var stock = variant.InventoryBalances.Sum(i => i.OnHandQuantity - i.ReservedQuantity);
@@ -38,12 +41,12 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
             string.IsNullOrWhiteSpace(i.AlternativeText)?p.PersianName:i.AlternativeText,i.DisplayOrder);
         var images=p.Images.Where(i=>MediaStorage.IsReference(i.FileReference)).OrderByDescending(i=>i.IsFeatured).ThenBy(i=>i.DisplayOrder).ThenBy(i=>i.Id).ToList();
         return new Product(new Category(category.Category.Slug, category.Category.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(category.Category.ImageReference))),
-            p.Slug, p.PersianName, variant.Sku, variant.RetailPriceIrr,
+            p.Slug, p.PersianName, variant.Sku, Unit(variant),
             p.FullDescription ?? p.ShortDescription ?? "", stock, variants.Count,
             includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null,
             includeSpecifications ? variants.Select(v => new CatalogVariantInfo(v.Id,v.Sku,v.Model,v.Color,v.Capacity,v.Power,v.Size,v.RetailPriceIrr,
                 v.InventoryBalances.Sum(i=>i.OnHandQuantity-i.ReservedQuantity),v.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived).OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value).ToList(),
-                PricingService.EffectiveTiers(v,DateTime.UtcNow),p.MinimumOrderQuantity)).ToList() : null,
+                tiers[v.Id],p.MinimumOrderQuantity)).ToList() : null,
             images.Select(ToImage).ToList(),
             p.Brand is {IsActive:true,IsArchived:false} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null,
             images.FirstOrDefault(i=>i.IsFeatured) is {} card?ToImage(card):null,
@@ -118,32 +121,38 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
         var count = await q.CountAsync(cancellationToken);
         var totalPages = Math.Max(1, (int)Math.Ceiling((double)count / pageSize));
         page = Math.Clamp(CatalogRules.Page(page), 1, totalPages);
+        var now=DateTime.UtcNow;
         var items = await q.OrderBy(p=>p.PersianName).ThenBy(p=>p.Id).Skip((page-1)*pageSize).Take(pageSize)
             .Select(p=>new
             {
-                p.Slug,p.PersianName,Description=p.FullDescription??p.ShortDescription??"",
+                p.Slug,p.PersianName,p.MinimumOrderQuantity,Description=p.FullDescription??p.ShortDescription??"",
                 Category=p.ProductCategories.Where(c=>c.Category.IsActive&&!c.Category.IsArchived)
                     .OrderByDescending(c=>c.Category.Slug==categorySlug).ThenBy(c=>c.Category.SortOrder).ThenBy(c=>c.CategoryId)
                     .Select(c=>new {c.Category.Slug,c.Category.DisplayName,c.Category.ImageReference}).FirstOrDefault(),
-                Variant=p.Variants.Where(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0).OrderBy(v=>v.RetailPriceIrr).ThenBy(v=>v.Id)
-                    .Select(v=>new{v.Sku,v.RetailPriceIrr,Stock=v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
-                        .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0}).FirstOrDefault(),
-                VariantCount=p.Variants.Count(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0),
+                Variants=p.Variants.Where(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0)
+                    .Select(v=>new{v.Id,v.Sku,v.RetailPriceIrr,Stock=v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
+                        .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0,
+                        Tiers=v.PriceTiers.Where(t=>t.IsActive&&!t.IsArchived&&t.PriceIrr>0&&t.MinimumQuantity>0
+                            &&(t.MaximumQuantity==null||t.MaximumQuantity>=t.MinimumQuantity)
+                            &&(t.ValidFromUtc==null||t.ValidFromUtc<=now)&&(t.ValidToUtc==null||t.ValidToUtc>=now))
+                            .Select(t=>new PriceTierInfo(t.MinimumQuantity,t.MaximumQuantity,t.PriceIrr,false)).ToList()}).ToList(),
                 Card=p.Images.Where(i=>i.IsActive&&!i.IsArchived&&i.IsFeatured).OrderBy(i=>i.Id)
                     .Select(i=>new{i.FileReference,i.DerivativeReference,i.AlternativeText,i.DisplayOrder}).FirstOrDefault(),
                 Brand=p.Brand!=null&&p.Brand.IsActive&&!p.Brand.IsArchived?new{p.Brand.Name,p.Brand.LogoReference}:null
-            }).ToListAsync(cancellationToken);
+            }).AsSplitQuery().ToListAsync(cancellationToken);
         var products=new List<Product>(items.Count);
         foreach(var p in items)
         {
-            if(p.Category is null||p.Variant is null)continue;
+            if(p.Category is null||p.Variants.Count==0)continue;
+            var best=p.Variants.Select(v=>new {Variant=v,Unit=PricingService.SelectPriceIrr(v.RetailPriceIrr,v.Tiers,p.MinimumOrderQuantity)})
+                .OrderBy(v=>v.Unit).ThenBy(v=>v.Variant.Id).First();
             CatalogImage? card=p.Card is {} image&&MediaStorage.IsReference(image.FileReference)
                 ?new(MediaStorage.PublicUrl(image.FileReference)!,MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference)!,
                     string.IsNullOrWhiteSpace(image.AlternativeText)?p.PersianName:image.AlternativeText,image.DisplayOrder):null;
             var brand=p.Brand is {} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null;
             products.Add(new(new Category(p.Category.Slug,p.Category.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(p.Category.ImageReference))),
-                p.Slug,p.PersianName,p.Variant.Sku,p.Variant.RetailPriceIrr,p.Description,p.Variant.Stock,p.VariantCount,
-                Images:card is null?[]:[card],Brand:brand,CardImage:card));
+                p.Slug,p.PersianName,best.Variant.Sku,best.Unit,p.Description,best.Variant.Stock,p.Variants.Count,
+                Images:card is null?[]:[card],Brand:brand,CardImage:card,MinimumOrderQuantity:p.MinimumOrderQuantity));
         }
         return new CatalogPage(products,page,pageSize,count);
     }

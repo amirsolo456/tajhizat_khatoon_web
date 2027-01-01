@@ -41,6 +41,13 @@ internal static class CartSqlChecks
                 await db.Products.Where(p=>p.Slug=="injector-5").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.MinimumOrderQuantity,mode=="minimum-injector-6"?6:1));break;
             case "minimum-2": case "minimum-3": case "minimum-restore":
                 await db.Products.Where(p=>p.Slug=="ci-c-test").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.MinimumOrderQuantity,mode=="minimum-2"?2:mode=="minimum-3"?3:1));break;
+            case "tail-cart-on": case "tail-cart-off":
+                // Temporarily leave 2..4 as the final effective tier on the
+                // known stocked fixture. Re-enable its 5 and 10 tiers afterwards.
+                var tailRows=await db.PriceTiers.Where(t=>t.Variant.Sku=="CI-C-NEW"&&(t.MinimumQuantity==5||t.MinimumQuantity==10)).ToListAsync();
+                if(tailRows.Count!=2)throw new InvalidOperationException("Expected actual fixture ranges");
+                foreach(var row in tailRows)row.IsActive=mode=="tail-cart-off";
+                await db.SaveChangesAsync();break;
             case "price-850": case "price-875": case "price-premium": case "price-expired": case "price-restore":
                 // Only the disposable synthetic tier set up by 006-C; no inventory mutation.
                 var tier=await db.PriceTiers.SingleAsync(t=>t.Variant.Sku=="CI-C-NEW"&&t.MinimumQuantity==2);

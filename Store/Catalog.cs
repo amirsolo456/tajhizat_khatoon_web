@@ -12,7 +12,7 @@ public record CatalogImage(string Url,string ThumbnailUrl,string AlternativeText
 public record CatalogVideo(string Url,string PosterUrl,string Title,int DisplayOrder,int DurationSeconds);
 public record ProductMedia(Product Product,bool Detail=false,bool Featured=false);
 public record ProductSpecificationInfo(string Name,string Value,string? Unit);
-public record PriceTierInfo(int MinimumQuantity,int? MaximumQuantity,long Irr);
+public record PriceTierInfo(int MinimumQuantity,int? MaximumQuantity,long Irr,bool IsDerived=false);
 public record CatalogVariantInfo(long Id,string Sku,string? Model,string? Color,string? Capacity,string? Power,string? Size,long RetailIrr,long AvailableQuantity,IReadOnlyList<string> Attributes,IReadOnlyList<PriceTierInfo> Tiers,int MinimumOrderQuantity=1);
 public record PriceQuote(long VariantId,string Sku,int Quantity,long UnitIrr,long TotalIrr,long AvailableQuantity,int MinimumOrderQuantity=1);
 public record Product(Category Category, string Slug, string Name, string Sku, long Irr,

@@ -37,6 +37,23 @@ Check(PricingService.PositiveIrr(100.1m)==1001,"exact fractional Toman conversio
 Check(PricingService.PositiveIrr(long.MaxValue/10m)==long.MaxValue,"exact IRR maximum");
 try { PricingService.PositiveIrr(100.01m); throw new InvalidOperationException("fraction beyond one IRR accepted"); } catch(ArgumentOutOfRangeException) { }
 Check(PricingService.SelectPriceIrr(1000,[new PriceTierInfo(2,4,900),new PriceTierInfo(5,9,800),new PriceTierInfo(10,null,700)],10)==700,"tier selection at quantity boundary");
+var tailFixture=new[]{new PriceTierInfo(1,1,37_000_000),new PriceTierInfo(2,5,35_000_000)};
+foreach(var quantity in new[]{1,2,5,6,7,int.MaxValue})
+    Check(PricingService.SelectPriceIrr(18_900_000,tailFixture,quantity)==(quantity==1?37_000_000:35_000_000),"user tier continuation "+quantity);
+var extended=tailFixture.Append(new PriceTierInfo(6,10,33_000_000));
+Check(PricingService.SelectPriceIrr(18_900_000,extended,11)==33_000_000,"new last tier overrides derived tail");
+Check(PricingService.WithDerivedTail(tailFixture).Last()==new PriceTierInfo(6,null,35_000_000,true),"explicit display tail");
+Check(PricingService.WithDerivedTail([new PriceTierInfo(int.MaxValue,int.MaxValue,1)]).Count==1,"max int has no overflow or phantom tail");
+Check(PricingService.SelectPriceIrr(100,[new PriceTierInfo(2,3,80),new PriceTierInfo(6,7,60)],1)==100
+    &&PricingService.SelectPriceIrr(100,[new PriceTierInfo(2,3,80),new PriceTierInfo(6,7,60)],4)==100
+    &&PricingService.SelectPriceIrr(100,[new PriceTierInfo(2,3,80),new PriceTierInfo(6,7,60)],8)==60,"retail below first and intermediate gap only");
+var clock=new DateTime(2027,1,1,0,0,0,DateTimeKind.Utc);
+var dated=new Store.Data.ProductVariant{RetailPriceIrr=100,PriceTiers={
+    new Store.Data.PriceTier{MinimumQuantity=1,MaximumQuantity=2,PriceIrr=90},
+    new Store.Data.PriceTier{MinimumQuantity=3,MaximumQuantity=4,PriceIrr=70,ValidToUtc=clock.AddSeconds(-1)},
+    new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=6,PriceIrr=60,ValidFromUtc=clock.AddSeconds(1)},
+    new Store.Data.PriceTier{MinimumQuantity=7,MaximumQuantity=8,PriceIrr=50,IsActive=false}}};
+Check(new PricingService().SelectPriceIrr(dated,10,clock)==90&&PricingService.EffectiveTiers(dated,clock).Last().MinimumQuantity==3,"expired future inactive ranges cannot become effective tail");
 Check(PricingService.CartLineAmounts(1001,901,3)==new CartAmounts(3003,2703,300,0),"cart exact IRR line and genuine discount");
 Check(PricingService.CartLineAmounts(1000,1200,2)==new CartAmounts(2000,2400,0,400),"tier premium is not a fake discount");
 Check(PricingService.CartLineAmounts(long.MaxValue,long.MaxValue,2) is null,"cart line overflow has no price");

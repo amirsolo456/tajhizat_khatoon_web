@@ -19,15 +19,30 @@ public sealed class PricingService
     public static bool IsCurrent(PriceTier tier,DateTime nowUtc)=>tier.IsActive&&!tier.IsArchived&&tier.PriceIrr>0&&tier.MinimumQuantity>0
         &&(tier.MaximumQuantity is null||tier.MaximumQuantity>=tier.MinimumQuantity)
         &&(tier.ValidFromUtc is null||tier.ValidFromUtc<=nowUtc)&&(tier.ValidToUtc is null||tier.ValidToUtc>=nowUtc);
-    public static IReadOnlyList<PriceTierInfo> EffectiveTiers(ProductVariant variant,DateTime nowUtc)=>variant.PriceTiers.Where(x=>IsCurrent(x,nowUtc))
-        .OrderBy(x=>x.MinimumQuantity).ThenBy(x=>x.Id).Select(x=>new PriceTierInfo(x.MinimumQuantity,x.MaximumQuantity,x.PriceIrr)).ToList();
+    private static bool ValidTierInfo(PriceTierInfo tier)=>tier.Irr>0&&tier.MinimumQuantity>0
+        &&(tier.MaximumQuantity is null||tier.MaximumQuantity>=tier.MinimumQuantity);
+
+    // Derived only from the last currently effective configured range. Never
+    // persist a synthetic row, expand earlier gaps, or extend inactive dates.
+    public static IReadOnlyList<PriceTierInfo> WithDerivedTail(IEnumerable<PriceTierInfo> tiers)
+    {
+        var current=tiers.Where(ValidTierInfo).OrderBy(x=>x.MinimumQuantity).ThenByDescending(x=>x.Irr).ToList();
+        if(current.LastOrDefault() is {MaximumQuantity:int max} last&&max<int.MaxValue)
+            current.Add(new PriceTierInfo(max+1,null,last.Irr,true));
+        return current;
+    }
+    public static IReadOnlyList<PriceTierInfo> EffectiveTiers(ProductVariant variant,DateTime nowUtc)=>
+        WithDerivedTail(variant.PriceTiers.Where(x=>IsCurrent(x,nowUtc))
+            .Select(x=>new PriceTierInfo(x.MinimumQuantity,x.MaximumQuantity,x.PriceIrr)));
     public long SelectPriceIrr(ProductVariant variant,int quantity,DateTime? nowUtc=null)=>SelectPriceIrr(variant.RetailPriceIrr,EffectiveTiers(variant,nowUtc??DateTime.UtcNow),quantity);
     public static long SelectPriceIrr(long retailIrr,IEnumerable<PriceTierInfo> tiers,int quantity)
     {
         if(quantity<1)throw new ArgumentOutOfRangeException(nameof(quantity));
-        return tiers.Where(x=>x.Irr>0&&x.MinimumQuantity<=quantity&&(x.MaximumQuantity is null||quantity<=x.MaximumQuantity))
+        return WithDerivedTail(tiers).Where(x=>x.MinimumQuantity<=quantity&&(x.MaximumQuantity is null||quantity<=x.MaximumQuantity))
             .OrderByDescending(x=>x.MinimumQuantity).ThenBy(x=>x.Irr).Select(x=>(long?)x.Irr).FirstOrDefault()??retailIrr;
     }
+    public static long DefaultUnitIrr(CatalogVariantInfo variant)=>
+        SelectPriceIrr(variant.RetailIrr,variant.Tiers,variant.MinimumOrderQuantity);
     public static PriceQuote Quote(CatalogVariantInfo variant,int quantity)
     {
         if(variant.MinimumOrderQuantity<1||quantity<variant.MinimumOrderQuantity)throw new ArgumentOutOfRangeException(nameof(quantity));

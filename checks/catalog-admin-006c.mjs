@@ -60,6 +60,23 @@ async function quote(id,qty,status=200){const res=await fetch(base+url('/api/cat
 for(const [qty,toman] of [[1,100],[2,90],[4,90],[5,80],[9,80],[10,70]]){const q=await quote(variantId,qty);assert.equal(q.unitIrr,toman*10);assert.equal(q.totalIrr,toman*10*qty);assert.equal(q.availableQuantity,0);}
 assert.equal((await quote(root.id,20)).unitIrr,1500,'future price ignored');await quote(variantId,0,400);await quote(999999,1,404);
 const publicHtml=await (await fetch(base+url('/product/ci-c-test',{variantId,quantity:5}))).text();assert.match(publicHtml,/data-quote-unit-irr="800"/);assert.match(publicHtml,/data-quote-total-irr="4000"/);assert.match(publicHtml,/product-price-tiers/);assert.doesNotMatch(publicHtml,/CI-C-NEW|CI-C-ROOT/,'customer product page does not display internal SKU');
+// Effective finite last range extends virtually; a subsequent configured
+// range replaces it without duplicates or altering the intermediate ranges.
+const last=await tier(10);await saveTier(10,12,70,{editId:last.id});
+assert.equal((await quote(variantId,13)).unitIrr,700);assert.equal((await quote(variantId,2147483647)).unitIrr,700);
+const tailHtml=await(await fetch(base+url('/product/ci-c-test',{variantId,quantity:13}))).text();
+assert.match(tailHtml,/data-derived-tier="true"/);assert.match(tailHtml,/data-quote-unit-irr="700"/);assert.match(tailHtml,/data-quote-total-irr="9100"/);
+await saveTier(13,15,65);assert.equal((await quote(variantId,16)).unitIrr,650);
+await tierAction(13,'deactivate','inactive');assert.equal((await quote(variantId,16)).unitIrr,700);
+await tierAction(13,'archive','archived');
+await saveTier(10,null,70,{editId:last.id});
+const firstTier=await tier(1);await saveTier(1,1,110,{editId:firstTier.id});
+const effectiveProduct=await(await fetch(base+'/api/catalog/ci-c-test')).json();
+assert.equal(effectiveProduct.irr,1100,'detail default unit not stale raw retail');
+const search=await(await fetch(base+'/api/catalog?q=CI-C-ROOT')).json();
+assert.equal(search.find(p=>p.slug==='ci-c-test').irr,1100,'list and search price match initial server quote');
+await saveTier(1,1,100,{editId:firstTier.id});
+console.log('PASS: finite tail HTTP quote, virtual displayed tail, next configured tier replacement, inactive tail removal and actual default card/list price');
 await tierAction(2,'deactivate','inactive');assert.equal((await quote(variantId,2)).unitIrr,1000);await tierAction(2,'activate','published');await tierAction(2,'archive','archived');await tierAction(2,'restore','inactive');await tierAction(2,'activate','published');assert.equal((await quote(variantId,2)).unitIrr,900);
 async function variantAction(sku,action,expectedStatus){const row=await variant(sku);assert.equal((await request(url(variants,{handler:'Transition'}),{scopeId,id:row.id,revision:row.revision,action,__RequestVerificationToken:row.token})).status,302);assert.equal((await variant(sku)).status,expectedStatus);}
 await variantAction('CI-C-NEW','archive','archived');await quote(variantId,1,404);await variantAction('CI-C-ROOT','deactivate','published'); // cannot hide last sellable variant of published product

@@ -96,6 +96,15 @@ sql('price-restore');ph=await page(priced,'/cart');amount(ph,'final-irr',3300);
 await change(priced,'Set',vnew.id,5);ph=await page(priced,'/cart');amount(ph,'unit-irr',800);amount(ph,'retail-sum-irr',6500);amount(ph,'discount-sum-irr',1000);amount(ph,'final-irr',5500);
 await add(priced,heater,heater.variants[0],1);sql('disable');ph=await page(priced,'/cart');amount(ph,'pricing-valid',false);assert.doesNotMatch(ph,/data-cart-final-irr="[0-9]+"/,'no partial final amount');assert.doesNotMatch(ph,/name="quoteToken"/,'cannot accept invalid cart');sql('enable');await change(priced,'Remove',heater.variants[0].id);
 console.log('PASS: 008-B actual tier/discount/premium/expiry, exact totals, quantity changes, stale/tampered/cross-cart acknowledgement, CSRF, invalid aggregate');
+// Actual HTTP add and cart reprice at quantity beyond final configured maximum.
+const tailCart=session();sql('tail-cart-on');
+try{
+  await add(tailCart,multi,vnew,5,{priceIrr:1});
+  const th=await page(tailCart,'/cart');amount(th,'unit-irr',900);amount(th,'retail-irr',1000);amount(th,'total-irr',4500);amount(th,'final-irr',4500);
+  assert.equal((await cart(tailCart))[0].quantity,5);
+  await change(tailCart,'Remove',vnew.id);
+}finally{sql('tail-cart-off');}
+console.log('PASS: HTTP cart final finite tier continuation and exact server total, client price ignored');
 // Per-product minimum is independent of each variant's quantity pricing.
 const minimumCart=session();
 await add(minimumCart,multi,vnew,1); // legacy cart before owner changes the policy

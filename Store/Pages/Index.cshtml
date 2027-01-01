@@ -58,6 +58,7 @@
                         <div class="home-featured-price">
                             @if(product.VariantCount > 1){<small>از</small>}
                             <partial name="_PriceDisplay" model="product.Irr"/>
+                            @if(product.MinimumOrderQuantity>1){<small title="قیمت هر واحد در حداقل سفارش">برای هر واحد (@product.MinimumOrderQuantity عدد)</small>}
                         </div>
                         <div class="home-featured-actions">
                             <span class="home-featured-action purchase-cta">مشاهده محصول <span aria-hidden="true">←</span></span>
