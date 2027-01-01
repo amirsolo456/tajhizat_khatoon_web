@@ -329,8 +329,9 @@ api.MapGet("/{slug}/quote", async (string slug,long? variantId,int? quantity,ICa
     var product=await catalog.FindAsync(slug,ct);if(product is null)return Results.NotFound();
     var variant=variantId.HasValue?product.Variants?.SingleOrDefault(v=>v.Id==variantId):product.Variants?.FirstOrDefault();
     if(variant is null)return Results.NotFound();
-    if(quantity is <1)return Results.BadRequest("تعداد باید مثبت باشد.");
-    try{return Results.Ok(PricingService.Quote(variant,quantity??1));}
+    if(quantity is int requested&&requested<variant.MinimumOrderQuantity)return Results.BadRequest("حداقل تعداد سفارش: "+CatalogRules.PersianDigits(variant.MinimumOrderQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    try{return Results.Ok(PricingService.Quote(variant,quantity??variant.MinimumOrderQuantity));}
+    catch(ArgumentOutOfRangeException){return Results.BadRequest("تعداد سفارش معتبر نیست.");}
     catch(OverflowException){return Results.BadRequest("مبلغ کل خارج از محدوده مجاز است.");}
 });
 app.Run();

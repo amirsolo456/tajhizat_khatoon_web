@@ -32,12 +32,13 @@ try
     // Populate predecessor schema first: the new table must be additive.
     var migrator=setup.GetService<IMigrator>();
     var migrations=setup.Database.GetMigrations().ToArray();
-    Check(migrations.TakeLast(11).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence","20270101120000_AddOrderFulfillmentEvents","20270101130000_AddZibalPaymentMode","20270101140000_AddPaymentReceiptIntegrity"}),"exact review, payment foundation, and additive delivery migration chain");
+    Check(migrations.TakeLast(12).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence","20270101120000_AddOrderFulfillmentEvents","20270101130000_AddZibalPaymentMode","20270101140000_AddPaymentReceiptIntegrity","20270101150000_AddMinimumOrderQuantity"}),"exact review, payment foundation, and additive delivery migration chain");
     await migrator.MigrateAsync("20270101020000_AddProductReviews");
-    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence","20270101120000_AddOrderFulfillmentEvents","20270101130000_AddZibalPaymentMode","20270101140000_AddPaymentReceiptIntegrity"}),"predecessor schema has only intended payment and delivery migrations pending");
+    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence","20270101120000_AddOrderFulfillmentEvents","20270101130000_AddZibalPaymentMode","20270101140000_AddPaymentReceiptIntegrity","20270101150000_AddMinimumOrderQuantity"}),"predecessor schema has only intended payment and delivery migrations pending");
     var customer=new Customer {Phone="+989120000001",Name="Private Fixture",DisplayName="Public Fixture",DisplayNameConsentUtc=now,DisplayNameDecisionUtc=now};
     var product=new Product {PersianName="fixture",Slug="payment-upgrade-review",IsPublished=true};
-    setup.Products.Add(product);
+    await setup.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.Products(PersianName,Slug,IsPublished,IsActive,IsArchived,CreatedUtc,ModifiedUtc) VALUES({product.PersianName},{product.Slug},1,1,0,SYSUTCDATETIME(),SYSUTCDATETIME())");
+    product.Id=await setup.Database.SqlQuery<long>($"SELECT Id AS [Value] FROM dbo.Products WHERE Slug={product.Slug}").SingleAsync();
     setup.Customers.Add(customer);
     await setup.SaveChangesAsync();
     var review=new ProductReview {ProductId=product.Id,CustomerId=customer.Id,Rating=5,Text="Synthetic CI fixture only",Status=ReviewStatus.Pending,PublicConsent=true,CreatedUtc=now,SubmittedUtc=now,ModifiedUtc=now};
@@ -68,6 +69,7 @@ try
     Check(await setup.Orders.CountAsync()==orders.Length && await setup.Customers.CountAsync()==1 &&
         await setup.Carts.CountAsync()==1 && await setup.PaymentAttempts.CountAsync()==0,"existing business rows preserved and attempts initially empty");
     setup.ChangeTracker.Clear();
+    Check((await setup.Products.AsNoTracking().SingleAsync()).MinimumOrderQuantity==1,"legacy product gets default minimum one");
     var existingCustomer=await setup.Customers.AsNoTracking().SingleAsync();
     var existingReview=await setup.ProductReviews.AsNoTracking().SingleAsync();
     Check(existingCustomer.Name=="Private Fixture"&&existingCustomer.DisplayName=="Public Fixture"&&existingCustomer.DisplayNameConsentUtc==now&&existingCustomer.DisplayNameDecisionUtc==now,"preexisting customer identity and consent preserved");

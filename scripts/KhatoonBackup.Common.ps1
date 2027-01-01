@@ -11,7 +11,7 @@ $script:KhatoonHistory = @(
     '20270101020000_AddProductReviews','20270101030000_AddPaymentAttempts','20270101040000_AddPaymentApplicationEvidence',
     '20270101050000_AddDeliveryMethods','20270101060000_AddOrderDeliverySnapshots','20270101070000_AddLivePaymentReviewEvidence',
     '20270101100000_AddPublicInformationPages','20270101110000_AddPaymentInquiryEvidence',
-    '20270101120000_AddOrderFulfillmentEvents','20270101130000_AddZibalPaymentMode','20270101140000_AddPaymentReceiptIntegrity'
+    '20270101120000_AddOrderFulfillmentEvents','20270101130000_AddZibalPaymentMode','20270101140000_AddPaymentReceiptIntegrity','20270101150000_AddMinimumOrderQuantity'
 )
 function Get-KhatoonUtc { [DateTimeOffset]::UtcNow.ToString('o',[Globalization.CultureInfo]::InvariantCulture) }
 function Get-KhatoonTextHash([string]$Text) {
@@ -155,7 +155,7 @@ function Get-KhatoonExpectedHistory([string]$ExpectedCurrentMigration) {
         for($i=0;$i -lt $script:KhatoonHistory.Count;$i++){
             if($script:KhatoonHistory[$i] -ceq $ExpectedCurrentMigration){$last=$i;break}
         }
-        if(($last+1) -notin @(11,12,13,15,16,17,18,19,20,21,22,23)){throw 'Expected migration is not an explicitly reviewed boundary.'}
+        if(($last+1) -notin @(11,12,13,15,16,17,18,19,20,21,22,23,24)){throw 'Expected migration is not an explicitly reviewed boundary.'}
     }
     return @($script:KhatoonHistory[0..$last])
 }

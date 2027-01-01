@@ -29,6 +29,7 @@ public sealed class Product : AuditedEntity
     public string Slug { get; set; } = ""; public string? ShortDescription { get; set; } public string? FullDescription { get; set; }
     public long? BrandId { get; set; } public Brand? Brand { get; set; } public string? SeoTitle { get; set; } public string? SeoDescription { get; set; }
     public bool IsPublished { get; set; }
+    public int MinimumOrderQuantity { get; set; } = 1;
     public ICollection<ProductCategory> ProductCategories { get; } = []; public ICollection<ProductVariant> Variants { get; } = [];
     public ICollection<ProductImage> Images { get; } = []; public ICollection<ProductVideo> Videos { get; } = []; public ICollection<ProductSpecification> Specifications { get; } = [];
 }

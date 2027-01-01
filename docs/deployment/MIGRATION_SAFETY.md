@@ -133,3 +133,24 @@ maintenance package; local restored-copy wrapper is
 `scripts/Upgrade-LocalMain017Integrity.ps1`. Downgrade refuses existing MAC
 evidence. The signing key and approved pricing digest must be independently
 protected and backed up before payment activation.
+
+
+### Product minimum order quantity — schema 24
+`20270101150000_AddMinimumOrderQuantity` adds a nonnullable integer column to
+`dbo.Products` with a SQL default of 1 and trusted positive-value check. It
+does not modify existing order items, reservations, payment records, price tiers,
+media, or customer data. A downgrade is refused when any non-default minimum
+exists. Verify the independently restored 23→24 copy using the exact reviewed
+maintenance SQL and manifest; 11→24 and 22→24 are also separately packaged
+reviewed boundaries. `scripts/Upgrade-LocalMain022MinimumOrder.ps1` defaults to
+a local fresh restored-copy rehearsal and verifies the unchanged product IDs and
+minimum values after upgrading. Never run on production or apply automatically.
+
+The protected pricing manifest is version 2 and includes each product's new
+minimum. Old version-1 approvals intentionally fail closed for **new checkout**.
+Before enabling new live checkout, independently review the exported exact
+pricing policy, minimums and delivery rules and set the trusted approved digest
+using the existing procedure. A manager changing a minimum must likewise
+request independent approval. Do not copy a digest blindly from the database or
+auto-approve it; the existing signed frozen order/receipt format and verification
+of already-reserved orders remain unchanged.

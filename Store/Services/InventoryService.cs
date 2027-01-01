@@ -14,7 +14,7 @@ public sealed class InventoryAdjustment
     public string Reason { get; set; } = "";
 }
 public sealed record InventoryResult(bool Succeeded,string Message,long? MovementId=null,bool Duplicate=false);
-public sealed record VariantAvailability(long VariantId,string ProductSlug,bool Eligible,long AvailableQuantity);
+public sealed record VariantAvailability(long VariantId,string ProductSlug,bool Eligible,long AvailableQuantity,int MinimumOrderQuantity=1);
 public sealed record StockSnapshot(long Physical,long Reserved,string? Version,bool Eligible)
 {
     public long Available => Physical-Reserved;
@@ -33,7 +33,7 @@ public sealed class InventoryService(KhatoonDbContext db)
                 v.Product.IsPublished&&v.Product.IsActive&&!v.Product.IsArchived&&
                 v.Product.ProductCategories.Any(c=>c.Category.IsActive&&!c.Category.IsArchived),
                 v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
-                    .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0)).ToListAsync(ct);
+                    .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0,v.Product.MinimumOrderQuantity)).ToListAsync(ct);
         return rows.ToDictionary(v=>v.VariantId);
     }
 
@@ -65,6 +65,9 @@ public sealed class InventoryService(KhatoonDbContext db)
     internal async Task<bool> ReserveOrderAsync(Order order,DateTime now,CancellationToken ct)
     {
         var ids=order.Items.Select(i=>i.ProductVariantId).ToArray();
+        // New reservations only; never revalidate current sales rules when settling or releasing existing frozen orders.
+        var minimums=await db.ProductVariants.AsNoTracking().Where(v=>ids.Contains(v.Id)).Select(v=>new{v.Id,v.Product.MinimumOrderQuantity}).ToDictionaryAsync(v=>v.Id,v=>v.MinimumOrderQuantity,ct);
+        if(order.Items.Any(i=>!minimums.TryGetValue(i.ProductVariantId,out var min)||min<1||i.Quantity<min))return false;
         var candidates=await db.InventoryBalances.AsNoTracking().Where(b=>ids.Contains(b.ProductVariantId)&&b.IsActive&&!b.IsArchived
             &&b.Warehouse.IsActive&&!b.Warehouse.IsArchived).Select(b=>new{b.ProductVariantId,b.WarehouseId}).ToListAsync(ct);
         await LockOrderPairsAsync(candidates.Select(b=>(b.ProductVariantId,b.WarehouseId)),ct);

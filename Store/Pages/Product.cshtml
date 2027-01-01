@@ -17,10 +17,12 @@
         if(!long.TryParse(idText,out var id)||available.All(v=>v.Id!=id))error="تنوع انتخابی در دسترس نیست.";
         else selected=available.Single(v=>v.Id==id);
     }
-    var quantity=1;
-    if(Request.Query.TryGetValue("quantity",out var qtyText)&&(!int.TryParse(qtyText,out quantity)||quantity<1)){error="تعداد باید عدد صحیح مثبت باشد.";quantity=1;}
+    var minimum=selected?.MinimumOrderQuantity??1;
+    var quantity=minimum;
+    if(Request.Query.TryGetValue("quantity",out var qtyText)&&(!int.TryParse(qtyText,out quantity)||quantity<1)){error="تعداد باید عدد صحیح مثبت باشد.";quantity=minimum;}
+    if(quantity<minimum)error="حداقل تعداد سفارش "+CatalogRules.PersianDigits(minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))+" عدد است.";
     PriceQuote? quote=null;
-    if(selected is not null&&error is null){try{quote=PricingService.Quote(selected,quantity);}catch(OverflowException){error="مبلغ کل خارج از محدوده مجاز است.";}}
+    if(selected is not null&&error is null){try{quote=PricingService.Quote(selected,quantity);}catch(OverflowException){error="مبلغ کل خارج از محدوده مجاز است.";}catch(ArgumentOutOfRangeException){error="تعداد سفارش معتبر نیست.";}}
     if(error is not null&&p is not null)Response.StatusCode=400;
     if(p is not null) ViewData["DetailGlass"]=true;
 }
@@ -82,7 +84,7 @@
                 @{
                     var stock=selected?.AvailableQuantity??p.AvailableQuantity;
                 }
-                <div class="detail-stock @(stock>0?"detail-in-stock":"detail-out-of-stock")"><span aria-hidden="true" class="detail-stock-dot"></span><span data-detail-stock-label>@(stock>0?"موجود در انبار":"ناموجود")</span></div>
+                <div class="detail-stock @(stock>=minimum?"detail-in-stock":"detail-out-of-stock")"><span aria-hidden="true" class="detail-stock-dot"></span><span data-detail-stock-label>@(stock>=minimum?"موجود در انبار":stock>0?"موجودی کمتر از حداقل سفارش":"ناموجود")</span></div>
                 @if(!string.IsNullOrWhiteSpace(p.Description)){<p class="detail-short-description">@p.Description</p>}
                 @if(p.Brand is not null){<div class="detail-brand"><partial name="_BrandCard" model="p.Brand"/></div>}
                 @if(selected is not null)
@@ -94,12 +96,12 @@
                             <div class="detail-variant-area">
                                 <label for="variantId" data-variant-label>انتخاب تنوع</label>
                                 <select id="variantId" name="variantId" data-variant-native>
-                                    @foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@VariantLabel(v) @(v.AvailableQuantity>0?"":"(ناموجود)")</option>}
+                                    @foreach(var v in available){<option value="@v.Id" selected="@(v.Id==selected.Id)">@VariantLabel(v) @(v.AvailableQuantity>=minimum?"":v.AvailableQuantity>0?"(کمتر از حداقل سفارش)":"(ناموجود)")</option>}
                                 </select>
                                 <div class="detail-variant-options" data-variant-options hidden aria-label="تنوع‌های محصول">
                                     @foreach(var v in available)
                                     {
-                                        <button type="button" class="variant-option @(v.Id==selected.Id?"active":null) @(v.AvailableQuantity<=0?"variant-unavailable":null)" data-detail-variant="@v.Id" aria-pressed="@(v.Id==selected.Id?"true":"false")">@VariantLabel(v) @if(v.AvailableQuantity<=0){<small>ناموجود</small>}</button>
+                                        <button type="button" class="variant-option @(v.Id==selected.Id?"active":null) @(v.AvailableQuantity<minimum?"variant-unavailable":null)" data-detail-variant="@v.Id" aria-pressed="@(v.Id==selected.Id?"true":"false")">@VariantLabel(v) @if(v.AvailableQuantity<minimum){<small>@(v.AvailableQuantity>0?"کمتر از حداقل سفارش":"ناموجود")</small>}</button>
                                     }
                                 </div>
                             </div>
@@ -110,15 +112,16 @@
                         <div class="detail-quantity">
                             <label for="quantity">تعداد</label>
                             <div class="detail-quantity-pill">
-                                <button type="button" data-detail-step="-1" aria-label="کاهش تعداد" hidden disabled="@(quantity<=1)">−</button>
-                                <input id="quantity" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@quantity" required/>
+                                <button type="button" data-detail-step="-1" aria-label="کاهش تعداد" hidden disabled="@(quantity<=minimum)">−</button>
+                                <input id="quantity" name="quantity" type="number" min="@minimum" max="@(int.MaxValue)" step="1" value="@quantity" required/>
                                 <button type="button" data-detail-step="1" aria-label="افزایش تعداد" hidden disabled="@(quantity==int.MaxValue||quantity>=stock)">+</button>
                             </div>
                             <small>موجودی قابل فروش: <span data-detail-available>@Number(stock)</span></small>
+                            <small data-detail-minimum>حداقل تعداد سفارش: <span data-detail-minimum-value>@Number(minimum)</span> عدد</small>
                         </div>
                         <div class="product-cart-actions detail-cart-actions">
                             <button type="submit" asp-page="/Cart" asp-page-handler="Quote" class="cart-secondary" data-detail-quote-button>محاسبۀ قیمت</button>
-                            <button id="add-to-cart" class="purchase-cta" type="submit" disabled="@(stock<quantity||stock<=0)"><partial name="_HomeIcon" model='("bag")'/> افزودن به سبد خرید</button>
+                            <button id="add-to-cart" class="purchase-cta" type="submit" disabled="@(quote is null||quantity<minimum||stock<quantity||stock<minimum)"><partial name="_HomeIcon" model='("bag")'/> افزودن به سبد خرید</button>
                         </div>
                     </form>
                     @if(selected.Tiers.Count>0)

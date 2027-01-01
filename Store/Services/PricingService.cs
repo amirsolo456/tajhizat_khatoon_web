@@ -30,8 +30,9 @@ public sealed class PricingService
     }
     public static PriceQuote Quote(CatalogVariantInfo variant,int quantity)
     {
+        if(variant.MinimumOrderQuantity<1||quantity<variant.MinimumOrderQuantity)throw new ArgumentOutOfRangeException(nameof(quantity));
         var unit=SelectPriceIrr(variant.RetailIrr,variant.Tiers,quantity);
-        return new(variant.Id,variant.Sku,quantity,unit,checked(unit*quantity),variant.AvailableQuantity);
+        return new(variant.Id,variant.Sku,quantity,unit,checked(unit*quantity),variant.AvailableQuantity,variant.MinimumOrderQuantity);
     }
     public static CartAmounts? CartLineAmounts(long? retailIrr,long? unitIrr,int quantity)
     {

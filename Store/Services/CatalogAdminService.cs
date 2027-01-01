@@ -24,6 +24,7 @@ public sealed class ProductEditorInput
     [StringLength(300, ErrorMessage = "نام انگلیسی حداکثر ۳۰۰ نویسه است.")] public string? EnglishName { get; set; }
     [Required(ErrorMessage = "نامک ضروری است."), StringLength(200, ErrorMessage = "نامک حداکثر ۲۰۰ نویسه است.")] public string Slug { get; set; } = "";
     public long? BrandId { get; set; }
+    [Range(1, int.MaxValue, ErrorMessage = "حداقل تعداد سفارش باید عدد صحیح مثبت باشد.")] public int? MinimumOrderQuantity { get; set; }
     public List<long> CategoryIds { get; set; } = [];
     // Legacy create clients may still submit one category.
     public long CategoryId { get; set; }
@@ -64,7 +65,7 @@ public sealed class CatalogAdminService(KhatoonDbContext db)
         return new(new ProductEditorInput
         {
             PersianName = p.PersianName, EnglishName = p.EnglishName, Slug = p.Slug, BrandId = p.BrandId,
-            CategoryIds = p.ProductCategories.Select(x => x.CategoryId).ToList(),
+            MinimumOrderQuantity = p.MinimumOrderQuantity, CategoryIds = p.ProductCategories.Select(x => x.CategoryId).ToList(),
             ShortDescription = p.ShortDescription, Description = p.FullDescription, SeoTitle = p.SeoTitle,
             SeoDescription = p.SeoDescription, Revision = p.ModifiedUtc.Ticks
         }, Status(p.IsActive, p.IsPublished, p.IsArchived), p.Variants.OrderBy(x => x.Id).Select(x => x.Sku).ToList());
@@ -128,7 +129,8 @@ public sealed class CatalogAdminService(KhatoonDbContext db)
             p.Variants.Add(new ProductVariant { Sku = sku, RetailPriceIrr = retailIrr });
             db.Products.Add(p);
         }
-        p.PersianName = name; p.EnglishName = Clean(input.EnglishName); p.BrandId = input.BrandId;
+        p.MinimumOrderQuantity = input.MinimumOrderQuantity ?? p.MinimumOrderQuantity;
+            p.PersianName = name; p.EnglishName = Clean(input.EnglishName); p.BrandId = input.BrandId;
         p.ShortDescription = Clean(input.ShortDescription); p.FullDescription = Clean(input.Description);
         p.SeoTitle = Clean(input.SeoTitle); p.SeoDescription = Clean(input.SeoDescription);
         foreach (var link in p.ProductCategories.Where(x => !ids.Contains(x.CategoryId)).ToList())
@@ -185,7 +187,7 @@ public sealed class CatalogAdminService(KhatoonDbContext db)
             var copy = new ProductEntity { PersianName = TrimLength(source.PersianName, 290) + " (کپی)", EnglishName = source.EnglishName,
                 Slug = TrimLength(source.Slug, 200 - suffix.Length).TrimEnd('-') + suffix,
                 BrandId = source.BrandId, ShortDescription = source.ShortDescription, FullDescription = source.FullDescription,
-                SeoTitle = source.SeoTitle, SeoDescription = source.SeoDescription, IsPublished = false };
+                SeoTitle = source.SeoTitle, SeoDescription = source.SeoDescription, MinimumOrderQuantity = source.MinimumOrderQuantity, IsPublished = false };
             foreach (var link in source.ProductCategories) copy.ProductCategories.Add(new() { CategoryId = link.CategoryId });
             foreach (var spec in source.Specifications.Where(x => !x.IsArchived)) copy.Specifications.Add(new() { Name = spec.Name, Value = spec.Value, Unit = spec.Unit, IsActive = spec.IsActive });
             foreach (var variant in source.Variants.Where(x => !x.IsArchived))

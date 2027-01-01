@@ -23,7 +23,7 @@ public sealed class CartPriceReview(IDataProtectionProvider protection,IWebHostE
         if(cart.CartId is not long id||cart.Lines.Count==0||amounts is null)return null;
         // Exact cart id and ordered SKU quantities and prices. No customer/phone information.
         var payload=JsonSerializer.SerializeToUtf8Bytes(cart.Lines.OrderBy(x=>x.VariantId)
-            .Select(x=>new{x.VariantId,x.Quantity,x.RetailIrr,x.UnitIrr,x.Eligible,x.NeedsReview}));
+            .Select(x=>new{x.VariantId,x.Quantity,x.RetailIrr,x.UnitIrr,x.Eligible,x.NeedsReview,x.MinimumOrderQuantity}));
         return id.ToString(CultureInfo.InvariantCulture)+"|"+Convert.ToHexString(SHA256.HashData(payload));
     }
     private string? Unprotect(string? raw,string purpose)

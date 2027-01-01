@@ -74,7 +74,9 @@ internal static class B3b2Checks
             var admin=new AdminUser{UserName="B3B2-fixture"};
             var nonAdmin=new AdminUser{UserName="B3B2-not-admin"};
             var role=new AdminRole{Name="Administrator",NormalizedName="ADMINISTRATOR"};
-            db.AddRange(user,other,product,warehouse,admin,nonAdmin,role);await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.Products(PersianName,Slug,IsPublished,IsActive,IsArchived,CreatedUtc,ModifiedUtc) VALUES({product.PersianName},{product.Slug},1,1,0,SYSUTCDATETIME(),SYSUTCDATETIME())");
+            product.Id=await db.Database.SqlQuery<long>($"SELECT Id AS [Value] FROM dbo.Products WHERE Slug={product.Slug}").SingleAsync();
+            db.AddRange(user,other,warehouse,admin,nonAdmin,role);await db.SaveChangesAsync();
             db.UserRoles.Add(new IdentityUserRole<long>{UserId=admin.Id,RoleId=role.Id});
             var variant=new ProductVariant{ProductId=product.Id,Sku="B3B2",RetailPriceIrr=100000};
             var cart=new Cart{CustomerId=user.Id,Status=CartStatus.Active};
@@ -104,7 +106,7 @@ internal static class B3b2Checks
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync();
             db.ChangeTracker.Clear();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23&&
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==24&&
                 await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0&&await db.OrderFulfillmentEvents.CountAsync()==0,"additive review schema preserves all frozen payable rows");
             var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0,inquiryCalls=0;
             var inquiryEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

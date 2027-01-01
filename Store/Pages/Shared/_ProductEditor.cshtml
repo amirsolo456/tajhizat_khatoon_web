@@ -22,6 +22,7 @@
 </fieldset>
 <fieldset class="admin-editor-section">
     <legend>@(Model.IsEdit ? "کد و قیمت کالا" : "قیمت کالا")</legend>
+    <partial name="_NumberField" model='new AdminField("Input.MinimumOrderQuantity", "حداقل تعداد سفارش (هر تنوع)", (input.MinimumOrderQuantity ?? 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Required: true, Min: "1", Max: "2147483647", Step: "1", HelpText: "یک یعنی خرید تکی مجاز است. این تعداد مستقل از قیمت عمده و برای هر تنوع محصول اعمال می‌شود. تغییر قانون فروش واقعی نیازمند تأیید سیاست قیمت است.")' />
     @if (!Model.IsEdit)
     {
         <div class="admin-editor-grid">

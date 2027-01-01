@@ -37,6 +37,7 @@ const select = html.match(/<select[^>]*name="Input.CategoryIds"[^>]*>([\s\S]*?)<
 assert.ok(select,'shared multi-category selector');
 const categories = [...select[1].matchAll(/<option[^>]*value="(\d+)"/g)].map(m=>m[1]);
 assert.ok(categories.length>=2,'two seeded categories');
+assert.equal(field(html,'Input.MinimumOrderQuantity'),'1','minimum default one');
 assert.doesNotMatch(html,/<input[^>]*name="Input\.Sku"/i,'standard product form contains no SKU field');
 const autoFields=(suffix,csrf)=>({'Input.PersianName':'CI Auto SKU '+suffix,'Input.Slug':'ci-auto-sku-'+suffix,
   'Input.RetailPriceToman':'100','Input.CategoryIds':categories[0],__RequestVerificationToken:csrf});
@@ -64,12 +65,15 @@ assert.equal(duplicate.status,200,'explicit duplicate generated SKU rejected by 
 const invalid=await request('/admin/products/create',{...autoFields('invalid',autoToken),'Input.RetailPriceToman':'0'});
 assert.equal(invalid.status,200,'automatic SKU does not bypass price validation');
 
-const form = [['Input.PersianName','CI 006A Test'],['Input.EnglishName','CI 006A'],['Input.Slug','ci-006a'],['Input.Sku','CI-006A'],['Input.RetailPriceToman','100'],['Input.CategoryIds',categories[0]],['Input.CategoryIds',categories[1]],['Input.Description','Original dummy description'],['__RequestVerificationToken',token(html)]];
+const form = [['Input.PersianName','CI 006A Test'],['Input.EnglishName','CI 006A'],['Input.Slug','ci-006a'],['Input.Sku','CI-006A'],['Input.RetailPriceToman','100'],['Input.MinimumOrderQuantity','2'],['Input.CategoryIds',categories[0]],['Input.CategoryIds',categories[1]],['Input.Description','Original dummy description'],['__RequestVerificationToken',token(html)]];
 assert.equal((await request('/admin/products/create',form)).status,302,'create multi-category draft');
 await publicStatus('ci-006a',404);
 let row = await adminRow('CI-006A'); assert.equal(row.status,'draft');
 assert.equal((await request('/admin/products/create',form)).status,200,'duplicate slug/SKU rejected');
 response = await request(`/admin/products/edit/${row.id}`); assert.equal(response.status,200); html = await response.text();
+assert.equal(field(html,'Input.MinimumOrderQuantity'),'2','minimum persisted from create');
+const badMin = await request('/admin/products/edit/'+row.id,[['Input.MinimumOrderQuantity','0'],['Input.PersianName','Invalid min'],['Input.Slug','ci-006a'],['Input.CategoryIds',categories[0]],['Input.Revision',field(html,'Input.Revision')],['__RequestVerificationToken',token(html)]]);
+assert.equal(badMin.status,200,'zero minimum rejected');
 const edit = [['Input.PersianName','CI 006A Edited'],['Input.EnglishName','CI 006A'],['Input.Slug','ci-006a'],['Input.CategoryIds',categories[0]],['Input.CategoryIds',categories[1]],['Input.Revision',field(html,'Input.Revision')],['Input.Description','Edited dummy description'],['__RequestVerificationToken',token(html)]];
 assert.equal((await request(`/admin/products/edit/${row.id}`,edit)).status,302,'edit saved');
 const stale = await request(`/admin/products/edit/${row.id}`,edit); assert.equal(stale.status,200,'stale edit rejected');
@@ -77,6 +81,12 @@ await transition('CI-006A','publish','published'); await publicStatus('ci-006a',
 const product = await (await fetch(`${base}/api/catalog/ci-006a`)).json();
 assert.equal(product.irr,1000,'price remains integer IRR');
 assert.equal(product.name,'CI 006A Edited');
+assert.equal(product.minimumOrderQuantity,2,'legacy edit omission does not reset stored minimum');
+assert.equal(product.variants[0].minimumOrderQuantity,2);
+assert.equal((await fetch(base+'/api/catalog/ci-006a/quote?quantity=1')).status,400,'under-minimum API quote rejected');
+let moqQuote=await(await fetch(base+'/api/catalog/ci-006a/quote')).json();
+assert.equal(moqQuote.quantity,2);assert.equal(moqQuote.totalIrr,2000);
+
 row = await adminRow('CI-006A');
 response = await request('/admin/products?handler=Transition',{id:row.id,revision:row.revision,action:'archive'});
 assert.equal(response.status,400,'mutation rejects missing CSRF');
@@ -90,6 +100,7 @@ response = await request('/admin/products?handler=Duplicate',{id:row.id,revision
 assert.equal(response.status,302,'duplicate draft created');
 const location = response.headers.get('location'); assert.match(location,/\/admin\/products\/edit\/\d+/i);
 html = await (await request(location)).text();
+assert.equal(field(html,'Input.MinimumOrderQuantity'),'2','duplicate inherits product minimum');
 const copySlug = field(html,'Input.Slug'); assert.match(copySlug,/^ci-006a-copy-/); await publicStatus(copySlug,404);
 response = await request(`/admin/products?categoryId=${categories[1]}&status=draft&availability=out-of-stock`);
 assert.equal(response.status,200); assert.ok((await response.text()).includes('CI-006A'));

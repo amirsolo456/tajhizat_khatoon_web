@@ -14,13 +14,13 @@ if(form){
     const stockDisplay=form.querySelector('[data-detail-available]');
     let live=form.querySelector('[data-detail-live-quote]');
     const pageVariant=live.dataset.detailVariantId;
-    let stock=Number(live.dataset.detailStock),quotedQuantity=live.dataset.detailQuoteValid==='true'?Number(live.dataset.detailQuantity):null;
+    let stock=Number(live.dataset.detailStock),minimum=Number(live.dataset.detailMinimum),quotedQuantity=live.dataset.detailQuoteValid==='true'?Number(live.dataset.detailQuantity):null;
     let submitting=false,loading=false,sequence=0,controller,timer;
-    const valid=()=>Number.isInteger(quantity.valueAsNumber)&&quantity.valueAsNumber>=1&&quantity.valueAsNumber<=2147483647;
+    const valid=()=>Number.isInteger(quantity.valueAsNumber)&&quantity.valueAsNumber>=minimum&&quantity.valueAsNumber<=2147483647;
     const sync=()=>{
         const n=quantity.valueAsNumber,ok=valid();
-        add.disabled=submitting||loading||!ok||quotedQuantity!==n||stock<=0||n>stock;
-        for(const b of steps){b.disabled=submitting||!ok||(b.dataset.detailStep==='-1'?n<=1:n>=Math.min(stock,2147483647));}
+        add.disabled=submitting||loading||!ok||quotedQuantity!==n||stock<minimum||n>stock;
+        for(const b of steps){b.disabled=submitting||!ok||(b.dataset.detailStep==='-1'?n<=minimum:n>=Math.min(stock,2147483647));}
     };
     function cancel(){
         sequence++;clearTimeout(timer);controller?.abort();controller=null;
@@ -32,7 +32,7 @@ if(form){
     }
     async function requestQuote(delay=0){
         cancel();delete live.dataset.quoteSettled;
-        if(!valid()){quotedQuantity=null;live.dataset.quoteStale='true';status.textContent='تعداد باید عدد صحیح مثبت باشد.';sync();return;}
+        if(!valid()){quotedQuantity=null;live.dataset.quoteStale='true';status.textContent='حداقل تعداد سفارش '+minimum.toLocaleString('fa-IR')+' عدد است.';sync();return;}
         const n=quantity.valueAsNumber,revision=sequence;
         loading=true;live.dataset.quoteStale='true';live.setAttribute('aria-busy','true');status.textContent='در حال محاسبه قیمت…';sync();
         timer=setTimeout(async()=>{
@@ -52,7 +52,9 @@ if(form){
                 if(spinner&&Number(getComputedStyle(spinner).opacity)>.08)replacement.dataset.quoteSettled='true';
                 live.replaceWith(replacement);live=replacement;
                 stock=Number(live.dataset.detailStock);form.dataset.detailStock=live.dataset.detailStock;
-                stockBadge.classList.toggle('detail-in-stock',stock>0);stockBadge.classList.toggle('detail-out-of-stock',stock<=0);
+                minimum=Number(live.dataset.detailMinimum);quantity.min=String(minimum);
+                form.querySelector('[data-detail-minimum-value]').textContent=live.dataset.detailMinimumText;
+                stockBadge.classList.toggle('detail-in-stock',stock>=minimum);stockBadge.classList.toggle('detail-out-of-stock',stock<minimum);
                 stockLabel.textContent=live.dataset.detailStockLabel;stockDisplay.textContent=live.dataset.detailStockText;
                 quotedQuantity=live.dataset.detailQuoteValid==='true'?n:null;
                 status.textContent='';if(quotedQuantity!==null)updateUrl(n);

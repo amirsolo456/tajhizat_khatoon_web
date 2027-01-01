@@ -9,10 +9,10 @@ namespace Store.Services;
 public enum CartChange { Add, Set, Increase, Decrease, Remove }
 public sealed record CartResult(bool Succeeded,string Message);
 public sealed record CartMergeResult(bool Succeeded,string? Message=null);
-public sealed record CartLine(long VariantId,string Slug,string Name,string Sku,string VariantLabel,string? ImageUrl,string ImageAlt,int Quantity,long? UnitIrr,long AvailableQuantity,bool Eligible,long? RetailIrr=null)
+public sealed record CartLine(long VariantId,string Slug,string Name,string Sku,string VariantLabel,string? ImageUrl,string ImageAlt,int Quantity,long? UnitIrr,long AvailableQuantity,bool Eligible,long? RetailIrr=null,int MinimumOrderQuantity=1)
 {
-    public CartAmounts? Amounts=>Eligible?PricingService.CartLineAmounts(RetailIrr,UnitIrr,Quantity):null;
-    public bool NeedsReview=>!Eligible||Quantity>AvailableQuantity;
+    public CartAmounts? Amounts=>Eligible&&MinimumOrderQuantity>0&&Quantity>=MinimumOrderQuantity?PricingService.CartLineAmounts(RetailIrr,UnitIrr,Quantity):null;
+    public bool NeedsReview=>!Eligible||MinimumOrderQuantity<1||Quantity<MinimumOrderQuantity||Quantity>AvailableQuantity;
 }
 public sealed record CartView(IReadOnlyList<CartLine> Lines,bool IsCustomer,bool MergePending,long? CartId=null,string? Revision=null)
 {
@@ -73,9 +73,10 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             var attributes=variant.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived)
                 .OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value);
             var label=string.Join(" · ",new[]{variant.Model,variant.Color,variant.Capacity,variant.Power,variant.Size}.Where(x=>!string.IsNullOrWhiteSpace(x)).Concat(attributes));
+            var minimum=available?.MinimumOrderQuantity??product.MinimumOrderQuantity;
             var image=product.Images.FirstOrDefault(x=>MediaStorage.IsReference(x.FileReference));
             return new CartLine(variant.Id,product.Slug,product.PersianName,variant.Sku,label,eligible&&image is not null?MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference):null,
-                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible,eligible?variant.RetailPriceIrr:null);
+                string.IsNullOrWhiteSpace(image?.AlternativeText)?product.PersianName:image.AlternativeText, i.Quantity,eligible&&i.Quantity>=minimum?pricing.SelectPriceIrr(variant,i.Quantity,now):null,eligible?available!.AvailableQuantity:0,eligible,eligible?variant.RetailPriceIrr:null,minimum);
         }).ToList();
         return new(lines,owner.CustomerId.HasValue,pending,cart.Id,Convert.ToBase64String(cart.RowVersion));
     }
@@ -99,10 +100,12 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
             var old=item?.Quantity??0;
             var target=change switch {CartChange.Add=>(long)old+quantity,CartChange.Set=>quantity,CartChange.Increase=>(long)old+1,CartChange.Decrease=>old-1,CartChange.Remove=>0,_=>-1};
             if(target<0||target>int.MaxValue)return new(false,"تعداد خارج از محدوده مجاز است.");
-            // No stock movement. Increases/adds require current eligible stock; reductions/removal are always allowed.
+            // No stock movement. Every nonzero result must meet the current minimum; explicit removal is always allowed.
+            var availability=target>0?(await inventory.AvailabilityAsync([variantId],ct)).GetValueOrDefault(variantId):null;
+            if(target>0&&(availability is null||availability.MinimumOrderQuantity<1||target<availability.MinimumOrderQuantity))
+                return new(false,availability is null?"تنوع محصول معتبر نیست.":"حداقل تعداد سفارش "+CatalogRules.PersianDigits(availability.MinimumOrderQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture))+" عدد است؛ تعداد را اصلاح یا کالا را حذف کنید.");
             if(target>old||change==CartChange.Add)
             {
-                var availability=(await inventory.AvailabilityAsync([variantId],ct)).GetValueOrDefault(variantId);
                 if(availability is null||!availability.Eligible||(change==CartChange.Add&&productSlug!=availability.ProductSlug))return new(false,"این تنوع محصول قابل فروش نیست.");
                 if(PaymentPilot.IsTestSlug(availability.ProductSlug)&&(runtime?.Pilot is not {} pilot||!pilot.Visible(owner.CustomerId,availability.ProductSlug)||variantId!=pilot.VariantId||target>PaymentPilot.MaximumQuantity))
                     return new(false,"این محصول آزمایشی برای این حساب یا تعداد در دسترس نیست.");
@@ -156,11 +159,11 @@ public sealed class CartService(KhatoonDbContext db,CartSession session,Inventor
                 else{existing.Quantity+=line.Quantity;existing.ModifiedUtc=now;}
             }
             Touch(db,target,now);source.Status=CartStatus.Merged;Touch(db,source,now);
-            // No stock reservation. Retain stale/over-stock quantities and explicitly warn the customer.
+            // No stock reservation. Retain stale/over-stock or under-minimum quantities and explicitly warn the customer.
             var stock=await inventory.AvailabilityAsync(target.Items.Select(i=>i.ProductVariantId),ct);
-            var review=target.Items.Any(i=>!stock.TryGetValue(i.ProductVariantId,out var v)||!v.Eligible||i.Quantity>v.AvailableQuantity);
+            var review=target.Items.Any(i=>!stock.TryGetValue(i.ProductVariantId,out var v)||!v.Eligible||v.MinimumOrderQuantity<1||i.Quantity<v.MinimumOrderQuantity||i.Quantity>v.AvailableQuantity);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);session.ClearGuest(context);
-            return new(true,review?"سبد مهمان ادغام شد؛ برخی اقلام نیاز به اصلاح تعداد یا موجودی دارند.":"سبد مهمان با سبد حساب شما ادغام شد.");
+            return new(true,review?"سبد مهمان ادغام شد؛ برخی اقلام نیاز به اصلاح حداقل سفارش یا موجودی دارند.":"سبد مهمان با سبد حساب شما ادغام شد.");
         }
         catch(DbUpdateException){return new(false,"سبد مهمان حفظ شد؛ از صفحه سبد خرید دوباره ادغام کنید.");}
         catch(SqlException){return new(false,"سبد مهمان حفظ شد؛ از صفحه سبد خرید دوباره ادغام کنید.");}

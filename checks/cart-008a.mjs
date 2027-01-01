@@ -52,7 +52,12 @@ await change(guest,'Set',va.id,9999);assert.equal((await cart(guest))[0].quantit
 await add(guest,multi,vnew,2);await add(guest,multi,vroot,1);rows=await cart(guest);assert.equal(rows.length,3);assert.equal(rows.find(r=>r.id===vnew.id).quantity,2);assert.match(rows.find(r=>r.id===vnew.id).tag,/data-cart-unit-irr="900"/);assert.ok(rows.some(r=>r.id===vroot.id),'separate variants of same product');assert.doesNotMatch(await page(guest,'/cart'),/CI-C-NEW|CI-C-ROOT/,'cart hides internal SKU');
 await change(guest,'Remove',vnew.id);await change(guest,'Remove',vroot.id);assert.equal((await cart(guest)).length,1);
 const zero=(await(await fetch(base+'/api/catalog?pageSize=100')).json()).find(p=>p.availableQuantity===0);assert.ok(zero);const zp=await product(zero.slug);await add(guest,zp,zp.variants.find(v=>v.availableQuantity===0),1);assert.equal((await cart(guest)).length,1);
-await signIn(guest,'09120000011');assert.match(await page(guest,'/'),/class="cart-notice"/,'cart merge notice survives display-name skip');assert.ok(!guest.cookies.has('Khatoon.Cart'));assert.equal((await cart(guest))[0].quantity,5,'guest cart transferred after OTP');
+sql('minimum-injector-6');
+try{
+  await signIn(guest,'09120000011');assert.match(await page(guest,'/'),/class="cart-notice"/,'cart merge notice survives display-name skip');assert.ok(!guest.cookies.has('Khatoon.Cart'));
+  const mergedBelowMin=(await cart(guest))[0];assert.equal(mergedBelowMin.quantity,5,'guest cart transferred after OTP without silently increasing');
+  assert.match(mergedBelowMin.tag,/data-cart-review="true"/,'merged legacy quantity below new minimum needs review');
+}finally{sql('minimum-injector-restore');}
 await logout(guest);assert.deepEqual(await cart(guest),[],'logout hides customer cart');
 const returning=session();await add(returning,a,va,7);await add(returning,b,vb,1);const staleCookie=returning.cookies.get('Khatoon.Cart');sql('resend');await signIn(returning,'09120000011');
 rows=await cart(returning);assert.equal(rows.length,2);assert.equal(rows.find(r=>r.id===va.id).quantity,12,'merged quantities retained even over stock');assert.match(rows.find(r=>r.id===va.id).tag,/data-cart-review="true"/);assert.ok(!returning.cookies.has('Khatoon.Cart'));
@@ -91,6 +96,32 @@ sql('price-restore');ph=await page(priced,'/cart');amount(ph,'final-irr',3300);
 await change(priced,'Set',vnew.id,5);ph=await page(priced,'/cart');amount(ph,'unit-irr',800);amount(ph,'retail-sum-irr',6500);amount(ph,'discount-sum-irr',1000);amount(ph,'final-irr',5500);
 await add(priced,heater,heater.variants[0],1);sql('disable');ph=await page(priced,'/cart');amount(ph,'pricing-valid',false);assert.doesNotMatch(ph,/data-cart-final-irr="[0-9]+"/,'no partial final amount');assert.doesNotMatch(ph,/name="quoteToken"/,'cannot accept invalid cart');sql('enable');await change(priced,'Remove',heater.variants[0].id);
 console.log('PASS: 008-B actual tier/discount/premium/expiry, exact totals, quantity changes, stale/tampered/cross-cart acknowledgement, CSRF, invalid aggregate');
+// Per-product minimum is independent of each variant's quantity pricing.
+const minimumCart=session();
+await add(minimumCart,multi,vnew,1); // legacy cart before owner changes the policy
+sql('minimum-2');
+try {
+  let mh=await page(minimumCart,'/cart');
+  amount(mh,'minimum',2);amount(mh,'review',true);amount(mh,'pricing-valid',false);
+  assert.doesNotMatch(mh,/data-cart-final-irr="[0-9]+"/,'no partial payable below minimum');
+  assert.equal((await fetch(base+'/api/catalog/ci-c-test/quote?variantId='+vnew.id+'&quantity=1')).status,400);
+  const quote=await(await fetch(base+'/api/catalog/ci-c-test/quote?variantId='+vnew.id)).json();
+  assert.equal(quote.quantity,2);assert.equal(quote.unitIrr,900,'wholesale tier still applies at MOQ');
+  await change(minimumCart,'Increase',vnew.id);assert.equal((await cart(minimumCart))[0].quantity,2);
+  await change(minimumCart,'Decrease',vnew.id);assert.equal((await cart(minimumCart))[0].quantity,2,'cannot decrement below minimum');
+  await change(minimumCart,'Set',vnew.id,1);assert.equal((await cart(minimumCart))[0].quantity,2,'cannot set below minimum');
+  await add(minimumCart,multi,vroot,1);assert.equal((await cart(minimumCart)).length,1,'different variant must independently meet MOQ');
+  await add(minimumCart,multi,vroot,2);assert.equal((await cart(minimumCart)).length,2);
+  sql('minimum-3');
+  mh=await page(minimumCart,'/cart');amount(mh,'pricing-valid',false);
+  await change(minimumCart,'Set',vroot.id,3);assert.equal((await cart(minimumCart)).find(r=>r.id===vroot.id).quantity,2,'stock below minimum cannot be added');
+  await change(minimumCart,'Remove',vroot.id);assert.equal((await cart(minimumCart)).length,1,'removal always available');
+  await change(minimumCart,'Set',vnew.id,3);assert.equal((await cart(minimumCart))[0].quantity,3);
+  assert.match((await cart(minimumCart))[0].tag,/data-cart-review="false"/);
+  await change(minimumCart,'Remove',vnew.id);
+} finally {sql('minimum-restore');}
+console.log('PASS: MOQ stale cart, API quote, wholesale tier, per-variant add/set/decrease, stock threshold and removal');
+
 // 008-C: two authenticated synthetic owners, no new OTP requests or real addresses.
 const addressPath='/customer/addresses';
 const listAddresses=h=>[...h.matchAll(/<article[^>]*data-address-id="(\d+)"[^>]*data-address-default="(true|false)"[^>]*>/g)].map(m=>({id:Number(m[1]),isDefault:m[2]==='true'}));

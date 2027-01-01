@@ -1611,6 +1611,11 @@ namespace Store.Migrations
                     b.Property<bool>("IsPublished")
                         .HasColumnType("bit");
 
+                    b.Property<int>("MinimumOrderQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime>("ModifiedUtc")
                         .HasColumnType("datetime2");
 
@@ -1642,7 +1647,10 @@ namespace Store.Migrations
 
                     b.HasIndex("IsPublished", "IsActive", "IsArchived");
 
-                    b.ToTable("Products", "dbo");
+                    b.ToTable("Products", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_Products_MinimumOrderQuantity", "[MinimumOrderQuantity] > 0");
+                        });
                 });
 
             modelBuilder.Entity("Store.Data.ProductCategory", b =>

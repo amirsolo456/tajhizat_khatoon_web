@@ -65,7 +65,7 @@ Check(CustomerPhone.Normalize("00989120000003")=="+989120000003","normalize inte
 Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone");
 await KavenegarSenderChecks.RunAsync();
 
-foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","check"})
+foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","minimum-2","minimum-3","minimum-restore","minimum-injector-6","minimum-injector-restore","check"})
     if(args.Contains("--cart-"+mode+"-sql",StringComparer.Ordinal))await CartSqlChecks.RunAsync(mode);
 
 foreach(var mode in new[]{"prepare","state","expire","pay","history","customer-history","identity-change","identity-restore","inconsistent-hold","late-payment","invariants"})

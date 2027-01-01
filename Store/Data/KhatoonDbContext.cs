@@ -441,7 +441,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
         });
         b.Entity<Product>(e =>
         {
-            e.ToTable("Products");
+            e.ToTable("Products", t => t.HasCheckConstraint("CK_Products_MinimumOrderQuantity", "[MinimumOrderQuantity] > 0"));
+            e.Property(x => x.MinimumOrderQuantity).HasDefaultValue(1);
             e.Property(x => x.Slug).HasMaxLength(200);
             e.Property(x => x.PersianName).HasMaxLength(300).IsRequired();
             e.HasIndex(x => x.Slug).IsUnique();

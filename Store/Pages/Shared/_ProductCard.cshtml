@@ -15,5 +15,5 @@
         }
         else {<span class="product-card-details">جزئیات محصول <span aria-hidden="true" dir="ltr">‹</span></span>}
     </div>
-    <small class="stock-status product-card-stock">@(Model.AvailableQuantity > 0 ? "مدل نمایش‌داده‌شده موجود" : "مدل نمایش‌داده‌شده ناموجود")</small>
+    <small class="stock-status product-card-stock">@(Model.AvailableQuantity >= Model.MinimumOrderQuantity ? "مدل نمایش‌داده‌شده موجود" : Model.AvailableQuantity > 0 ? "موجودی کمتر از حداقل سفارش" : "مدل نمایش‌داده‌شده ناموجود")</small>
 </a></article>

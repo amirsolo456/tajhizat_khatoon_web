@@ -25,7 +25,7 @@
     }
     else
     {
-        @if(Model.Cart.NeedsReview){<div class="cart-notice cart-warning" role="status">برخی اقلام دیگر قابل فروش نیستند یا تعدادشان بیشتر از موجودی فعلی است. تعداد را اصلاح یا آن‌ها را حذف کنید.</div>}
+        @if(Model.Cart.NeedsReview){<div class="cart-notice cart-warning" role="status">برخی اقلام قابل فروش نیستند یا تعدادشان با حداقل سفارش و موجودی فعلی مطابقت ندارد. تعداد را اصلاح یا آن‌ها را حذف کنید.</div>}
         <div class="cart-layout">
         <div class="cart-list-column">
         <section class="cart-glass-panel cart-products-panel" aria-label="محصولات سبد خرید">
@@ -33,7 +33,7 @@
         <div class="cart-list">
         @foreach(var line in Model.Cart.Lines)
         {
-            <article class="cart-line" data-cart-variant="@line.VariantId" data-cart-quantity="@line.Quantity" data-cart-eligible="@(line.Eligible?"true":"false")" data-cart-unit-irr="@line.UnitIrr" data-cart-available="@line.AvailableQuantity" data-cart-review="@(line.NeedsReview?"true":"false")" data-cart-retail-irr="@line.RetailIrr" data-cart-total-irr="@line.Amounts?.TotalIrr" data-cart-discount-irr="@line.Amounts?.DiscountIrr" data-cart-premium-irr="@line.Amounts?.PremiumIrr">
+            <article class="cart-line" data-cart-variant="@line.VariantId" data-cart-quantity="@line.Quantity" data-cart-eligible="@(line.Eligible?"true":"false")" data-cart-unit-irr="@line.UnitIrr" data-cart-available="@line.AvailableQuantity" data-cart-minimum="@line.MinimumOrderQuantity" data-cart-review="@(line.NeedsReview?"true":"false")" data-cart-retail-irr="@line.RetailIrr" data-cart-total-irr="@line.Amounts?.TotalIrr" data-cart-discount-irr="@line.Amounts?.DiscountIrr" data-cart-premium-irr="@line.Amounts?.PremiumIrr">
                 <form method="post" class="cart-quantity-form cart-line-form" asp-page-handler="Set">
                     <input type="hidden" name="variantId" value="@line.VariantId"/>
                     @{
@@ -55,13 +55,14 @@
                         @if(!string.IsNullOrWhiteSpace(line.VariantLabel)){<p class="cart-variant-label" title="@line.VariantLabel">مدل منتخب: @line.VariantLabel</p>}
                         @if(!line.Eligible){<small class="cart-warning-text">این تنوع دیگر قابل فروش نیست.</small>}
                         @if(line.Eligible&&line.Quantity>line.AvailableQuantity){<small class="cart-warning-text">موجودی قابل فروش فعلی: @Number(line.AvailableQuantity)</small>}
+                        @if(line.Eligible&&line.MinimumOrderQuantity>1){<small class="@(line.Quantity<line.MinimumOrderQuantity?"cart-warning-text":null)">حداقل تعداد سفارش: @Number(line.MinimumOrderQuantity) عدد</small>}
                     </div>
                     <div class="cart-line-controls">
                         <label class="cart-mobile-quantity-label" for="qty-@line.VariantId">تعداد</label>
                         <div class="cart-quantity-row cart-quantity-control">
-                            <button type="submit" asp-page-handler="Decrease" formnovalidate="formnovalidate" aria-label="کاهش تعداد @line.Name" disabled="@(line.Quantity<=1)">−</button>
-                            <input id="qty-@line.VariantId" name="quantity" type="number" min="1" max="@(int.MaxValue)" step="1" value="@line.Quantity" required/>
-                            <button type="submit" asp-page-handler="Increase" formnovalidate="formnovalidate" aria-label="افزایش تعداد @line.Name" disabled="@(!line.Eligible||line.Quantity>=line.AvailableQuantity||line.Quantity==int.MaxValue)">+</button>
+                            <button type="submit" asp-page-handler="Decrease" formnovalidate="formnovalidate" aria-label="کاهش تعداد @line.Name" disabled="@(line.Quantity<=line.MinimumOrderQuantity)">−</button>
+                            <input id="qty-@line.VariantId" name="quantity" type="number" min="@line.MinimumOrderQuantity" max="@(int.MaxValue)" step="1" value="@line.Quantity" required/>
+                            <button type="submit" asp-page-handler="Increase" formnovalidate="formnovalidate" aria-label="افزایش تعداد @line.Name" disabled="@(!line.Eligible||line.Quantity>=line.AvailableQuantity||line.Quantity==int.MaxValue||((long)line.Quantity+1)<line.MinimumOrderQuantity)">+</button>
                         </div>
                         <button type="submit" class="cart-secondary cart-update">به‌روزرسانی</button>
                     </div>

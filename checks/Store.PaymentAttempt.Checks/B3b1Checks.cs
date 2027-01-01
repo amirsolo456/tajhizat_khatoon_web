@@ -60,7 +60,9 @@ internal static class B3b1Checks
             var warehouse=new Warehouse{Name="Fixture",Code="B3B1"};
             var category=new Category{DisplayName="Fixture",Slug="b3b1-category"};
             var admin=new AdminUser{UserName="B3B1-fixture"};
-            db.AddRange(user,other,product,warehouse,admin,category);await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.Products(PersianName,Slug,IsPublished,IsActive,IsArchived,CreatedUtc,ModifiedUtc) VALUES({product.PersianName},{product.Slug},1,1,0,SYSUTCDATETIME(),SYSUTCDATETIME())");
+            product.Id=await db.Database.SqlQuery<long>($"SELECT Id AS [Value] FROM dbo.Products WHERE Slug={product.Slug}").SingleAsync();
+            db.AddRange(user,other,warehouse,admin,category);await db.SaveChangesAsync();
             db.ProductCategories.Add(new ProductCategory{ProductId=product.Id,CategoryId=category.Id});
             await db.SaveChangesAsync();
             var variant=new ProductVariant{ProductId=product.Id,Sku="B3B1",RetailPriceIrr=100000};
@@ -81,7 +83,7 @@ internal static class B3b1Checks
             db.AddRange(method,manual,pickup,disabled,cap);await db.SaveChangesAsync();
             var methodRevision=method.RowVersion.ToArray();
             await db.Database.MigrateAsync();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23,"snapshot and twenty-three-migration history agree");
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==24,"snapshot and twenty-four-migration history agree");
             db.ChangeTracker.Clear();
             Check(await db.OrderDeliverySnapshots.CountAsync()==0&&await db.DeliveryMethods.CountAsync()==5&&
                 (await db.DeliveryMethods.SingleAsync(x=>x.Id==method.Id)).RowVersion.SequenceEqual(methodRevision),"additive migration preserves populated delivery settings");
@@ -94,6 +96,9 @@ internal static class B3b1Checks
             }
             Check(await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"reviewed product and delivery policy matches protected digest");
             Check(!await ApprovedPricePolicy.MatchesAsync(db,null,ct),"missing independent price policy fails closed");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=3 WHERE Id={product.Id}",ct);
+            Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database minimum order tamper fails protected pricing policy");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=1 WHERE Id={product.Id}",ct);
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=1000 WHERE Id={variant.Id}",ct);
             Check(!await ApprovedPricePolicy.MatchesAsync(db,approvedDigest,ct),"direct database retail price mutation fails protected policy");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.ProductVariants SET RetailPriceIrr=100000 WHERE Id={variant.Id}",ct);
@@ -145,6 +150,12 @@ internal static class B3b1Checks
             var first=await Preview(method.Id);
             Check(first.Quote is DeliveryPayableQuote{FeeIrr:50000,PayableIrr:250000}&&first.Token is not null,"exact goods plus fee quote and approval token");
             var token=first.Token!;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=2 WHERE Id={product.Id}",ct);
+            Check((await Place(token)).Outcome==OrderOutcome.Conflict,"changed minimum invalidates stale checkout approval even when quantity remains sufficient");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=3 WHERE Id={product.Id}",ct);
+            Check((await Preview(method.Id)).Token is null&&(await Place(token)).Outcome==OrderOutcome.Conflict,"quantity below new minimum blocks quote and reservation");
+            Check(await db.Orders.CountAsync()==0&&await db.OrderReservations.CountAsync()==0&&await db.CartItems.CountAsync()==1,"below minimum keeps cart and creates no holds");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=1 WHERE Id={product.Id}",ct);
             Check((await Place(token+"tamper")).Outcome==OrderOutcome.Invalid,"tampered token rejected");
             Check((await Place(token,services:otherServices)).Outcome==OrderOutcome.Invalid,"token bound to authenticated owner");
             Check((await Place(token,services:guestServices)).Outcome==OrderOutcome.Forbidden,"guest cannot place order");
@@ -236,6 +247,8 @@ internal static class B3b1Checks
             Check((await coordinator.StartAsync(user.Id,order.Number)).Outcome==CoordinatorOutcome.Conflict&&requests==0,
                 "tampered sealed order cannot initiate a provider call");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Fixture' WHERE OrderId={order.Id}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=3 WHERE Id={product.Id}",ct);
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity)==260000,"existing frozen order is grandfathered after minimum increases");
             Check((await coordinator.StartAsync(user.Id,order.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&requests==1,
                 "authentic sealed order obtains one offline authority");
             Check((await coordinator.ReconcileAsync(authority,ct,ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied&&verifications==1,
@@ -248,9 +261,12 @@ internal static class B3b1Checks
                 (await coordinator.ReconcileAsync(authority,ct,ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Review&&verifications==1,
                 "forged durable provider receipt is never represented as verified or re-applied");
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={paidAttempt.ReceiptIntegrityMac} WHERE Id={paidAttempt.Id}");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.Products SET MinimumOrderQuantity=1 WHERE Id={product.Id}",ct);
+            await db.GetService<IMigrator>().MigrateAsync("20270101140000_AddPaymentReceiptIntegrity");
             var blockedDowngrade=false;
             try{await db.GetService<IMigrator>().MigrateAsync("20270101130000_AddZibalPaymentMode");}catch(Microsoft.Data.SqlClient.SqlException){blockedDowngrade=true;}
             Check(blockedDowngrade&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23,"authenticated provider evidence prevents downgrade");
+            await db.Database.MigrateAsync();
             // The real pilot is separately approved and hidden from public
             // discovery. Test its exact 1,000 Toman / 3-unit inventory here.
             var role=new AdminRole{Name="Administrator",NormalizedName="ADMINISTRATOR"};

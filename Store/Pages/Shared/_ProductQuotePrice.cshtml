@@ -4,9 +4,10 @@
     var selected=Model.Selected;
     var quote=Model.Quote;
     var stock=selected.AvailableQuantity;
+    var minimum=selected.MinimumOrderQuantity;
     var stockText=CatalogRules.PersianDigits(stock.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
-<div data-detail-live-quote data-detail-variant-id="@selected.Id" data-detail-quantity="@Model.Quantity" data-detail-stock="@stock" data-detail-stock-text="@stockText" data-detail-stock-label="@(stock>0?"موجود در انبار":"ناموجود")" data-detail-quote-valid="@(quote is not null?"true":"false")">
+<div data-detail-live-quote data-detail-variant-id="@selected.Id" data-detail-quantity="@Model.Quantity" data-detail-stock="@stock" data-detail-stock-text="@stockText" data-detail-minimum="@minimum" data-detail-minimum-text="@CatalogRules.PersianDigits(minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))" data-detail-stock-label="@(stock>=minimum?"موجود در انبار":stock>0?"موجودی کمتر از حداقل سفارش":"ناموجود")" data-detail-quote-valid="@(quote is not null?"true":"false")">
     @if(Model.Error is string error){<p class="detail-error" role="alert">@error</p>}
     @if(quote is not null)
     {

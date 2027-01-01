@@ -32,7 +32,7 @@ internal static class ApprovedPricePolicy
         if(db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel!=IsolationLevel.Serializable)
             throw new InvalidOperationException("Price policy review requires a serializable transaction.");
         var products=await BoundedAsync(db.Products.AsNoTracking().OrderBy(x=>x.Id)
-            .Select(x=>new{x.Id,x.PersianName,x.Slug,x.IsPublished,x.IsActive,x.IsArchived}),ct);
+            .Select(x=>new{x.Id,x.PersianName,x.Slug,x.IsPublished,x.IsActive,x.IsArchived,x.MinimumOrderQuantity}),ct);
         var variants=await BoundedAsync(db.ProductVariants.AsNoTracking().OrderBy(x=>x.Id)
             .Select(x=>new{x.Id,x.ProductId,x.Sku,x.Model,x.Color,x.Capacity,x.Power,x.Size,x.RetailPriceIrr,x.IsActive,x.IsArchived}),ct);
         var tiers=await BoundedAsync(db.PriceTiers.AsNoTracking().OrderBy(x=>x.Id)
@@ -46,7 +46,7 @@ internal static class ApprovedPricePolicy
         // Ordinal in-memory ordering makes the policy independent of SQL collation.
         var coverage=await BoundedAsync(db.DeliveryCoverages.AsNoTracking().OrderBy(x=>x.DeliveryMethodId).ThenBy(x=>x.ProvinceKey).ThenBy(x=>x.CityKey)
             .Select(x=>new{x.DeliveryMethodId,x.ProvinceKey,x.CityKey}),ct);
-        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{Version=1,Products=products,Variants=variants,Tiers=tiers,
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{Version=2,Products=products,Variants=variants,Tiers=tiers,
             Attributes=attributes,Methods=methods,Coverage=coverage.OrderBy(x=>x.DeliveryMethodId)
                 .ThenBy(x=>x.ProvinceKey,StringComparer.Ordinal).ThenBy(x=>x.CityKey,StringComparer.Ordinal).ToArray()});
         return new(bytes,Convert.ToHexString(SHA256.HashData(bytes)));

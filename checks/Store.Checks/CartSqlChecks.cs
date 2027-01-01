@@ -37,6 +37,10 @@ internal static class CartSqlChecks
                 guest.ExpiresUtc=DateTime.UtcNow.AddSeconds(-1);await db.SaveChangesAsync();break;
             case "disable": case "enable":
                 await db.Products.Where(p=>p.Slug=="heater-fan").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.IsPublished,mode=="enable"));break;
+            case "minimum-injector-6": case "minimum-injector-restore":
+                await db.Products.Where(p=>p.Slug=="injector-5").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.MinimumOrderQuantity,mode=="minimum-injector-6"?6:1));break;
+            case "minimum-2": case "minimum-3": case "minimum-restore":
+                await db.Products.Where(p=>p.Slug=="ci-c-test").ExecuteUpdateAsync(s=>s.SetProperty(p=>p.MinimumOrderQuantity,mode=="minimum-2"?2:mode=="minimum-3"?3:1));break;
             case "price-850": case "price-875": case "price-premium": case "price-expired": case "price-restore":
                 // Only the disposable synthetic tier set up by 006-C; no inventory mutation.
                 var tier=await db.PriceTiers.SingleAsync(t=>t.Variant.Sku=="CI-C-NEW"&&t.MinimumQuantity==2);
@@ -58,6 +62,7 @@ internal static class CartSqlChecks
                 var cart=await db.Carts.SingleAsync(c=>c.CustomerId==owner.Id&&c.Status==CartStatus.Active);
                 var unused=await db.ProductVariants.Where(v=>v.Sku=="KH-108").Select(v=>v.Id).SingleAsync();
                 await Reject(()=>db.Database.ExecuteSqlInterpolatedAsync($"INSERT dbo.CartItems(CartId,ProductVariantId,Quantity,CreatedUtc,ModifiedUtc) VALUES({cart.Id},{unused},0,SYSUTCDATETIME(),SYSUTCDATETIME());"),547);
+                await Reject(()=>db.Database.ExecuteSqlRawAsync("UPDATE dbo.Products SET MinimumOrderQuantity=0 WHERE Slug='ci-c-test';"),547);
                 Console.WriteLine("PASS: cart owner/quantity constraints, active uniqueness, guest hash and merged source");break;
             default: throw new InvalidOperationException("Unknown cart check");
         }

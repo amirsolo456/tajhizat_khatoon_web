@@ -43,13 +43,13 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
             includeSpecifications ? p.Specifications.OrderBy(s => s.Id).Select(s => new ProductSpecificationInfo(s.Name,s.Value,s.Unit)).ToList() : null,
             includeSpecifications ? variants.Select(v => new CatalogVariantInfo(v.Id,v.Sku,v.Model,v.Color,v.Capacity,v.Power,v.Size,v.RetailPriceIrr,
                 v.InventoryBalances.Sum(i=>i.OnHandQuantity-i.ReservedQuantity),v.AttributeValues.Where(a=>a.AttributeValue.IsActive&&!a.AttributeValue.IsArchived&&a.AttributeValue.Definition.IsActive&&!a.AttributeValue.Definition.IsArchived).OrderBy(a=>a.AttributeValue.Definition.Name).ThenBy(a=>a.AttributeValue.Value).Select(a=>a.AttributeValue.Definition.Name+": "+a.AttributeValue.Value).ToList(),
-                PricingService.EffectiveTiers(v,DateTime.UtcNow))).ToList() : null,
+                PricingService.EffectiveTiers(v,DateTime.UtcNow),p.MinimumOrderQuantity)).ToList() : null,
             images.Select(ToImage).ToList(),
             p.Brand is {IsActive:true,IsArchived:false} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null,
             images.FirstOrDefault(i=>i.IsFeatured) is {} card?ToImage(card):null,
             includeSpecifications?images.Where(i=>!i.IsFeatured).Select(ToImage).ToList():null,
             includeSpecifications?p.Videos.Where(v=>VideoReferences.IsReference(v.FileReference)&&VideoReferences.IsReference(v.PosterReference))
-                .OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Select(v=>new CatalogVideo(VideoReferences.PublicUrl(v.FileReference)!,VideoReferences.PublicUrl(v.PosterReference)!,v.Title,v.DisplayOrder,v.DurationSeconds)).ToList():null,includeSpecifications?p.SeoTitle:null,includeSpecifications?p.SeoDescription:null);
+                .OrderBy(v=>v.DisplayOrder).ThenBy(v=>v.Id).Select(v=>new CatalogVideo(VideoReferences.PublicUrl(v.FileReference)!,VideoReferences.PublicUrl(v.PosterReference)!,v.Title,v.DisplayOrder,v.DurationSeconds)).ToList():null,includeSpecifications?p.SeoTitle:null,includeSpecifications?p.SeoDescription:null,p.MinimumOrderQuantity);
     }
 
     public async Task<Product?> FindAsync(string slug, CancellationToken cancellationToken = default)

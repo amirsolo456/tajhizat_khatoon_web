@@ -844,7 +844,7 @@ try{
         const brand=form.querySelector('select[name="Input.BrandId"]');
         return {categories:[...cat.selectedOptions].map(x=>x.value),all:[...cat.options].map(x=>x.value),
             brand:brand.value,otherBrand:[...brand.options].find(x=>x.value&&x.value!==brand.value&&!x.disabled)?.value??null,
-            values:Object.fromEntries(['Input.PersianName','Input.EnglishName','Input.ShortDescription','Input.Description','Input.SeoTitle','Input.SeoDescription','Input.Slug'].map(n=>[n,form.elements[n].value]))};
+            values:Object.fromEntries(['Input.PersianName','Input.EnglishName','Input.ShortDescription','Input.Description','Input.SeoTitle','Input.SeoDescription','Input.Slug','Input.MinimumOrderQuantity'].map(n=>[n,form.elements[n].value]))};
     })()`);
     assert.ok(originalEditor.categories.length>0&&originalEditor.all.length>originalEditor.categories.length,'disposable product has an available second category');
     assert.ok(await evaluate(`(()=>{
@@ -876,7 +876,7 @@ try{
             search.value=[...brand.options].find(x=>x.value===${JSON.stringify(originalEditor.otherBrand)}).textContent;
             search.dispatchEvent(new Event('input',{bubbles:true}));brand.value=${JSON.stringify(originalEditor.otherBrand)};brand.dispatchEvent(new Event('change',{bubbles:true}));
         }
-        const fieldValues={'Input.EnglishName':'CI editor field check','Input.ShortDescription':'CI short editor check','Input.Description':'CI long editor check','Input.SeoTitle':'CI SEO editor check','Input.SeoDescription':'CI meta editor check'};
+        const fieldValues={'Input.EnglishName':'CI editor field check','Input.ShortDescription':'CI short editor check','Input.Description':'CI long editor check','Input.SeoTitle':'CI SEO editor check','Input.SeoDescription':'CI meta editor check','Input.MinimumOrderQuantity':'2'};
         Object.entries(fieldValues).forEach(([n,v])=>{form.elements[n].value=v;form.elements[n].dispatchEvent(new Event('input',{bubbles:true}));});
         form.requestSubmit();
     })()`);
@@ -887,10 +887,20 @@ try{
             document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length+1}&&
             form.elements['Input.EnglishName'].value==='CI editor field check'&&form.elements['Input.ShortDescription'].value==='CI short editor check'&&
             form.elements['Input.Description'].value==='CI long editor check'&&form.elements['Input.SeoTitle'].value==='CI SEO editor check'&&
-            form.elements['Input.SeoDescription'].value==='CI meta editor check'&&form.elements['Input.Slug'].readOnly&&
+            form.elements['Input.SeoDescription'].value==='CI meta editor check'&&form.elements['Input.MinimumOrderQuantity'].value==='2'&&form.elements['Input.Slug'].readOnly&&
             form.elements['Input.Slug'].value===${JSON.stringify(originalEditor.values['Input.Slug'])}&&
             (${JSON.stringify(originalEditor.otherBrand)}===null||form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.otherBrand)});
     })()`),'real product fields and category selections persisted to database and re-rendered');
+    // MOQ field actually saved by the admin form, rendered through the customer entry
+    // point at both viewport sizes and native decrement is blocked at the minimum.
+    for(const width of [1366,390]){
+        await viewport(width,900);await navigate('/product/'+originalEditor.values['Input.Slug']);
+        await layout('minimum-order-product-'+width,width);
+        assert.ok(await evaluate(`(()=>{const q=document.querySelector('#quantity'),minus=document.querySelector('[data-detail-step="-1"]'),live=document.querySelector('[data-detail-live-quote]');
+            return q.min==='2'&&q.value==='2'&&minus.disabled&&live.dataset.detailMinimum==='2'&&live.dataset.detailQuoteValid==='true';})()`),'minimum order in real product page');
+    }
+    await viewport(1366,900);await navigate('/admin/products/edit/'+id);
+    await evaluate("window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');true");
     // Revert the disposable fixture, exercising deselection and a second save.
     await click(categoryChoice);
     await evaluate(`(()=>{
@@ -903,7 +913,7 @@ try{
         const form=document.querySelector('[data-product-panel] .admin-form'),cat=form?.elements['Input.CategoryIds'];
         return document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')&&
             !!cat?.hidden&&[...cat.selectedOptions].map(x=>x.value).sort().join(',')===${JSON.stringify([...originalEditor.categories].sort().join(','))}&&
-            document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length}&&form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.brand)};
+            document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length}&&form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.brand)}&&form.elements['Input.MinimumOrderQuantity'].value===${JSON.stringify(originalEditor.values['Input.MinimumOrderQuantity'])};
     })()`),'deselection persisted and fixture restored');
     console.log('PASS: actual admin category checkboxes, search, precise form IDs, selected chips, persisted edit fields and deselection');
     async function productTab(tab, marker) {
