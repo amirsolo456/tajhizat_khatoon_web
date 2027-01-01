@@ -8,6 +8,7 @@ foreach($p in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'){
 }
 $root=Join-Path $env:RUNNER_TEMP ('KhatoonOffsiteCI-'+[Guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
+$process=$null;$archive=$null
 try {
  $download=Join-Path $root 'age.zip'
  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip' -OutFile $download
@@ -63,4 +64,11 @@ try {
   if($exit -eq 0){throw ('Unsafe prerequisite accepted: '+$script)}
   Write-Host ('PASS bad reviewed-helper guard: '+$script)
  }
-}finally{if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force}}
+}catch{
+ Write-Host ('Synthetic failure exact type=' + $_.Exception.GetType().FullName + ' line=' + $_.InvocationInfo.ScriptLineNumber + ' message=' + $_.Exception.Message)
+ throw
+}finally{
+ if($null -ne $archive){try{$archive.Dispose()}catch{}}
+ if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
+ if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
+}
