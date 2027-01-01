@@ -26,6 +26,12 @@ internal sealed class ZibalGateway : IDisposable
     internal static Uri Redirect(string track)=>ValidTrack(track)?new(Origin+"/start/"+track):throw new ArgumentException("Invalid track.");
     private static long? Number(JsonElement obj,string name)
         =>obj.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.Number&&v.TryGetInt64(out var n)?n:null;
+    private static long? Reference(JsonElement obj)
+    {
+        if(Number(obj,"refNumber") is long n)return n;
+        if(obj.TryGetProperty("refNumber",out var v)&&v.ValueKind==JsonValueKind.String&&ValidTrack(v.GetString()))return long.Parse(v.GetString()!,CultureInfo.InvariantCulture);
+        return null;
+    }
     private async Task<JsonElement?> SendAsync(string operation,object data,CancellationToken ct)
     {
         using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(15));ct=deadline.Token;
@@ -61,19 +67,24 @@ internal sealed class ZibalGateway : IDisposable
         var code=Number(reply,"result");
         if(reply.TryGetProperty("trackId",out _)&&Number(reply,"trackId")!=long.Parse(track!,CultureInfo.InvariantCulture))return new(ZarinpalVerifyState.Indeterminate);
         if(code==201)return new(ZarinpalVerifyState.AlreadyVerified,201);
-        if(code!=100||Number(reply,"status")!=1||Number(reply,"amount")!=amount||Number(reply,"refNumber") is not long reference||reference<=0)
+        if(code!=100||Number(reply,"status")!=1||Number(reply,"amount")!=amount||Reference(reply) is not long reference||reference<=0)
             return new(ZarinpalVerifyState.Indeterminate,code==100?100:null);
         return new(ZarinpalVerifyState.Verified,100,reference,amount);
     }
     internal static (string Authority,bool Verify)? ParseCallback(IQueryCollection q)
     {
-        if(q.Count is <3 or >4||q.Keys.Any(k=>k is not ("trackId" or "success" or "status" or "orderId"))||
-            !q.TryGetValue("trackId",out var track)||track.Count!=1||!ValidTrack(track[0])||
-            !q.TryGetValue("success",out var success)||success.Count!=1||success[0] is not ("0" or "1")||
-            !q.TryGetValue("status",out var status)||status.Count!=1||
-            !int.TryParse(status[0],NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out var code)||
-            q.TryGetValue("orderId",out var order)&&order.Count!=1)return null;
-        return(track[0]!,success[0]=="1"&&code==2);
+        if(q.Count is <2 or >5||q.Keys.Any(k=>k is not ("trackId" or "success" or "status" or "orderId" or "refNumber"))||
+            q.Any(pair=>pair.Value.Count!=1)||!q.TryGetValue("trackId",out var track)||!ValidTrack(track[0])||
+            !q.TryGetValue("success",out var success)||success[0] is not ("0" or "1"))return null;
+        int? code=null;
+        if(q.TryGetValue("status",out var status))
+        {
+            if(!int.TryParse(status[0],NumberStyles.AllowLeadingSign,CultureInfo.InvariantCulture,out var parsed))return null;
+            code=parsed;
+        }
+        // Some official integrations return only success/trackId; optional
+        // orderId/refNumber are ignored. A success hint only triggers server verification.
+        return(track[0]!,success[0]=="1"&&code is null or 1 or 2);
     }
     public void Dispose()=>http.Dispose();
 }

@@ -447,11 +447,13 @@ internal static class B3b2Checks
                 Check(await new InventoryService(db).ReserveOrderAsync(pickup,pickupTime,ct),"pickup fixture reserve actually held");
                 await db.SaveChangesAsync();await tx.CommitAsync();
             }
-            var pickupTransport=new OfflinePaymentTransport(v1,
+            var zibalVersion=Guid.NewGuid();var pickupTransport=new OfflinePaymentTransport(zibalVersion,
                 (amount,number,_)=>Task.FromResult(amount==200000&&number==pickup.Number?new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,"123456789012",new Uri("https://example.invalid/fixture")):new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate)),
                 (amount,authority,_)=>Task.FromResult(amount==200000&&authority=="123456789012"?new ZarinpalVerifyResult(ZarinpalVerifyState.Verified,100,30001,amount):new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate)),null,ZarinpalMode.ZibalLive);
-            var pickupCoordinator=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(v1,new[]{pickupTransport}),new(true,true),new Env(),time);
+            var pickupCoordinator=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(zibalVersion,new[]{pickupTransport}),new(true,true),new Env(),time);
             Check((await pickupCoordinator.StartAsync(user.Id,pickup.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&
+                (await pickupCoordinator.ReconcileAsync("123456789012")).Outcome==CoordinatorOutcome.Forbidden&&
+                (await pickupCoordinator.ReconcileAsync("123456789012",mode:ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied&&
                 (await pickupCoordinator.ReconcileAsync("123456789012",mode:ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied,"actual Zibal zero-fee pickup verified and consumed fixture");
             var pickupPhysical=(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity;
             var pickupPack=Guid.NewGuid();var ready=Guid.NewGuid();
@@ -463,6 +465,27 @@ internal static class B3b2Checks
             db.ChangeTracker.Clear();
             Check(await db.OrderFulfillmentEvents.CountAsync()==6&&(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity==pickupPhysical&&
                 (await db.Orders.SingleAsync(x=>x.Id==pickup.Id)).Status==OrderStatus.Paid,"pickup no second deduction");
+            var already=Make();already.CreatedUtc=pickupTime;already.ModifiedUtc=pickupTime;already.ExpiresUtc=pickupTime.AddMinutes(30);
+            db.Orders.Add(already);await db.SaveChangesAsync();
+            var alreadyApproval=pickupApproval with {OperationId=already.OperationId};
+            db.OrderDeliverySnapshots.Add(OrderDeliverySnapshot.Create(already,alreadyApproval,pickupTime));
+            await using(var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
+            {
+                await OrderSettingsService.LockAsync(db,ct);
+                Check(await new InventoryService(db).ReserveOrderAsync(already,pickupTime,ct),"Zibal 201 fixture reserve actually held");
+                await db.SaveChangesAsync();await tx.CommitAsync();
+            }
+            var alreadyTransport=new OfflinePaymentTransport(zibalVersion,
+                (_,_,_)=>Task.FromResult(new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,"123456789013",new Uri("https://example.invalid/fixture"))),
+                (_,_,_)=>Task.FromResult(new ZarinpalVerifyResult(ZarinpalVerifyState.AlreadyVerified,201)),null,ZarinpalMode.ZibalLive);
+            var alreadyCoordinator=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(zibalVersion,new[]{alreadyTransport}),new(true,true),new Env(),time);
+            Check((await alreadyCoordinator.StartAsync(user.Id,already.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&
+                (await alreadyCoordinator.ReconcileAsync("123456789013",mode:ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Review&&
+                !await alreadyCoordinator.CancelOwnedAsync(user.Id,already.Number),"Zibal 201 stays manual review and reservation held");
+            db.ChangeTracker.Clear();
+            Check((await db.Orders.SingleAsync(x=>x.Id==already.Id)).Status==OrderStatus.Reserved&&
+                (await db.OrderReservations.SingleAsync(x=>x.OrderId==already.Id)).Status==OrderReservationStatus.Held&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity==pickupPhysical,"Zibal 201 no paid or stock mutation");
             // A paid-looking row with altered consumed reservation no longer
             // satisfies the proof gate; restore only this synthetic row.
             var badPaid=orders[8].Id;

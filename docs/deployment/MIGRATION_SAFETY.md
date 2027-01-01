@@ -121,3 +121,6 @@ retained. Real existing payment or fulfillment evidence requires separate review
 not removal or schema bypass. Downgrade refuses existing fulfillment rows.
 Production deployment must use a separately authorized backup/restore/release
 procedure; no new payment or SMS setting is enabled.
+
+## Zibal mode 22
+`20270101130000_AddZibalPaymentMode` only changes trusted payment mode/authority constraints; no prior evidence overwritten. Run `scripts/Upgrade-LocalMain016Zibal.ps1` for local rehearsal; explicit apply only after separate approval. No provider is activated by migration. Downgrade refuses existing mode 3 evidence.

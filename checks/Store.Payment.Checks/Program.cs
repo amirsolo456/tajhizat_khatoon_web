@@ -350,6 +350,12 @@ foreach(var fixture in new[]{
 }
 Check(!ZibalGateway.ValidTrack("000123")&&!ZibalGateway.ValidTrack("9223372036854775808")&&!ZibalGateway.ValidTrack("A123")&&
     ZibalGateway.Redirect(track).AbsoluteUri=="https://gateway.zibal.ir/start/"+track,"Zibal fixed redirect and strict decimal track");
+var okCallback=new Microsoft.AspNetCore.Http.QueryCollection(new Dictionary<string,Microsoft.Extensions.Primitives.StringValues>
+{{"trackId",track},{"success","1"},{"status","2"},{"refNumber","9988"}});
+Check(ZibalGateway.ParseCallback(okCallback)?.Verify==true,"Zibal callback is only a verify hint");
+var dupCallback=new Microsoft.AspNetCore.Http.QueryCollection(new Dictionary<string,Microsoft.Extensions.Primitives.StringValues>
+{{"trackId",new Microsoft.Extensions.Primitives.StringValues(new[]{track,track})},{"success","1"}});
+Check(ZibalGateway.ParseCallback(dupCallback) is null,"Zibal duplicate callback fields refused");
 Console.WriteLine("All 011-A gateway checks passed (offline synthetic handlers only).");
 
 sealed class MockHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
