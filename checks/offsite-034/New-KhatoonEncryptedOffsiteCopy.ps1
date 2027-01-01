@@ -12,7 +12,7 @@ param(
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-F0-9]{64}$')][string]$ApprovedRecipientFileSha256
 )
 $ErrorActionPreference='Stop'
-$stage='Prerequisites';$mutex=$null;$process=$null;$tarProcess=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
+$stage='Prerequisites';$mutex=$null;$process=$null;$tarProcess=$null;$listFile=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  if((Get-FileHash -LiteralPath $ExactBackupHelper -Algorithm SHA256).Hash -cne '9E36FBC470A91C6A109E911F5BE96F0FDA35383289017F152C615B5FAEE39754'){throw 'Exact reviewed backup helper required'}
  . $ExactBackupHelper
@@ -76,22 +76,26 @@ try {
  # Windows .NET Framework ZipArchive requires seeking at teardown. Use trusted
  # system bsdtar as a binary producer instead; no plaintext archive is created.
  $tpsi=[Diagnostics.ProcessStartInfo]::new()
- $tpsi.FileName=$tarExe;$tpsi.Arguments='-cf - -C "'+$bundle+'" -T -'
+ # Windows bsdtar's -T - stdin mode is unreliable; provide a private
+ # ASCII metadata-only filename list (never plaintext backup data).
+ $listFile=$partial+'.names'
+ $listing=[Text.Encoding]::ASCII.GetBytes(($names -join "`n")+"`n")
+ $listStream=[IO.File]::Open($listFile,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+ try{$listStream.Write($listing,0,$listing.Length);$listStream.Flush($true)}finally{$listStream.Dispose()}
+ Assert-KhatoonPathChain $listFile;Assert-KhatoonPrivateAcl $listFile
+ $tpsi.FileName=$tarExe;$tpsi.Arguments='-cf - -C "'+$bundle+'" -T "'+$listFile+'"'
  $tpsi.UseShellExecute=$false;$tpsi.CreateNoWindow=$true
- $tpsi.RedirectStandardInput=$true;$tpsi.RedirectStandardOutput=$true;$tpsi.RedirectStandardError=$true
+ $tpsi.RedirectStandardInput=$false;$tpsi.RedirectStandardOutput=$true;$tpsi.RedirectStandardError=$true
  $tarProcess=[Diagnostics.Process]::Start($tpsi)
  if($null -eq $tarProcess){throw 'Archive process did not start'}
  $tarError=$tarProcess.StandardError.ReadToEndAsync()
- $listing=[Text.Encoding]::ASCII.GetBytes(($names -join "`n")+"`n")
- $copy=$tarProcess.StandardOutput.BaseStream.CopyToAsync($process.StandardInput.BaseStream)
- $tarProcess.StandardInput.BaseStream.Write($listing,0,$listing.Length)
- $tarProcess.StandardInput.Close()
- $copy.GetAwaiter().GetResult()
- $process.StandardInput.Close()
+ $tarProcess.StandardOutput.BaseStream.CopyTo($process.StandardInput.BaseStream)
+ $process.StandardInput.BaseStream.Close()
  if(!$tarProcess.WaitForExit(600000) -or !$process.WaitForExit(600000)){throw 'Archive/encryption timeout'}
  $null=$tarError.GetAwaiter().GetResult();$null=$stderr.GetAwaiter().GetResult()
  if($tarProcess.ExitCode -ne 0 -or $process.ExitCode -ne 0){throw 'Archive/encryption failed'}
  $tarProcess.Dispose();$tarProcess=$null
+ [IO.File]::Delete($listFile);$listFile=$null
  $process.Dispose();$process=$null
  Assert-KhatoonPathChain $partial;Assert-KhatoonPrivateAcl $partial
  if((Get-Item -LiteralPath $partial).Length -le 0){throw 'Encrypted transport empty'}
@@ -113,5 +117,6 @@ try {
  foreach($h in $held){try{$h.Dispose()}catch{}}
  if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
+ if($null -ne $listFile){try{[IO.File]::Delete($listFile)}catch{}}
  if($null -ne $mutex){Close-KhatoonMutex $mutex}
 }

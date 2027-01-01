@@ -8,7 +8,7 @@ foreach($p in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'){
 }
 $root=Join-Path $env:RUNNER_TEMP ('KhatoonOffsiteCI-'+[Guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
-$process=$null;$tarProcess=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
+$process=$null;$tarProcess=$null;$listFile=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  $download=Join-Path $root 'age.zip'
  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip' -OutFile $download
@@ -34,7 +34,7 @@ try {
  $block=[scriptblock]::Create($source.Substring($start,$end-$start+' $process.Dispose();$process=$null'.Length))
  function Get-KhatoonFilePath($r,$rel){$p=[IO.Path]::GetFullPath((Join-Path $r $rel));if(!$p.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture escape'};return $p}
  function Assert-KhatoonPathChain($p){if((Get-Item -LiteralPath $p).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Fixture reparse'}}
- function Assert-KhatoonPrivateAcl($p){if(-not $p.StartsWith($bundle+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture path mismatch'}}
+ function Assert-KhatoonPrivateAcl($p){if(-not $p.StartsWith($bundle+'\',[StringComparison]::OrdinalIgnoreCase) -and $p -cne ($partial+'.names')){throw 'Fixture path mismatch'}}
  Add-Type -AssemblyName System.IO.Compression
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $partial=Join-Path $outRoot 'synthetic.tar.age.partial';. $block
@@ -64,7 +64,7 @@ try {
   Write-Host ('PASS bad reviewed-helper guard: '+$script)
  }
 }catch{
- if($null -ne $tarProcess -and $tarProcess.HasExited){Write-Host ('Synthetic tar exit=' + $tarProcess.ExitCode);try{Write-Host ('Synthetic tar stderr=' + $tarError.GetAwaiter().GetResult())}catch{}}
+ if($null -ne $tarProcess -and $tarProcess.HasExited){Write-Host ('Synthetic tar exit=' + $tarProcess.ExitCode);try{$msg=$tarError.GetAwaiter().GetResult();Write-Host ('Synthetic tar category=' + $(if($msg -match 'No such file'){ 'Missing path' }elseif($msg -match 'Permission denied'){ 'Access denied' }else{'Other error'}))}catch{}}
  if($null -ne $process -and $process.HasExited){Write-Host ('Synthetic age exit=' + $process.ExitCode);try{Write-Host ('Synthetic age stderr=' + $stderr.GetAwaiter().GetResult())}catch{}}
  Write-Host ('Synthetic failure exact type=' + $_.Exception.GetType().FullName + ' line=' + $_.InvocationInfo.ScriptLineNumber + ' message=' + $_.Exception.Message)
  throw
@@ -72,5 +72,6 @@ try {
  foreach($h in $held){try{$h.Dispose()}catch{}}
  if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
+ if($null -ne $listFile){try{[IO.File]::Delete($listFile)}catch{}}
  if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
 }
