@@ -47,7 +47,9 @@ internal static class CartSqlChecks
                 var tailRows=await db.PriceTiers.Where(t=>t.Variant.Sku=="CI-C-NEW"&&(t.MinimumQuantity==5||t.MinimumQuantity==10)).ToListAsync();
                 if(tailRows.Count!=2)throw new InvalidOperationException("Expected actual fixture ranges");
                 foreach(var row in tailRows)row.IsActive=mode=="tail-cart-off";
-                await db.SaveChangesAsync();break;
+                await db.SaveChangesAsync();
+                if(await db.PriceTiers.CountAsync(t=>t.Variant.Sku=="CI-C-NEW"&&(t.MinimumQuantity==5||t.MinimumQuantity==10)&&t.IsActive)!=(mode=="tail-cart-off"?2:0))throw new InvalidOperationException("Tail fixture mutation not persisted");
+                Console.WriteLine("TAIL-CART-FIXTURE:"+mode);break;
             case "price-850": case "price-875": case "price-premium": case "price-expired": case "price-restore":
                 // Only the disposable synthetic tier set up by 006-C; no inventory mutation.
                 var tier=await db.PriceTiers.SingleAsync(t=>t.Variant.Sku=="CI-C-NEW"&&t.MinimumQuantity==2);
