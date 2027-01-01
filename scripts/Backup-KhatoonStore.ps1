@@ -89,6 +89,13 @@ try {
     if($statusEnabled -and !$completed){
         try {Write-KhatoonStatus $BackupRoot $attempt 'Failed' $null $script:KhatoonStage}catch{}
     }
+    # The explicitly opted-in ephemeral CI fixture has no private production data.
+    if($AllowDisposableFixture -and $env:CI -ceq 'true' -and $env:KHATOON_INTEGRATION_TEST -ceq 'disposable-ci' -and $Database -cmatch '^KhatoonEquipmentDb_BackupCI_[A-Za-z0-9]{6,32} backup failed at stage '+$script:KhatoonStage+'. No incomplete bundle may be treated as verified.') -ErrorAction Continue
+    exit 1
+} finally {
+    Close-KhatoonMutex $mutex
+}
+ -and $SqlInstance -ceq '(localdb)\MSSQLLocalDB') { Write-Warning ('Disposable CI diagnostic: '+$_.Exception.Message+' at line '+$_.InvocationInfo.ScriptLineNumber) }
     Write-Error ('Khatoon backup failed at stage '+$script:KhatoonStage+'. No incomplete bundle may be treated as verified.') -ErrorAction Continue
     exit 1
 } finally {

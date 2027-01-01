@@ -94,7 +94,7 @@ function New-KhatoonSql([string]$SqlInstance,[string]$Database,[bool]$Fixture) {
     $builder['Encrypt']=!$Fixture
     # Production SQL is restricted to this machine and independently checked below.
     # This local transport exception does not modify the storefront's TLS configuration.
-    $builder['Trust Server Certificate']=!$Fixture
+    $builder['TrustServerCertificate']=!$Fixture
     $builder['Connect Timeout']=15
     $builder['Pooling']=$false
     $builder['Application Name']='KhatoonBackupVerification'
