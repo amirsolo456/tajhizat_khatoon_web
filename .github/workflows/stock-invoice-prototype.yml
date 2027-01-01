@@ -94,6 +94,15 @@ jobs:
           # Run the proven disposable SQL regressions against the installed schema25.
           sed 's/History)<>24/History)<>25/g;s/schema24 history/schema25 history/g' prototypes/stock-invoices-032/02-disposable-regression.sql | sql -i /dev/stdin
           STOCK_INVOICE_CI_PASSWORD="$password" STOCK_INVOICE_CI_RUN=disposable-only bash prototypes/stock-invoices-032/03-concurrency.sh
+          # The actual HTTP application uses a least-privileged synthetic principal,
+          # never SA. Ownership chaining grants the receipt procedure while the
+          # same principal cannot write receipt tables directly.
+          app_password="Kht1!$(openssl rand -hex 20)"
+          echo "::add-mask::$app_password"
+          sql_master -Q "CREATE LOGIN StockReceiptCiApp WITH PASSWORD='$app_password';"
+          sql -Q "CREATE USER StockReceiptCiApp FOR LOGIN StockReceiptCiApp; ALTER ROLE db_datareader ADD MEMBER StockReceiptCiApp; ALTER ROLE db_datawriter ADD MEMBER StockReceiptCiApp; ALTER ROLE KhatoonStockReceiptPosters ADD MEMBER StockReceiptCiApp;"
+          sql -Q "EXECUTE AS USER='StockReceiptCiApp'; IF HAS_PERMS_BY_NAME(N'dbo.StockPurchaseReceipts',N'OBJECT',N'INSERT')<>0 OR HAS_PERMS_BY_NAME(N'dbo.StockPurchaseReceiptLines',N'OBJECT',N'UPDATE')<>0 OR HAS_PERMS_BY_NAME(N'dbo.StockPurchaseReceiptLines',N'OBJECT',N'DELETE')<>0 OR HAS_PERMS_BY_NAME(N'dbo.PostStockPurchaseReceipt',N'OBJECT',N'EXECUTE')<>1 THROW 51181,'Unexpected receipt app permissions',1; REVERT; PRINT 'PASS: application can execute only the receipt boundary, not write receipt tables.';"
+          export ConnectionStrings__KhatoonEquipmentDb="Server=127.0.0.1,1433;Database=KhatoonDisposableCi;User ID=StockReceiptCiApp;Password=$app_password;Encrypt=True;TrustServerCertificate=True"
           export Catalog__SeedDemoData=false
           export Database__ApplyPendingMigrations=false
           export KHATOON_INTEGRATION_TEST=disposable-ci

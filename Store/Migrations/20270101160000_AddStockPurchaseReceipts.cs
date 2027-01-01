@@ -245,6 +245,13 @@ public partial class AddStockPurchaseReceipts : Migration
             END CATCH;
         END;';
         
+        -- No principal is added automatically: verified deployment explicitly binds
+        -- only the existing non-owner SQL application user after the migration.
+        CREATE ROLE KhatoonStockReceiptPosters AUTHORIZATION dbo;
+        GRANT EXECUTE ON OBJECT::dbo.PostStockPurchaseReceipt TO KhatoonStockReceiptPosters;
+        GRANT EXECUTE, REFERENCES ON TYPE::dbo.StockPurchaseReceiptInput TO KhatoonStockReceiptPosters;
+        DENY INSERT, UPDATE, DELETE ON OBJECT::dbo.StockPurchaseReceipts TO KhatoonStockReceiptPosters;
+        DENY INSERT, UPDATE, DELETE ON OBJECT::dbo.StockPurchaseReceiptLines TO KhatoonStockReceiptPosters;
         """);
     }
 
