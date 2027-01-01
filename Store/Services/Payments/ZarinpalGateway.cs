@@ -6,7 +6,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Store.Services.Payments;
 
-public enum ZarinpalMode { Disabled, Sandbox, Live }
+public enum ZarinpalMode { Disabled, Sandbox, Live, ZibalLive }
 public enum ZarinpalRequestState { Disabled, InvalidInput, Rejected, Indeterminate, ReadyToRedirect }
 public enum ZarinpalVerifyState { Disabled, InvalidInput, Rejected, Indeterminate, Verified, AlreadyVerified }
 public enum ZarinpalCallbackHint { Invalid, NotSuccessful, VerifyRequired }
@@ -125,6 +125,7 @@ public sealed class ZarinpalGateway : IDisposable
         orderNumber.Skip(3).All(c => c is >= '0' and <= '9' or >= 'A' and <= 'F');
 
     internal static bool ValidAuthority(ZarinpalMode mode, string? authority) =>
+        mode==ZarinpalMode.ZibalLive?ZibalGateway.ValidTrack(authority):
         (mode is ZarinpalMode.Live or ZarinpalMode.Sandbox) &&
         authority is { Length: 36 } &&
         authority[0] == (mode == ZarinpalMode.Live ? 'A' : 'S') &&

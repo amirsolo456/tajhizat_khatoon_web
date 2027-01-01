@@ -30,7 +30,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
         p.State==PaymentAttemptState.AuthorityReady?CoordinatorOutcome.AuthorityReady:
         p.State==PaymentAttemptState.RequestRejected?CoordinatorOutcome.Rejected:
         p.State==PaymentAttemptState.RequestUnknown||p.State==PaymentAttemptState.ReconciliationRequired?CoordinatorOutcome.Review:
-        CoordinatorOutcome.Busy,p.Id,p.ApplicationOutcome is null&&p.State==PaymentAttemptState.AuthorityReady?p.Authority:null);
+        CoordinatorOutcome.Busy,p.Id,p.ApplicationOutcome is null&&p.State==PaymentAttemptState.AuthorityReady?p.Authority:null,(ZarinpalMode)p.Mode);
     private async Task<T> Transaction<T>(Func<KhatoonDbContext,Task<T>> body,CancellationToken ct)
     {
         await using var db=openDb();
@@ -47,7 +47,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
         return Status(p);
     }
     private static Task<PaymentAttempt?> Attempt(KhatoonDbContext db,long orderId,CancellationToken ct)
-        =>db.PaymentAttempts.SingleOrDefaultAsync(p=>p.OrderId==orderId&&p.Mode==(byte)ZarinpalMode.Live,ct);
+        =>db.PaymentAttempts.SingleOrDefaultAsync(p=>p.OrderId==orderId&&(p.Mode==2||p.Mode==3),ct);
     private static bool Number(string? number)=>number is {Length:35}&&number.StartsWith("KH-",StringComparison.Ordinal)&&
         number.Skip(3).All(c=>c is >= '0' and <= '9' or >= 'A' and <= 'F');
     internal async Task<CoordinatorResult> StartAsync(long customerId,string? number,CancellationToken ct=default)
@@ -65,16 +65,16 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 var merchant=p is null?access.Current:access.Find(p.MerchantVersion);
                 if(p is null)
                 {
-                    if(!Open(o,now)||amount is null||merchant is null||!await new InventoryService(db).ValidateOrderReservationsAsync(o,ct))
+                    if(!Open(o,now)||amount is null||merchant is null||merchant.Mode==ZarinpalMode.ZibalLive&&!ZibalGateway.ValidAmount(amount.Value)||!await new InventoryService(db).ValidateOrderReservationsAsync(o,ct))
                         return new Work(new(CoordinatorOutcome.Conflict));
-                    p=PaymentAttempt.CreateBoundLive(o,snapshot,customerId,Guid.NewGuid(),merchant.MerchantVersion,now);
+                    p=PaymentAttempt.CreateBoundLive(o,snapshot,customerId,Guid.NewGuid(),merchant.MerchantVersion,now,merchant.Mode);
                     db.PaymentAttempts.Add(p);
                 }
                 else
                 {
                     if(p.ApplicationOutcome is not null)return new Work(Status(p));
                     p.RecoverExpiredLease(now);
-                    if(merchant is null)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now));
+                    if(merchant is null||(byte)merchant.Mode!=p.Mode)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now));
                     if(amount!=p.AmountIrr)return new Work(Quarantine(p,PaymentReviewReason.AmountMismatch,now));
                     if(p.State==PaymentAttemptState.RequestUnknown)return new Work(Quarantine(p,PaymentReviewReason.RequestUncertain,now));
                     if(!Open(o,now)&&p.State!=PaymentAttemptState.ReceiptVerified)return new Work(Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now));
@@ -94,7 +94,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             return await Transaction(async db=>
             {
                 var p=await Attempt(db,work.OrderId,CancellationToken.None);
-                if(p is null||p.Id!=work.Result.AttemptId||p.MerchantVersion!=work.Merchant!.MerchantVersion)return new CoordinatorResult(CoordinatorOutcome.Conflict);
+                if(p is null||p.Id!=work.Result.AttemptId||p.MerchantVersion!=work.Merchant!.MerchantVersion||p.Mode!=(byte)work.Merchant.Mode)return new CoordinatorResult(CoordinatorOutcome.Conflict);
                 var o=await db.Orders.Include(x=>x.Customer).SingleAsync(x=>x.Id==work.OrderId);var now=Now();
                 if(reply.Authority is not null&&await db.PaymentAttempts.AnyAsync(x=>x.Id!=p.Id&&x.Mode==p.Mode&&x.Authority==reply.Authority))
                 {
@@ -120,20 +120,20 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
 
     // Callback resolves only the persisted authority; no ownership cookie, amount,
     // order id, merchant, or receipt data supplied by the browser can influence it.
-    internal async Task<CoordinatorResult> ReconcileAsync(string? authority,CancellationToken ct=default)
+    internal async Task<CoordinatorResult> ReconcileAsync(string? authority,CancellationToken ct=default,ZarinpalMode mode=ZarinpalMode.Live)
     {
-        if(!access.Reconciliation||!ZarinpalGateway.ValidAuthority(ZarinpalMode.Live,authority))return new(CoordinatorOutcome.Forbidden);
+        if(mode is not (ZarinpalMode.Live or ZarinpalMode.ZibalLive)||!access.Reconciliation||!ZarinpalGateway.ValidAuthority(mode,authority))return new(CoordinatorOutcome.Forbidden);
         try
         {
             var work=await Transaction(async db=>
             {
-                var p=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Mode==(byte)ZarinpalMode.Live&&x.Authority==authority,ct);
+                var p=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Mode==(byte)mode&&x.Authority==authority,ct);
                 if(p is null||!string.Equals(p.Authority,authority,StringComparison.Ordinal))return new Work(new(CoordinatorOutcome.NotFound));
                 var o=await db.Orders.SingleAsync(x=>x.Id==p.OrderId,ct);var now=Now();
                 if(p.ApplicationOutcome is not null)return new Work(Status(p),o.Id);
                 p.RecoverExpiredLease(now);
                 var merchant=access.Find(p.MerchantVersion);
-                if(merchant is null)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now),o.Id);
+                if(merchant is null||(byte)merchant.Mode!=p.Mode)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now),o.Id);
                 if(await FrozenOrderPayable.ReadAsync(db,o,ct)!=p.AmountIrr)return new Work(Quarantine(p,PaymentReviewReason.AmountMismatch,now),o.Id);
                 if(p.State==PaymentAttemptState.ReconciliationRequired)return new Work(Quarantine(p,PaymentReviewReason.AlreadyVerified,now),o.Id);
                 if(p.State==PaymentAttemptState.ReceiptVerified||p.State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
@@ -154,7 +154,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 var recorded=await Transaction(async db=>
                 {
                     var p=await Attempt(db,work.OrderId,CancellationToken.None);
-                    if(p is null||p.Id!=id||p.MerchantVersion!=work.Merchant!.MerchantVersion)return new CoordinatorResult(CoordinatorOutcome.Conflict);
+                    if(p is null||p.Id!=id||p.MerchantVersion!=work.Merchant!.MerchantVersion||p.Mode!=(byte)work.Merchant.Mode)return new CoordinatorResult(CoordinatorOutcome.Conflict);
                     var now=Now();
                     if(reply.Reference is >0&&await db.PaymentAttempts.AnyAsync(x=>x.Id!=p.Id&&x.Mode==p.Mode&&x.Reference==reply.Reference))
                     {
@@ -163,12 +163,12 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                     else if(p.CompleteVerify(lease,authority!,reply,now))
                     {
                         if(p.State==PaymentAttemptState.ReconciliationRequired)return Quarantine(p,PaymentReviewReason.AlreadyVerified,now);
-                        if(p.State==PaymentAttemptState.VerifyUnknown&&reply.ProviderCode is 100 or 101)return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
+                        if(p.State==PaymentAttemptState.VerifyUnknown&&(reply.ProviderCode==100||reply.ProviderCode==(p.Mode==3?201:101)))return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
                         if(p.State==PaymentAttemptState.VerifyUnknown&&p.VerificationClaims>=PaymentAttempt.MaximumLiveVerificationClaims)
                             return Quarantine(p,PaymentReviewReason.RetryExhausted,now);
                         return Status(p);
                     }
-                    if(p.LeaseToken==lease&&p.RecoverExpiredLease(now)&&reply.ProviderCode is 100 or 101)
+                    if(p.LeaseToken==lease&&p.RecoverExpiredLease(now)&&(reply.ProviderCode==100||reply.ProviderCode==(p.Mode==3?201:101)))
                         return Quarantine(p,PaymentReviewReason.StaleProviderEvidence,now);
                     return Status(p);
                 },CancellationToken.None);
@@ -187,11 +187,11 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             var p=await Attempt(db,orderId,ct);var now=Now();
             if(o is null||p is null||p.Id!=attemptId||!string.Equals(p.Authority,authority,StringComparison.Ordinal))return new CoordinatorResult(CoordinatorOutcome.NotFound);
             if(p.ApplicationOutcome is not null)return Status(p);
-            if(access.Find(p.MerchantVersion) is null)return Quarantine(p,PaymentReviewReason.MerchantBinding,now);
+            if(access.Find(p.MerchantVersion) is not {} binding||(byte)binding.Mode!=p.Mode)return Quarantine(p,PaymentReviewReason.MerchantBinding,now);
             if(p.State!=PaymentAttemptState.ReceiptVerified||p.Reference is not long reference)return Status(p);
             if(!o.Customer.IsActive||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
             if(await FrozenOrderPayable.ReadAsync(db,o,ct)!=p.AmountIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
-            string receipt="ZP-LIVE|"+reference.ToString(CultureInfo.InvariantCulture);
+            string receipt=(p.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+reference.ToString(CultureInfo.InvariantCulture);
             if(await db.Orders.AnyAsync(x=>x.Id!=o.Id&&x.PaymentReference==receipt,ct))return Quarantine(p,PaymentReviewReason.DuplicateReference,now);
             if(!await new InventoryService(db).CompleteOrderReservationsAsync(o,true,now,ct))return Quarantine(p,PaymentReviewReason.InvalidReservation,now);
             var previous=o.Status;o.Status=OrderStatus.Paid;o.PaymentReference=receipt;o.ModifiedUtc=now;
@@ -211,7 +211,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             var p=await Attempt(db,o.Id,ct);
             bool verified=o.Status==OrderStatus.Paid&&p?.ApplicationOutcome==PaymentApplicationOutcome.Applied&&
                 p.State==PaymentAttemptState.ReceiptVerified&&p.AmountIrr==amount&&p.Reference is long reference&&
-                o.PaymentReference=="ZP-LIVE|"+reference.ToString(CultureInfo.InvariantCulture);
+                o.PaymentReference==(p.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+reference.ToString(CultureInfo.InvariantCulture);
             return new(o.Number,o.Status,s.GoodsIrr,s.DeliveryFeeIrr,amount,verified);
         },ct);
     }
@@ -227,7 +227,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             int changed=0;
             foreach(var o in orders)
             {
-                if(await db.PaymentAttempts.AnyAsync(x=>x.OrderId==o.Id&&x.Mode!=(byte)ZarinpalMode.Live,ct))continue;
+                if(await db.PaymentAttempts.AnyAsync(x=>x.OrderId==o.Id&&x.Mode!=2&&x.Mode!=3,ct))continue;
                 var p=await Attempt(db,o.Id,ct);
                 if(p is not null)
                 {
@@ -256,7 +256,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             if(o is null)return false;
             if(o.Status==OrderStatus.Cancelled)return true;
             if(o.Status!=OrderStatus.Reserved)return false;
-            if(await db.PaymentAttempts.AnyAsync(x=>x.OrderId==o.Id&&x.Mode!=(byte)ZarinpalMode.Live,ct))return false;
+            if(await db.PaymentAttempts.AnyAsync(x=>x.OrderId==o.Id&&x.Mode!=2&&x.Mode!=3,ct))return false;
             var now=Now();var p=await Attempt(db,o.Id,ct);
             if(p is not null)
             {
@@ -277,12 +277,12 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
         var due=await Transaction(async db=>
         {
             var now=Now();
-            return await db.PaymentAttempts.AsNoTracking().Where(p=>p.Mode==(byte)ZarinpalMode.Live&&p.ApplicationOutcome==null&&p.Authority!=null&&
+            return await db.PaymentAttempts.AsNoTracking().Where(p=>(p.Mode==2||p.Mode==3)&&p.ApplicationOutcome==null&&p.Authority!=null&&
                 (p.State==PaymentAttemptState.ReceiptVerified||p.State==PaymentAttemptState.VerifyUnknown&&(p.NextVerifyUtc==null||p.NextVerifyUtc<=now)||
                  p.State==PaymentAttemptState.Verifying&&p.LeaseUntilUtc<=now))
-                .OrderBy(x=>x.UpdatedUtc).ThenBy(x=>x.Id).Select(x=>x.Authority!).Take(25).ToListAsync(ct);
+                .OrderBy(x=>x.UpdatedUtc).ThenBy(x=>x.Id).Select(x=>new{x.Authority,x.Mode}).Take(25).ToListAsync(ct);
         },ct);
-        foreach(var authority in due)await ReconcileAsync(authority,ct);
+        foreach(var authority in due)await ReconcileAsync(authority.Authority,ct,(ZarinpalMode)authority.Mode);
     }
 
     private static Task<bool> IsAdmin(KhatoonDbContext db,long id,CancellationToken ct)=>id<=0?Task.FromResult(false):
@@ -293,7 +293,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             if(!await IsAdmin(db,administratorId,ct))return [];
             return await (from p in db.PaymentAttempts.AsNoTracking()
                 join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
-                where !o.IsRehearsal&&p.Mode==(byte)ZarinpalMode.Live&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!db.PaymentReviewResolutions.Any(x=>x.PaymentAttemptId==p.Id)
+                where !o.IsRehearsal&&(p.Mode==2||p.Mode==3)&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!db.PaymentReviewResolutions.Any(x=>x.PaymentAttemptId==p.Id)
                 orderby p.UpdatedUtc,p.Id select new ReviewQueueEntry(p.Id,o.Number,p.ReviewReason,p.UpdatedUtc)).Take(100).ToListAsync(ct);
         },ct);
     internal Task<bool> RecordReviewAsync(long administratorId,Guid attemptId,Guid eventId,PaymentReviewAction action,CancellationToken ct=default)
@@ -302,7 +302,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             if(!Enum.IsDefined(action)||attemptId==Guid.Empty||eventId==Guid.Empty||!await IsAdmin(db,administratorId,ct))return false;
             var prior=await db.PaymentReviewEvents.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==eventId,ct);
             if(prior is not null)return prior.AdministratorId==administratorId&&prior.PaymentAttemptId==attemptId&&prior.Action==action;
-            if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&x.Mode==(byte)ZarinpalMode.Live&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct)||
+            if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&(x.Mode==2||x.Mode==3)&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct)||
                 await db.PaymentReviewResolutions.AnyAsync(x=>x.PaymentAttemptId==attemptId,ct))return false;
             db.PaymentReviewEvents.Add(PaymentReviewEvent.Create(eventId,attemptId,administratorId,action,Now()));return true;
         },ct);

@@ -8,6 +8,7 @@ namespace Store.Services.Payments;
 
 internal static class MerchantVersionIdentity
 {
+    internal static Guid DeriveZibal(string merchantId)=>new Guid(SHA256.HashData(Encoding.UTF8.GetBytes("Khatoon.Zibal.Live.Merchant.v1|"+merchantId)).AsSpan(0,16));
     internal static Guid Derive(string merchantId)
     {
         var canonical=Guid.ParseExact(merchantId,"D").ToString("D");
@@ -51,7 +52,7 @@ internal sealed class FixturePaymentAccess(OfflineMerchantRegistry merchants,Dor
 // Activation requires reviewed deployment configuration, never an admin form.
 public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
 {
-    private readonly Dictionary<Guid,(ZarinpalGateway Gateway,OfflinePaymentTransport Binding)> merchants=[];
+    private readonly Dictionary<Guid,(IDisposable Gateway,OfflinePaymentTransport Binding)> merchants=[];
     private Guid? current;
     public bool Initiation {get;private set;}
     public bool Reconciliation {get;private set;}
@@ -78,23 +79,38 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
         if(!environment.IsProduction()||!reconcile||!config.GetValue<bool>("Payments:ActivationConfirmed")||
             !config.GetValue<bool>("Payments:CallbackLoggingReviewed")||!ProductionDb(config.GetConnectionString("KhatoonEquipmentDb")))
             throw new InvalidOperationException("Live payment activation prerequisites are not satisfied.");
-        var section=config.GetSection("Payments:Zarinpal");
-        if(section["Mode"]!="Live"||section["CallbackOrigin"]!="https://ariadamkhatoon.com")
-            throw new InvalidOperationException("Live payment requires reviewed canonical HTTPS configuration.");
+        var selectedProvider=config["Payments:Provider"]??"Zarinpal";
+        if(selectedProvider is not ("Zarinpal" or "Zibal"))throw new InvalidOperationException("Unknown payment provider.");
         try
         {
-            foreach(var child in section.GetSection("Merchants").GetChildren())
+            foreach(var provider in new[]{"Zarinpal","Zibal"})
             {
-                if(runtime.merchants.Count>=16||!Guid.TryParseExact(child.Key,"D",out var version)||version==Guid.Empty)
-                    throw new InvalidOperationException("Invalid payment merchant version mapping.");
-                var settings=ZarinpalGatewaySettings.Parse("Live",child["MerchantId"],section["CallbackOrigin"],false,true);
-                if(MerchantVersionIdentity.Derive(settings.MerchantId!)!=version)throw new InvalidOperationException("Merchant version identity does not match configured merchant.");
-                var gateway=new ZarinpalGateway(settings);
-                if(!runtime.merchants.TryAdd(version,(gateway,new OfflinePaymentTransport(version,gateway.RequestAsync,gateway.VerifyAsync,gateway.InquiryAsync))))
-                {gateway.Dispose();throw new InvalidOperationException("Duplicate payment merchant version.");}
+                var section=config.GetSection("Payments:"+provider);
+                if(section["Mode"] is null or "Disabled")continue;
+                if(section["Mode"]!="Live"||section["CallbackOrigin"]!="https://ariadamkhatoon.com")throw new InvalidOperationException("Canonical payment settings required.");
+                foreach(var child in section.GetSection("Merchants").GetChildren())
+                {
+                    if(runtime.merchants.Count>=16||!Guid.TryParseExact(child.Key,"D",out var version)||version==Guid.Empty)
+                        throw new InvalidOperationException("Invalid payment merchant version mapping.");
+                    IDisposable gateway;OfflinePaymentTransport binding;
+                    if(provider=="Zibal")
+                    {
+                        var id=child["MerchantId"];
+                        if(!ZibalGateway.ValidMerchant(id)||MerchantVersionIdentity.DeriveZibal(id!)!=version)throw new InvalidOperationException("Invalid Zibal binding.");
+                        var z=new ZibalGateway(id!);gateway=z;binding=new(version,z.RequestAsync,z.VerifyAsync,null,ZarinpalMode.ZibalLive);
+                    }
+                    else
+                    {
+                        var settings=ZarinpalGatewaySettings.Parse("Live",child["MerchantId"],section["CallbackOrigin"],false,true);
+                        if(MerchantVersionIdentity.Derive(settings.MerchantId!)!=version)throw new InvalidOperationException("Invalid Zarinpal binding.");
+                        var z=new ZarinpalGateway(settings);gateway=z;binding=new(version,z.RequestAsync,z.VerifyAsync,z.InquiryAsync);
+                    }
+                    if(!runtime.merchants.TryAdd(version,(gateway,binding))){gateway.Dispose();throw new InvalidOperationException("Duplicate payment merchant version.");}
+                }
+                if(provider==selectedProvider&&Guid.TryParseExact(section["CurrentVersion"],"D",out var selected)&&runtime.merchants.TryGetValue(selected,out var entry)&&
+                    entry.Binding.Mode==(provider=="Zibal"?ZarinpalMode.ZibalLive:ZarinpalMode.Live))runtime.current=selected;
             }
-            if(runtime.merchants.Count==0)throw new InvalidOperationException("No reviewed merchant versions configured.");
-            if(Guid.TryParseExact(section["CurrentVersion"],"D",out var selected)&&runtime.merchants.ContainsKey(selected))runtime.current=selected;
+            if(runtime.merchants.Count==0)throw new InvalidOperationException("No reviewed merchants.");
             if(initiation&&runtime.current is null)throw new InvalidOperationException("Current merchant version is not available.");
             runtime.Initiation=initiation;runtime.Reconciliation=reconcile;return runtime;
         }

@@ -104,7 +104,7 @@ internal static class B3b2Checks
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync();
             db.ChangeTracker.Clear();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==21&&
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==22&&
                 await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0&&await db.OrderFulfillmentEvents.CountAsync()==0,"additive review schema preserves all frozen payable rows");
             var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0,inquiryCalls=0;
             var inquiryEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -448,11 +448,11 @@ internal static class B3b2Checks
                 await db.SaveChangesAsync();await tx.CommitAsync();
             }
             var pickupTransport=new OfflinePaymentTransport(v1,
-                (amount,number,_)=>Task.FromResult(amount==200000&&number==pickup.Number?new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,Authority(12),new Uri("https://example.invalid/fixture")):new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate)),
-                (amount,authority,_)=>Task.FromResult(amount==200000&&authority==Authority(12)?new ZarinpalVerifyResult(ZarinpalVerifyState.Verified,100,30001,amount):new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate)));
+                (amount,number,_)=>Task.FromResult(amount==200000&&number==pickup.Number?new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,"123456789012",new Uri("https://example.invalid/fixture")):new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate)),
+                (amount,authority,_)=>Task.FromResult(amount==200000&&authority=="123456789012"?new ZarinpalVerifyResult(ZarinpalVerifyState.Verified,100,30001,amount):new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate)),null,ZarinpalMode.ZibalLive);
             var pickupCoordinator=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(v1,new[]{pickupTransport}),new(true,true),new Env(),time);
             Check((await pickupCoordinator.StartAsync(user.Id,pickup.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&
-                (await pickupCoordinator.ReconcileAsync(Authority(12))).Outcome==CoordinatorOutcome.Applied,"actual zero-fee pickup verified and consumed fixture");
+                (await pickupCoordinator.ReconcileAsync("123456789012",mode:ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied,"actual Zibal zero-fee pickup verified and consumed fixture");
             var pickupPhysical=(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity;
             var pickupPack=Guid.NewGuid();var ready=Guid.NewGuid();
             Check(await Advance(admin.Id,pickup.Id,pickupPack,null,OrderFulfillmentState.Packing)&&
@@ -473,8 +473,8 @@ internal static class B3b2Checks
             try{db.OrderFulfillmentEvents.Remove(shipmentEvent);await db.SaveChangesAsync();}catch(InvalidOperationException){shipmentImmutable=true;}
             db.ChangeTracker.Clear();Check(shipmentImmutable,"fulfillment audit append-only");
             bool rollbackBlocked=false;
-            try{await db.GetService<IMigrator>().MigrateAsync("20270101110000_AddPaymentInquiryEvidence");}catch(Microsoft.Data.SqlClient.SqlException){rollbackBlocked=true;}
-            Check(rollbackBlocked&&(await db.Database.GetAppliedMigrationsAsync()).Count()==21&&await db.OrderFulfillmentEvents.CountAsync()==6,"downgrade refuses existing fulfillment history");
+            try{await db.GetService<IMigrator>().MigrateAsync("20270101120000_AddOrderFulfillmentEvents");}catch(Microsoft.Data.SqlClient.SqlException){rollbackBlocked=true;}
+            Check(rollbackBlocked&&(await db.Database.GetAppliedMigrationsAsync()).Count()==22&&await db.OrderFulfillmentEvents.CountAsync()==6,"downgrade refuses existing Zibal evidence");
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
 
         }

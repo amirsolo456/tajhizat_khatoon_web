@@ -37,8 +37,8 @@ internal static class LivePaymentEndpoints
             if(!form.TryGetValue("Number",out var number)||number.Count!=1||form.Keys.Any(x=>x is not ("Number" or "__RequestVerificationToken")))
                 return Results.BadRequest();
             var result=await operations.Coordinator().StartAsync(owner,number[0],context.RequestAborted);
-            if(result.Outcome==CoordinatorOutcome.AuthorityReady&&ZarinpalGateway.ValidAuthority(ZarinpalMode.Live,result.Authority))
-                return Results.Redirect("https://payment.zarinpal.com/pg/StartPay/"+result.Authority);
+            if(result.Outcome==CoordinatorOutcome.AuthorityReady&&ZarinpalGateway.ValidAuthority(result.Mode,result.Authority))
+                return Results.Redirect(result.Mode==ZarinpalMode.ZibalLive?ZibalGateway.Redirect(result.Authority!).AbsoluteUri:"https://payment.zarinpal.com/pg/StartPay/"+result.Authority);
             if(result.Outcome==CoordinatorOutcome.NotFound)return Results.NotFound();
             // The owned receipt displays the durable outcome. Don't expose a
             // provider reply or raw authority in errors or redirects.
@@ -51,6 +51,14 @@ internal static class LivePaymentEndpoints
             if(context.Request.QueryString.Value?.Length is >256||
                 DormantPaymentEndpoints.ParseCallback(context.Request.Query) is not {} callback)return Results.BadRequest();
             if(callback.Verify)await operations.Coordinator().ReconcileAsync(callback.Authority,context.RequestAborted);
+            return Results.Redirect("/customer/orders");
+        }).RequireRateLimiting("payment-callback");
+        app.MapGet("/payments/zibal/callback",async (HttpContext context,PaymentRuntime runtime,LivePaymentOperations operations)=>
+        {
+            Private(context);
+            if(!runtime.Reconciliation||!Canonical(context))return Results.NotFound();
+            if(context.Request.QueryString.Value?.Length is >256||ZibalGateway.ParseCallback(context.Request.Query) is not {} callback)return Results.BadRequest();
+            if(callback.Verify)await operations.Coordinator().ReconcileAsync(callback.Authority,context.RequestAborted,ZarinpalMode.ZibalLive);
             return Results.Redirect("/customer/orders");
         }).RequireRateLimiting("payment-callback");
     }

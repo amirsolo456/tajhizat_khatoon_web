@@ -319,6 +319,37 @@ using(var inquiry=Use(live,new MockHandler((_,_)=>Task.FromResult(Reply(JsonSeri
 var noInquiry=new MockHandler((_,_)=>throw new Exception("Inquiry must not call network"));
 using(var inquiry=Use(disabled,noInquiry))Check((await inquiry.InquiryAsync(authority)).Status is null&&noInquiry.Calls==0,"disabled inquiry never calls transport");
 using(var inquiry=Use(sandbox,noInquiry))Check((await inquiry.InquiryAsync(sandboxAuthority)).Status is null&&noInquiry.Calls==0,"sandbox inquiry not substituted");
+var zbMerchant="synthetic_fixture_merchant_0001";var track="123456789012";
+var zReq=new MockHandler(async (message,ct)=>
+{
+    Check(message.RequestUri!.AbsoluteUri=="https://gateway.zibal.ir/v1/request","Zibal fixed request URL");
+    using var body=JsonDocument.Parse(await message.Content!.ReadAsStringAsync(ct));
+    Check(body.RootElement.GetProperty("amount").GetInt64()==200000&&body.RootElement.GetProperty("callbackUrl").GetString()==ZibalGateway.Callback&&
+        body.RootElement.GetProperty("merchant").GetString()==zbMerchant,"Zibal exact IRR and canonical callback");
+    return Reply("""{"result":100,"trackId":123456789012}""");
+});
+using(var zb=new ZibalGateway(zbMerchant,zReq))
+    Check((await zb.RequestAsync(200000,"KH-"+new string('A',32),CancellationToken.None)).Authority==track,"Zibal numeric track ID");
+foreach(var fixture in new[]{
+    (Json:"""{"result":100,"status":1,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.Verified),
+    (Json:"""{"result":201,"status":1,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.AlreadyVerified),
+    (Json:"""{"result":202,"status":3}""",Outcome:ZarinpalVerifyState.Indeterminate),
+    (Json:"""{"result":100,"status":2,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.Indeterminate),
+    (Json:"""{"result":100,"status":1,"amount":200001,"refNumber":9988}""",Outcome:ZarinpalVerifyState.Indeterminate),
+    (Json:"""{"result":100,"status":1,"amount":200000,"refNumber":9988,"trackId":7}""",Outcome:ZarinpalVerifyState.Indeterminate),
+    (Json:"""{"result":100,"result":201,"status":1,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.Indeterminate)})
+{
+    using var zb=new ZibalGateway(zbMerchant,new MockHandler(async (message,ct)=>
+    {
+        Check(message.RequestUri!.AbsoluteUri=="https://gateway.zibal.ir/v1/verify","Zibal fixed verify endpoint");
+        using var body=JsonDocument.Parse(await message.Content!.ReadAsStringAsync(ct));
+        Check(body.RootElement.GetProperty("trackId").GetInt64()==123456789012,"Zibal only persisted numeric trackId");
+        return Reply(fixture.Json);
+    }));
+    Check((await zb.VerifyAsync(200000,track,CancellationToken.None)).State==fixture.Outcome,"Zibal verify evidence strict and no 201 success");
+}
+Check(!ZibalGateway.ValidTrack("000123")&&!ZibalGateway.ValidTrack("9223372036854775808")&&!ZibalGateway.ValidTrack("A123")&&
+    ZibalGateway.Redirect(track).AbsoluteUri=="https://gateway.zibal.ir/start/"+track,"Zibal fixed redirect and strict decimal track");
 Console.WriteLine("All 011-A gateway checks passed (offline synthetic handlers only).");
 
 sealed class MockHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

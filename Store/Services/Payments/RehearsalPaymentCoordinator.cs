@@ -7,14 +7,14 @@ using Store.Data;
 namespace Store.Services.Payments;
 
 internal enum CoordinatorOutcome { NotFound, Forbidden, Busy, Conflict, AuthorityReady, Rejected, Review, Applied }
-internal sealed record CoordinatorResult(CoordinatorOutcome Outcome, Guid? AttemptId=null, string? Authority=null);
+internal sealed record CoordinatorResult(CoordinatorOutcome Outcome, Guid? AttemptId=null, string? Authority=null,ZarinpalMode Mode=ZarinpalMode.Live);
 
 // Internal offline dependency: no default/live HTTP implementation or DI registration.
 // The version is an identity of the exact transport+merchant configuration, not a secret.
 internal sealed record OfflinePaymentTransport(Guid MerchantVersion,
     Func<long,string,CancellationToken,Task<ZarinpalRequestResult>> Request,
     Func<long,string?,CancellationToken,Task<ZarinpalVerifyResult>> Verify,
-    Func<string?,CancellationToken,Task<ZarinpalInquiryResult>>? Inquiry=null);
+    Func<string?,CancellationToken,Task<ZarinpalInquiryResult>>? Inquiry=null,ZarinpalMode Mode=ZarinpalMode.Live);
 
 // B2 rehearsal-only coordinator. Enforced on each database session before any write.
 // No route or public checkout invokes this. Only named, disposable LocalDB is accepted.

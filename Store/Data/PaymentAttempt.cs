@@ -72,14 +72,15 @@ public sealed class PaymentAttempt
     // Never use the rehearsal factory for a live-shaped order. This factory is
     // currently reachable only from offline tests; no live coordinator/route.
     internal static PaymentAttempt CreateBoundLive(Order order,OrderDeliverySnapshot? snapshot,long customerId,Guid operationId,
-        Guid merchantVersion,DateTime nowUtc)
+        Guid merchantVersion,DateTime nowUtc,ZarinpalMode mode=ZarinpalMode.Live)
     {
-        if(order.IsRehearsal||customerId<=0||order.CustomerId!=customerId||order.Id<=0||operationId==Guid.Empty||
+        if(mode is not (ZarinpalMode.Live or ZarinpalMode.ZibalLive)||order.IsRehearsal||customerId<=0||order.CustomerId!=customerId||order.Id<=0||operationId==Guid.Empty||
            merchantVersion==Guid.Empty||nowUtc.Kind!=DateTimeKind.Utc||order.Status!=OrderStatus.Reserved||
            order.ExpiresUtc<=nowUtc||order.PaymentReference is not null||
            Store.Services.FrozenOrderPayable.Resolve(order,snapshot) is not long amount)
             throw new InvalidOperationException("Live payment requires a frozen approved payable amount and merchant binding.");
-        return new PaymentAttempt {Id=operationId,OrderId=order.Id,Mode=(byte)ZarinpalMode.Live,AmountIrr=amount,
+        if(mode==ZarinpalMode.ZibalLive&&!ZibalGateway.ValidAmount(amount))throw new InvalidOperationException("Invalid Zibal amount.");
+        return new PaymentAttempt {Id=operationId,OrderId=order.Id,Mode=(byte)mode,AmountIrr=amount,
             State=PaymentAttemptState.Created,CreatedUtc=nowUtc,UpdatedUtc=nowUtc,MerchantVersion=merchantVersion};
     }
 
@@ -107,11 +108,11 @@ public sealed class PaymentAttempt
         => Mode==(byte)ZarinpalMode.Sandbox?Begin(PaymentAttemptState.Created,PaymentAttemptState.Requesting,nowUtc):
             throw new InvalidOperationException("Use guarded live request path.");
     internal Guid BeginLiveRequest(DateTime nowUtc)
-        => Mode==(byte)ZarinpalMode.Live&&MerchantVersion is not null?Begin(PaymentAttemptState.Created,PaymentAttemptState.Requesting,nowUtc):
+        => (Mode is 2 or 3)&&MerchantVersion is not null?Begin(PaymentAttemptState.Created,PaymentAttemptState.Requesting,nowUtc):
             throw new InvalidOperationException("Live merchant binding required.");
     internal Guid BeginLiveVerify(DateTime nowUtc)
     {
-        if(Mode!=(byte)ZarinpalMode.Live||MerchantVersion is null||VerificationClaims>=MaximumLiveVerificationClaims||
+        if(Mode is not (2 or 3)||MerchantVersion is null||VerificationClaims>=MaximumLiveVerificationClaims||
            NextVerifyUtc is DateTime next&&nowUtc<next||
            State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
             throw new InvalidOperationException("Live verification unavailable.");
@@ -163,7 +164,7 @@ public sealed class PaymentAttempt
     {
         if (!OwnsLease(token, PaymentAttemptState.Verifying, nowUtc) ||
             !string.Equals(Authority, authority, StringComparison.Ordinal)) return false;
-        if (result.State == ZarinpalVerifyState.AlreadyVerified && result.ProviderCode == 101)
+        if (result.State == ZarinpalVerifyState.AlreadyVerified && result.ProviderCode == (Mode==3?201:101))
         {
             // The adapter deliberately reports no verified amount for 101.
             // Even without a reference, stop automatic verification and reconcile.

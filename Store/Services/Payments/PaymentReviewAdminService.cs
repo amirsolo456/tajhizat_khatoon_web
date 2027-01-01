@@ -16,7 +16,7 @@ public sealed class PaymentReviewAdminService(KhatoonDbContext db)
         if(!await IsAdmin(administratorId,ct))return [];
         var candidates=await (from p in db.PaymentAttempts.AsNoTracking()
             join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
-            where p.Mode==(byte)ZarinpalMode.Live&&!o.IsRehearsal&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!db.PaymentReviewResolutions.Any(x=>x.PaymentAttemptId==p.Id)
+            where (p.Mode==2||p.Mode==3)&&!o.IsRehearsal&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!db.PaymentReviewResolutions.Any(x=>x.PaymentAttemptId==p.Id)
             orderby p.UpdatedUtc,p.Id
             select new {p.Id,p.AmountIrr,p.ReviewReason,p.UpdatedUtc,p.CreatedUtc,p.Authority,p.MerchantVersion,OrderId=o.Id,o.Number,o.Status,
                 AuditCount=db.PaymentReviewEvents.Count(x=>x.PaymentAttemptId==p.Id)}).Take(100).ToListAsync(ct);
@@ -51,7 +51,7 @@ public sealed class PaymentReviewAdminService(KhatoonDbContext db)
         if(!await IsAdmin(administratorId,ct))return false;
         var prior=await db.PaymentReviewEvents.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==operation,ct);
         if(prior is not null)return prior.AdministratorId==administratorId&&prior.PaymentAttemptId==attemptId&&prior.Action==action;
-        if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&x.Mode==(byte)ZarinpalMode.Live&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct)||
+        if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&(x.Mode==2||x.Mode==3)&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct)||
             await db.PaymentReviewResolutions.AnyAsync(x=>x.PaymentAttemptId==attemptId,ct))return false;
         db.PaymentReviewEvents.Add(PaymentReviewEvent.Create(operation,attemptId,administratorId,action,DateTime.UtcNow));
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return true;

@@ -1,0 +1,5 @@
+# Zibal provider, disabled until separately reviewed activation
+
+Official Zibal SDK https://github.com/zibalco/gateway-nodejs and provider plugin https://github.com/zibalco/wordpress-zibal-ClassiPress document the fixed HTTPS request, verify and payment endpoints. The provider help site https://help.zibal.ir/ipg/ is dynamically rendered. Amount is exact rial; trackId is numeric, provider code 100 and verified status 1 plus exact amount and positive reference are necessary. Code 201 is held for manual reconciliation; no refund or release from Zibal status alone. No actual provider requests were made. Zibal is mode 3, Zarinpal live remains mode 2, rehearsal mode 1. Provider-specific receipt and version identity, no fallback.
+
+Migration 22 adds check-constraint support for mode 3; no data rewritten. Local rehearsal via scripts/Upgrade-LocalMain016Zibal.ps1; original apply only after separately approved restore. Package remains disabled by default; no real credentials in repository. Protected activation requires exact approved provider config, canonical .com callback, IP whitelist and separate release review.

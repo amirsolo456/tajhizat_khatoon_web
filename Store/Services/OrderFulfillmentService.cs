@@ -72,11 +72,11 @@ public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clo
         var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
         if(FrozenOrderPayable.Resolve(order,snapshot) is not long amount)return null;
         var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
-        if(attempt is null||attempt.Mode!=(byte)ZarinpalMode.Live||attempt.State!=PaymentAttemptState.ReceiptVerified||
+        if(attempt is null||attempt.Mode is not (2 or 3)||attempt.State!=PaymentAttemptState.ReceiptVerified||
             attempt.ApplicationOutcome!=PaymentApplicationOutcome.Applied||attempt.MerchantVersion is null||attempt.MerchantVersion==Guid.Empty||
-            attempt.AmountIrr!=amount||attempt.Reference is not >0||!ZarinpalGateway.ValidAuthority(ZarinpalMode.Live,attempt.Authority)||
+            attempt.AmountIrr!=amount||attempt.Reference is not >0||!ZarinpalGateway.ValidAuthority((ZarinpalMode)attempt.Mode,attempt.Authority)||
             attempt.EvidenceUtc is not DateTime evidence||attempt.ApplicationUtc is not DateTime applied||evidence>applied||
-            attempt.VerificationClaims<=0||order.PaymentReference!="ZP-LIVE|"+attempt.Reference.Value.ToString(CultureInfo.InvariantCulture))
+            attempt.VerificationClaims<=0||order.PaymentReference!=(attempt.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+attempt.Reference.Value.ToString(CultureInfo.InvariantCulture))
             return null;
         if(await db.OrderStatusHistory.AsNoTracking().CountAsync(x=>x.OrderId==order.Id&&x.Actor==OrderHistoryActor.VerifiedGateway&&
             x.FromStatus==OrderStatus.Reserved&&x.ToStatus==OrderStatus.Paid&&x.RecordedUtc==applied,ct)!=1)return null;

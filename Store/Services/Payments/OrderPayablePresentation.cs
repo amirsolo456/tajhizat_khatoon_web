@@ -15,10 +15,10 @@ internal static class OrderPayablePresentation
         var amount=FrozenOrderPayable.Resolve(order,snapshot);
         // Any malformed/mismatched attempt is a blocker, including wrong mode.
         var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(p=>p.OrderId==order.Id,ct);
-        var live=attempt?.Mode==(byte)ZarinpalMode.Live;
+        var live=attempt?.Mode is 2 or 3;
         bool verified=amount is long value&&order.Status==OrderStatus.Paid&&live&&attempt!.AmountIrr==value&&
             attempt.ApplicationOutcome==PaymentApplicationOutcome.Applied&&attempt.State==PaymentAttemptState.ReceiptVerified&&attempt.MerchantVersion is not null&&
-            attempt.Reference is long reference&&order.PaymentReference=="ZP-LIVE|"+reference.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            attempt.Reference is long reference&&order.PaymentReference==(attempt.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+reference.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var active=order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow&&order.PaymentReference is null;
         var resolution=attempt is null?null:await db.PaymentReviewResolutions.AsNoTracking().SingleOrDefaultAsync(x=>x.PaymentAttemptId==attempt.Id,ct);
         bool reversed=resolution is not null&&order.Status==OrderStatus.Cancelled&&amount==resolution.PayableIrr&&live&&attempt!.ApplicationOutcome==PaymentApplicationOutcome.ManualReview;

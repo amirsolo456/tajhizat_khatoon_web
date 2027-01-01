@@ -13,7 +13,7 @@ $script:KhatoonExpectedHistory = @(
     '20270101020000_AddProductReviews','20270101030000_AddPaymentAttempts','20270101040000_AddPaymentApplicationEvidence',
     '20270101050000_AddDeliveryMethods','20270101060000_AddOrderDeliverySnapshots','20270101070000_AddLivePaymentReviewEvidence',
     '20270101100000_AddPublicInformationPages','20270101110000_AddPaymentInquiryEvidence',
-    '20270101120000_AddOrderFulfillmentEvents'
+    '20270101120000_AddOrderFulfillmentEvents','20270101130000_AddZibalPaymentMode'
 )
 function Stop-KhatoonSafety([string]$Message) { throw [InvalidOperationException]::new("Khatoon safety: $Message") }
 function Get-KhatoonSafeError($Record) {
@@ -327,7 +327,7 @@ function Assert-KhatoonAppSettings([string]$ApplicationPath) {
             'CustomerAuth' {@('Provider')}
             'Orders' {@('EnableRehearsal')}
             'Catalog' {@('SeedDemoData')}
-            'Payments' {@('EnableNewCheckout','EnableReconciliation','ActivationConfirmed','CallbackLoggingReviewed','Zarinpal')}
+            'Payments' {@('EnableNewCheckout','EnableReconciliation','ActivationConfirmed','CallbackLoggingReviewed','Provider','Zarinpal','Zibal')}
         }
         foreach($key in $section.Value.PSObject.Properties){if($sectionKeys -cnotcontains $key.Name){Stop-KhatoonSafety 'Unexpected application-local setting.'}}
     }
@@ -341,6 +341,11 @@ function Assert-KhatoonAppSettings([string]$ApplicationPath) {
             if($payment.PSObject.Properties[$gate] -and ($payment.$gate -isnot [bool] -or $payment.$gate -ne $false)){
                 Stop-KhatoonSafety 'Application-local payment gates must remain disabled before separate activation.'
             }
+        }
+        if($payment.PSObject.Properties['Provider'] -and $payment.Provider -cne 'Zarinpal'){Stop-KhatoonSafety 'Application default payment choice must remain disabled.'}
+        if($payment.PSObject.Properties['Zibal']){
+            foreach($key in $payment.Zibal.PSObject.Properties){if($key.Name -cne 'Mode'){Stop-KhatoonSafety 'Unexpected application-local Zibal configuration.'}}
+            if($payment.Zibal.Mode -cne 'Disabled'){Stop-KhatoonSafety 'Application-local Zibal must remain disabled.'}
         }
         if($payment.PSObject.Properties['Zarinpal']){
             foreach($key in $payment.Zarinpal.PSObject.Properties){if($key.Name -cne 'Mode'){Stop-KhatoonSafety 'Unexpected application-local payment provider configuration.'}}
@@ -459,7 +464,9 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         # Any additional payment configuration (merchant versions, current
         # version, callback origin, or an unknown future gate) requires a
         # separately reviewed activation. Enumerate names only; never output values.
-        $knownPaymentNames=$paymentGates+@('Payments__Zarinpal__Mode')
+        Assert-KhatoonPoolValue $collection 'Payments__Zibal__Mode' 'Disabled'
+        Assert-KhatoonPoolValue $collection 'Payments__Provider' 'Zarinpal'
+        $knownPaymentNames=$paymentGates+@('Payments__Zarinpal__Mode','Payments__Zibal__Mode','Payments__Provider')
         $paymentNames=@($collection | ForEach-Object {[string]$_['name']} | Where-Object {$_ -like 'Payments__*'})
         $paymentNames+=@([Environment]::GetEnvironmentVariables('Machine').Keys | Where-Object {[string]$_ -like 'Payments__*'})
         foreach($settingName in $paymentNames){
