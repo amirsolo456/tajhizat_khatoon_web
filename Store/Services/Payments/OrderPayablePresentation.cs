@@ -4,7 +4,7 @@ using Store.Data;
 namespace Store.Services.Payments;
 
 public sealed record OrderPaymentView(string? MethodTitle,long GoodsIrr,long? DeliveryIrr,long? PayableIrr,bool Verified,
-    bool CanStart,bool CanCancel,bool ReviewRequired,bool AwaitingReconciliation,bool ReversedRelease=false);
+    bool CanStart,bool CanCancel,bool ReviewRequired,bool AwaitingReconciliation,bool ReversedRelease=false,bool RequestUncertain=false,bool RequestRejected=false);
 
 internal static class OrderPayablePresentation
 {
@@ -31,6 +31,8 @@ internal static class OrderPayablePresentation
         bool cancel=active&&!review&&(attempt is null||live&&attempt.ApplicationOutcome is null&&
             attempt.State is PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
         bool pending=attempt is not null&&!verified&&!review&&!reversed&&attempt.State is not (PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
-        return new(snapshot?.MethodTitle,order.TotalIrr,amount is null?null:snapshot?.DeliveryFeeIrr,amount,verified,start,cancel,review,pending,reversed);
+        bool uncertain=live&&!verified&&!reversed&&attempt!.State==PaymentAttemptState.RequestUnknown;
+        bool rejected=live&&!verified&&!review&&!reversed&&attempt!.State==PaymentAttemptState.RequestRejected;
+        return new(snapshot?.MethodTitle,order.TotalIrr,amount is null?null:snapshot?.DeliveryFeeIrr,amount,verified,start,cancel,review,pending,reversed,uncertain,rejected);
     }
 }

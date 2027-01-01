@@ -12,7 +12,7 @@
         <partial name="_AdminValidationSummary"/>
         <label asp-for="Code">کد تأیید</label>
         <div class="customer-auth-input customer-otp-input">
-            <input asp-for="Code" type="text" inputmode="numeric" dir="ltr" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required/>
+            <input asp-for="Code" type="text" inputmode="numeric" dir="ltr" maxlength="6" pattern="[0-9۰-۹٠-٩]{6}" autocomplete="one-time-code" placeholder="••••••" required/>
             <span class="customer-auth-field-icon"><partial name="_HomeIcon" model='("code")'/></span>
         </div>
         <span asp-validation-for="Code" class="customer-auth-field-error"></span>

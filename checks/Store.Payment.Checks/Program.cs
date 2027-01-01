@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Store.Services.Payments;
 
 static void Check(bool condition, string name)
@@ -330,6 +333,54 @@ var zReq=new MockHandler(async (message,ct)=>
 });
 using(var zb=new ZibalGateway(zbMerchant,zReq))
     Check((await zb.RequestAsync(200000,"KH-"+new string('A',32),CancellationToken.None)).Authority==track,"Zibal numeric track ID");
+// A failed start must stay on the already owned receipt, never expose a
+// provider message or silently redirect to the generic orders list.
+foreach(var outcome in new[]{CoordinatorOutcome.Review,CoordinatorOutcome.Rejected,CoordinatorOutcome.Conflict,CoordinatorOutcome.Busy,CoordinatorOutcome.Forbidden})
+{
+    var response=LivePaymentEndpoints.StartResponse(number,new CoordinatorResult(outcome,Guid.NewGuid(),track,ZarinpalMode.ZibalLive));
+    Check(response is RedirectHttpResult redirect&&redirect.Url=="/cart/order/"+number+"?paymentStartFailed=true"&&
+        !redirect.Url.Contains(track,StringComparison.Ordinal),"failed start returns only validated order receipt and presentation flag");
+}
+Check(LivePaymentEndpoints.StartResponse(number,new CoordinatorResult(CoordinatorOutcome.NotFound)) is IStatusCodeHttpResult {StatusCode:404},
+    "foreign/missing order stays not found");
+Check(LivePaymentEndpoints.StartResponse("//evil.invalid",new CoordinatorResult(CoordinatorOutcome.Conflict)) is IStatusCodeHttpResult {StatusCode:400},
+    "malformed order cannot alter redirect destination");
+Check(LivePaymentEndpoints.StartResponse(number,new CoordinatorResult(CoordinatorOutcome.AuthorityReady,Authority:track,Mode:ZarinpalMode.ZibalLive))
+    is RedirectHttpResult bankRedirect&&bankRedirect.Url=="https://gateway.zibal.ir/start/"+track,"successful Zibal redirect stays provider-pinned");
+Check(LivePaymentEndpoints.StartResponse(number,new CoordinatorResult(CoordinatorOutcome.AuthorityReady,Authority:"https://evil.invalid/",Mode:ZarinpalMode.ZibalLive))
+    is RedirectHttpResult invalidRedirect&&invalidRedirect.Url=="/cart/order/"+number+"?paymentStartFailed=true","invalid gateway authority not followed");
+
+const string privatePayload="SYNTHETIC_NEVER_LOG_PAYLOAD";
+foreach(var fixture in new[]{
+    (Json:JsonSerializer.Serialize(new{result=103,trackId=123456789012L,merchant=zbMerchant,orderId=number,message=privatePayload}),Status:HttpStatusCode.OK,Category:"ProviderResult",Code:(long?)103),
+    (Json:JsonSerializer.Serialize(new{result=103,message=privatePayload}),Status:HttpStatusCode.BadRequest,Category:"HttpStatus",Code:(long?)103),
+    (Json:JsonSerializer.Serialize(new{result=100,message=privatePayload}),Status:HttpStatusCode.OK,Category:"InvalidTrack",Code:(long?)100),
+    (Json:"""{"result":100,"result":103,"trackId":123456789012}""",Status:HttpStatusCode.OK,Category:"InvalidResponseShape",Code:(long?)null),
+    (Json:privatePayload,Status:HttpStatusCode.BadGateway,Category:"InvalidJson",Code:(long?)null),
+    (Json:JsonSerializer.Serialize(new{result=123456789012L,message=privatePayload}),Status:HttpStatusCode.OK,Category:"ProviderResult",Code:(long?)null)})
+{
+    var diagnostic=new DiagnosticLogger();
+    var handler=new MockHandler((_,_)=>Task.FromResult(Reply(fixture.Json,fixture.Status)));
+    using var zb=new ZibalGateway(zbMerchant,handler,diagnostic);
+    var result=await zb.RequestAsync(10000,number,CancellationToken.None);
+    Check(result.State==ZarinpalRequestState.Indeterminate&&result.Authority is null&&handler.Calls==1,"provider failure stays uncertain, no retry");
+    var record=diagnostic.Entries.Single();
+    Check(record.EventId.Id==1810&&record.Fields["Operation"] is "request"&&record.Fields["FailureCategory"] is string category&&
+        category==fixture.Category&&Equals(record.Fields["HttpStatus"],(int)fixture.Status)&&Equals(record.Fields["ProviderResult"],fixture.Code)&&
+        record.Exception is null&&record.Fields.Keys.Order().SequenceEqual(new[]{"FailureCategory","HttpStatus","Operation","ProviderResult","{OriginalFormat}"}.Order())&&
+        !new[]{zbMerchant,number,track,privatePayload,"https://"}.Any(secret=>record.Message.Contains(secret,StringComparison.Ordinal)),
+        "only fixed diagnostic category and bounded numeric result/status logged");
+}
+{
+    var diagnostic=new DiagnosticLogger();
+    var handler=new MockHandler((_,_)=>throw new HttpRequestException(privatePayload+" "+zbMerchant));
+    using var zb=new ZibalGateway(zbMerchant,handler,diagnostic);
+    Check((await zb.RequestAsync(10000,number,CancellationToken.None)).State==ZarinpalRequestState.Indeterminate&&handler.Calls==1,
+        "transport exception remains unknown and never retried");
+    var record=diagnostic.Entries.Single();
+    Check(record.Fields["FailureCategory"] is "Transport"&&record.Exception is null&&!record.Message.Contains(privatePayload,StringComparison.Ordinal)&&
+        !record.Message.Contains(zbMerchant,StringComparison.Ordinal),"exception text/credential not logged");
+}
 foreach(var fixture in new[]{
     (Json:"""{"result":100,"status":1,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.Verified),
     (Json:"""{"result":201,"status":1,"amount":200000,"refNumber":9988}""",Outcome:ZarinpalVerifyState.AlreadyVerified),
@@ -365,6 +416,19 @@ sealed class MockHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpRe
     {
         Calls++;
         return send(request, cancellationToken);
+    }
+}
+sealed class DiagnosticLogger:ILogger<ZibalGateway>
+{
+    public sealed record Entry(EventId EventId,string Message,Exception? Exception,IReadOnlyDictionary<string,object?> Fields);
+    public List<Entry> Entries {get;}=[];
+    public IDisposable? BeginScope<TState>(TState state) where TState:notnull=>null;
+    public bool IsEnabled(LogLevel logLevel)=>true;
+    public void Log<TState>(LogLevel logLevel,EventId eventId,TState state,Exception? exception,Func<TState,Exception?,string> formatter)
+    {
+        if(logLevel!=LogLevel.Warning)throw new InvalidOperationException("Unexpected diagnostic severity");
+        var fields=(IEnumerable<KeyValuePair<string,object?>>)(object)state!;
+        Entries.Add(new(eventId,formatter(state,exception),exception,fields.ToDictionary(pair=>pair.Key,pair=>pair.Value)));
     }
 }
 sealed class TestEnvironment : IHostEnvironment

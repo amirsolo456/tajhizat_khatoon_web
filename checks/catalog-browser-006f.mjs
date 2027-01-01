@@ -1157,8 +1157,17 @@ try{
 
         const testOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000004 ')).at(-1)?.split(' ')[1];
         assert.match(testOtp??'',/^\d{6}$/,'dev provider code for synthetic fixture');
-        await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(testOtp)};true`);
-        await click('form button[type="submit"]');
+        const wrongOtp=String((Number(testOtp[0])+1)%10)+testOtp.slice(1);
+        const typeOtp=code=>evaluate(`(()=>{
+            const i=document.querySelector('[name=Code]'),f=i.form,b=f.querySelector('button[type=submit]');
+            i.value=${JSON.stringify(code)};i.dispatchEvent(new Event('input',{bubbles:true}));
+            const pending=f.getAttribute('aria-busy')==='true';
+            return {pending,disabled:b.disabled,readOnly:i.readOnly,duplicateBlocked:pending&&!f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))};
+        })()`);
+        assert.deepEqual(await typeOtp(wrongOtp.slice(0,5)),{pending:false,disabled:false,readOnly:false,duplicateBlocked:false},'five OTP digits do not submit');
+        assert.deepEqual(await typeOtp(wrongOtp),{pending:true,disabled:true,readOnly:true,duplicateBlocked:true},'six digits automatically submit once with loading');
+        await eventually(()=>evaluate("document.readyState==='complete'&&document.querySelector('.admin-validation-summary')?.textContent.includes('کد نامعتبر')&&document.querySelector('[name=Code]')?.value===''") ,'invalid OTP response allows a fresh entry');
+        assert.deepEqual(await typeOtp(testOtp.replace(/[0-9]/g,x=>String.fromCharCode(0x6f0+Number(x)))),{pending:true,disabled:true,readOnly:true,duplicateBlocked:true},'Persian six-digit input submits the same native verification POST');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/display-name'&&document.readyState==='complete'"),'verified OTP opens one-time name choice');
         await evaluate('document.fonts.ready.then(()=>true)');
         await layout('customer-display-name-skip-mobile',390);

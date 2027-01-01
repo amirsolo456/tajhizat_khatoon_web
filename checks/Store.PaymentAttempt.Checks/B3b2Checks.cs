@@ -287,6 +287,13 @@ internal static class B3b2Checks
             }
             var uncertain=await coord.StartAsync(user.Id,orders[4].Number);var before=requests;
             Check(uncertain.Outcome==CoordinatorOutcome.Review&&(await coord.StartAsync(user.Id,orders[4].Number)).Outcome==CoordinatorOutcome.Review&&requests==before,"unknown request never retried");
+            await using(var receiptDb=Open())
+            {
+                var uncertainOrder=await receiptDb.Orders.Include(o=>o.Items).SingleAsync(o=>o.Id==orders[4].Id);
+                var paymentView=await OrderPayablePresentation.ReadAsync(receiptDb,uncertainOrder,CancellationToken.None);
+                Check(paymentView is {RequestUncertain:true,RequestRejected:false,ReviewRequired:true,CanStart:false,CanCancel:false,Verified:false},
+                    "owned receipt presents uncertain payment without retry, cancel or paid success");
+            }
             Check((await coord.StartAsync(user.Id,orders[5].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"timeout fixture ready");
             await coord.ReconcileAsync(Authority(5));await coord.ReconcileAsync(Authority(5));
             Check(timeoutCalls==1,"verification cooldown persisted");

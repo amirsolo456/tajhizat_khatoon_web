@@ -1,17 +1,34 @@
-// Display only. The existing native OTP POST, antiforgery, cookie and redirect remain authoritative.
+// Preserve the native OTP POST, antiforgery, cookie and redirect as the only authority.
 document.querySelectorAll('[data-customer-auth-form]').forEach(form=>{
     let pending=false;
+    const step=form.closest('[data-auth-step]').dataset.authStep;
+    const button=form.querySelector('button[type="submit"]');
     const label=form.querySelector('[data-auth-button-text]');
     const status=form.querySelector('[data-auth-submit-status]');
-    const initial=label.textContent;
+    const code=step==='verify'?form.querySelector('[name="Code"]'):null;
+    const initial=label.textContent, initiallyDisabled=button.disabled;
     form.addEventListener('submit',event=>{
-        if(pending){event.preventDefault();return;}
+        if(pending||initiallyDisabled){event.preventDefault();return;}
         pending=true;form.setAttribute('aria-busy','true');
-        label.textContent=form.closest('[data-auth-step]').dataset.authStep==='verify'?'در حال بررسی کد…':'در حال درخواست کد…';
+        button.disabled=true;
+        if(code)code.readOnly=true;
+        label.textContent=step==='verify'?'در حال بررسی کد…':'در حال درخواست کد…';
         status.textContent=label.textContent;
     });
-    window.addEventListener('pageshow',()=>{
-        pending=false;form.removeAttribute('aria-busy');label.textContent=initial;status.textContent='';
+    if(code&&typeof form.requestSubmit==='function'){
+        // Input (including paste/autofill) only: never submit on page load or retry a failed code.
+        const complete=event=>{
+            if(pending||button.disabled||event.isComposing)return;
+            if(/^[0-9۰-۹٠-٩]{6}$/.test(code.value))form.requestSubmit(button);
+        };
+        code.addEventListener('input',complete);
+        code.addEventListener('change',complete);
+        code.addEventListener('compositionend',complete);
+    }
+    window.addEventListener('pageshow',event=>{
+        pending=false;form.removeAttribute('aria-busy');button.disabled=initiallyDisabled;
+        if(code){code.readOnly=false;if(event.persisted)code.value='';}
+        label.textContent=initial;status.textContent='';
     });
 });
 const resend=document.querySelector('[data-auth-resend-seconds]');

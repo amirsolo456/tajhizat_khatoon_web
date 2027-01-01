@@ -128,7 +128,7 @@ builder.Services.AddScoped<CartPriceReview>();
 builder.Services.AddScoped<OrderSettingsService>();
 builder.Services.AddScoped<DeliveryMethodService>();
 builder.Services.AddScoped<DeliveryQuoteService>();
-builder.Services.AddSingleton(sp=>PaymentRuntime.Read(sp.GetRequiredService<IConfiguration>(),sp.GetRequiredService<IWebHostEnvironment>()));
+builder.Services.AddSingleton(sp=>PaymentRuntime.Read(sp.GetRequiredService<IConfiguration>(),sp.GetRequiredService<IWebHostEnvironment>(),sp.GetRequiredService<ILoggerFactory>()));
 builder.Services.AddScoped<LiveCheckoutService>();
 builder.Services.AddScoped<LivePaymentOperations>();
 builder.Services.AddScoped<LivePaymentCustomerActions>();

@@ -15,20 +15,27 @@
     <div class="order-checkout-form">
         <section class="cart-glass-panel order-address-panel" aria-label="آدرس و ارسال">
             <h2>آدرس و روش تحویل</h2>
-            <form method="post" asp-page-handler="Quote" asp-antiforgery="true">
-                <label for="live-address">آدرس ثبت‌شده</label><select id="live-address" name="addressId" required>
-                <option value="">انتخاب کنید</option>
-                @foreach(var a in Model.Addresses){<option value="@a.Id" selected="@(Model.SelectedAddress==a.Id)">@a.Title · @a.Province، @a.City</option>}
-                </select>
-                <a class="address-action" asp-page="/Customer/Addresses">مدیریت آدرس‌ها</a>
-                <label for="live-method">روش ارسال</label><select id="live-method" name="methodId" required>
-                <option value="">انتخاب کنید</option>
-                @foreach(var method in Model.Methods){<option value="@method.Id" selected="@(Model.SelectedMethod==method.Id)">@method.Name</option>}
-                </select>
-                @if(Model.Addresses.Count>0&&Model.Methods.Count>0){<button class="cart-checkout-button" type="submit">محاسبه هزینه تحویل</button>}
-                else{<p>روش تحویل یا آدرس قابل انتخاب موجود نیست. ثبت سفارش فعال نمی‌شود.</p>}
+            <form method="post" asp-page-handler="Quote" asp-antiforgery="true" class="order-live-quote-form">
+                <div class="order-live-field">
+                    <label for="live-address">۱. آدرس تحویل</label>
+                    <select id="live-address" name="addressId" required disabled="@(Model.Addresses.Count==0)">
+                        <option value="">یک آدرس را انتخاب کنید</option>
+                        @foreach(var a in Model.Addresses){<option value="@a.Id" selected="@(Model.SelectedAddress==a.Id)">@a.Title · @a.Province، @a.City</option>}
+                    </select>
+                    @if(Model.Addresses.Count==0){<p class="order-live-guidance">هنوز آدرسی ثبت نکرده‌اید. ابتدا یک آدرس تحویل اضافه کنید و بعد به این صفحه برگردید.</p>}
+                    <a class="address-action order-live-address-link" asp-page="/Customer/Addresses">@(Model.Addresses.Count==0?"افزودن آدرس تحویل":"مدیریت آدرس‌ها")</a>
+                </div>
+                <div class="order-live-field">
+                    <label for="live-method">۲. روش تحویل</label>
+                    <select id="live-method" name="methodId" required disabled="@(Model.Methods.Count==0)">
+                        <option value="">یک روش تحویل را انتخاب کنید</option>
+                        @foreach(var method in Model.Methods){<option value="@method.Id" selected="@(Model.SelectedMethod==method.Id)">@method.Name</option>}
+                    </select>
+                    @if(Model.Methods.Count==0){<p class="order-live-guidance">روش تحویل برای این سفارش در دسترس نیست. امکان ثبت سفارش وجود ندارد.</p>}
+                </div>
+                <button class="cart-checkout-button" type="submit" disabled="@(Model.Addresses.Count==0||Model.Methods.Count==0)">محاسبه هزینه تحویل</button>
             </form>
-            @if(Model.LiveMessage is string message){<p role="status">@message</p>}
+            @if(Model.LiveMessage is string message){<p class="order-live-guidance" role="status">@message</p>}
         </section>
         <section class="cart-glass-panel order-summary" aria-label="مبلغ نهایی">
             <h2>اقلام و مبلغ سفارش</h2>
@@ -42,7 +49,7 @@
             @if(Model.LiveApproval is string approval)
             {
                 <p>مدت رزرو: @Number(Model.ReservationMinutes) دقیقه. اگر مبلغ یا شرایط تغییر کند، تأیید دوباره لازم است.</p>
-                <form method="post" asp-page-handler="PlaceLive" asp-antiforgery="true"><input type="hidden" name="approval" value="@approval"/><button class="cart-checkout-button purchase-cta" type="submit">تأیید مبلغ و رزرو سفارش</button></form>
+                <form method="post" asp-page-handler="PlaceLive" asp-antiforgery="true" class="order-live-action-form"><input type="hidden" name="approval" value="@approval"/><button class="cart-checkout-button purchase-cta" type="submit">تأیید مبلغ و رزرو سفارش</button></form>
             }
             else{<button class="cart-checkout-button" type="button" disabled>ابتدا مبلغ نهایی را بررسی کنید</button>}
         </section>

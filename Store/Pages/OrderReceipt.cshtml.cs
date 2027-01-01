@@ -13,13 +13,14 @@ public sealed class OrderReceiptModel(CustomerOrderService orders,OrderRehearsal
     public bool PaymentInitiation=>payments.AllowsCustomer(Id);
     public bool CanCancel=>Detail.CanCancel||live.CanCancel&&Detail.Payment?.CanCancel==true;
     public bool ConfirmCancel {get;private set;}
+    public bool PaymentStartFailed {get;private set;}
     [TempData] public string? Notice {get;set;}
     private long Id=>long.TryParse(User.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value,out var id)?id:0;
-    public async Task<IActionResult> OnGetAsync(string number,bool confirmCancel,CancellationToken ct)
+    public async Task<IActionResult> OnGetAsync(string number,bool confirmCancel,bool paymentStartFailed,CancellationToken ct)
     {
         var detail=await orders.ReadAsync(Id,number,ct);
         if(detail is null)return NotFound();
-        Detail=detail;ConfirmCancel=confirmCancel&&CanCancel;return Page();
+        Detail=detail;ConfirmCancel=confirmCancel&&CanCancel;PaymentStartFailed=paymentStartFailed&&!Detail.Order.IsRehearsal;return Page();
     }
     public async Task<IActionResult> OnPostCancelAsync(string number,CancellationToken ct)
     {

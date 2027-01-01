@@ -83,7 +83,7 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
         }
         catch(ArgumentException){return false;}
     }
-    public static PaymentRuntime Read(IConfiguration config,IWebHostEnvironment environment)
+    public static PaymentRuntime Read(IConfiguration config,IWebHostEnvironment environment,ILoggerFactory? loggerFactory=null)
     {
         var runtime=new PaymentRuntime { Integrity=PaymentIntegrity.FromConfiguration(config), Pilot=PaymentPilot.Read(config), publicCheckout=config.GetValue<bool>("Payments:PublicCheckoutApproved") };
         var initiation=config.GetValue<bool>("Payments:EnableNewCheckout");
@@ -116,7 +116,7 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
                     {
                         var id=child["MerchantId"];
                         if(!ZibalGateway.ValidMerchant(id)||MerchantVersionIdentity.DeriveZibal(id!)!=version)throw new InvalidOperationException("Invalid Zibal binding.");
-                        var z=new ZibalGateway(id!);gateway=z;binding=new(version,z.RequestAsync,z.VerifyAsync,null,ZarinpalMode.ZibalLive);
+                        var z=new ZibalGateway(id!,diagnostics:loggerFactory?.CreateLogger<ZibalGateway>());gateway=z;binding=new(version,z.RequestAsync,z.VerifyAsync,null,ZarinpalMode.ZibalLive);
                     }
                     else
                     {

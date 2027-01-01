@@ -62,11 +62,14 @@
             </dl>
             @if(payment?.Verified==true){<p data-live-verified role="status">رسید سروری پرداخت ثبت شده است.</p>}
             else if(payment?.ReversedRelease==true){<p role="status">رزرو پس از مشاهده وضعیت برگشت تراکنش در پذیرنده آزاد شد. سامانه درخواست بازپرداختی ارسال نکرد.</p>}
+            else if(payment?.RequestUncertain==true){<p class="address-message" data-payment-start-status="uncertain" role="status">درخواست انتقال به درگاه پاسخ قطعی دریافت نکرد. وضعیت پرداخت نیاز به بررسی دارد؛ پرداخت مجدد یا سفارش تازه ثبت نکنید و با پشتیبانی فروشگاه هماهنگ کنید.</p>}
             else if(payment?.ReviewRequired==true){<p role="status">نتیجه پرداخت نیاز به بررسی دارد؛ پرداخت مجدد انجام ندهید.</p>}
+            else if(payment?.RequestRejected==true){<p class="address-message" data-payment-start-status="rejected" role="status">درخواست پرداخت پذیرفته نشد و رسید تأییدشده‌ای ثبت نشده است. در صورت نمایش گزینه لغو می‌توانید رزرو بدون پرداخت را لغو کنید؛ برای ادامه با پشتیبانی فروشگاه هماهنگ کنید.</p>}
             else if(payment?.AwaitingReconciliation==true){<p role="status">نتیجه پرداخت هنوز قطعی نیست؛ وضعیت را دوباره بررسی کنید.</p>}
+            else if(Model.PaymentStartFailed){<p class="address-message" data-payment-start-status="incomplete" role="status">درخواست انتقال به درگاه در این تلاش تکمیل نشد. وضعیت سفارش را بررسی کنید؛ اگر نتیجه نامشخص است پرداخت مجدد نکنید و با پشتیبانی فروشگاه هماهنگ کنید.</p>}
             @if(Model.PaymentInitiation&&payment?.CanStart==true)
             {
-                <form method="post" action="/payments/zarinpal/start">
+                <form method="post" action="/payments/zarinpal/start" class="order-live-action-form">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="Number" value="@o.Number"/><button class="cart-checkout-button purchase-cta" type="submit">انتقال به درگاه پرداخت امن</button>
                 </form>
