@@ -143,7 +143,7 @@ try {
         if($database -ceq $dbName -and $Bind -and (-not $Apply -or -not $sqlAttempted -or -not (Test-KhatoonStoppedState (Get-KhatoonIisState $siteName)))){Stop-KhatoonSafety 'Live role assignment requires explicit approved stopped migration.'}
         if((Get-ExistingAppLogin) -cne $appLogin -or (Get-PoolFingerprint) -cne $poolFingerprint){Stop-KhatoonSafety 'Protected application identity changed.'}
         $cs=[System.Data.SqlClient.SqlConnectionStringBuilder]::new()
-        $cs.DataSource=$sqlInstance;$cs.InitialCatalog=$database;$cs.IntegratedSecurity=$true;$cs.Encrypt=$true;$cs.TrustServerCertificate=$true
+        $cs['Data Source']=$sqlInstance;$cs['Initial Catalog']=$database;$cs['Integrated Security']=$true;$cs['Encrypt']=$true;$cs['TrustServerCertificate']=$true
         $connection=[System.Data.SqlClient.SqlConnection]::new($cs.ToString())
         try{
             $connection.Open()

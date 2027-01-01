@@ -135,3 +135,17 @@ jobs:
           grep -q '51100' "$RUNNER_TEMP/stock-downgrade.log"
           sql -Q "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory)<>25 OR NOT EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier') THROW 51181,'Downgrade altered receipt evidence',1;"
           echo 'PASS: migration25 downgrade fails closed once evidence or application binding exists.'
+
+  windows-sql-client-ps51:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify exact production SQL connection builder in Windows PowerShell 5.1 and actual LocalDB
+        shell: powershell
+        env:
+          KHATOON_INTEGRATION_TEST: disposable-ci
+        run: |
+          $ErrorActionPreference='Stop'
+          & .\scripts\Test-KhatoonSchema25SqlClient.ps1
+          if($LASTEXITCODE -ne 0){throw 'Windows SQL client proof failed.'}
