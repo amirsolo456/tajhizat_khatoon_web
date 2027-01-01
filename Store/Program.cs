@@ -33,6 +33,8 @@ builder.Services.AddStoreAuthentication(builder.Environment);
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("store-readiness",context=>RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
+        _=>new FixedWindowRateLimiterOptions{PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true}));
     options.AddPolicy("customer-otp",context=>HttpMethods.IsPost(context.Request.Method)
         ?RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
             _=>new FixedWindowRateLimiterOptions{PermitLimit=20,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true})
@@ -108,6 +110,7 @@ builder.Services.AddScoped(sp=>new OrderFulfillmentService(sp.GetRequiredService
 builder.Services.AddScoped<CustomerOrderService>();
 builder.Services.AddHostedService<OrderExpiryWorker>();
 builder.Services.AddSingleton<StorefrontPublishing>();
+builder.Services.AddSingleton<StoreReadiness>();
 var app = builder.Build();
 _ = app.Services.GetRequiredService<PaymentRuntime>(); // Validate active settings before accepting requests.
 persistentSessionKeys?.VerifyPersistence(app.Services);
@@ -181,6 +184,11 @@ app.Use(async (context,next)=>
         var headers=context.Response.Headers;
         headers["X-Content-Type-Options"]="nosniff";
         headers["Referrer-Policy"]="strict-origin-when-cross-origin";
+        if(context.Request.Path.StartsWithSegments("/health"))
+        {
+            headers["Cache-Control"]="no-store";
+            headers["X-Robots-Tag"]="noindex,nofollow";
+        }
         if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart")||context.Request.Path.StartsWithSegments("/payments"))
         {
             headers["Cache-Control"]="private, no-store";
@@ -230,6 +238,11 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+app.MapGet("/health/live",()=>Results.Text("live","text/plain; charset=utf-8"));
+app.MapGet("/health/ready",async (StoreReadiness readiness,CancellationToken ct)=>
+    await readiness.CheckAsync(ct)?Results.Text("ready","text/plain; charset=utf-8"):
+        Results.Text("unavailable","text/plain; charset=utf-8",statusCode:StatusCodes.Status503ServiceUnavailable))
+    .RequireRateLimiting("store-readiness");
 LivePaymentEndpoints.Map(app);
 static async Task<IResult> DeliverMedia(string reference, bool admin, CatalogMediaService catalogMedia, MediaStorage media, HttpContext context, CancellationToken ct)
 {
@@ -255,7 +268,7 @@ app.MapGet("/media/video/{reference}",(string reference,ProductVideoService v,IV
 app.MapGet("/admin/media/video-file/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,true,v,s,h,ct)).RequireAuthorization("AdminOnly");
 app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
     Results.Text(publishing.IndexingEnabled
-        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /cart\nDisallow: /api/\nDisallow: /components\n"
+        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /cart\nDisallow: /api/\nDisallow: /components\nDisallow: /health/\n"
         : "User-agent: *\nDisallow: /\n",
         "text/plain; charset=utf-8"));
 var api = app.MapGroup("/api/catalog");

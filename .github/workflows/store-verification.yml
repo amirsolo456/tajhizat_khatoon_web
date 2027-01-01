@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [master]
   push:
-    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/category-glass-menu, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/persistent-session-010b, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui, feature/shared-glass-menus-social-009, feature/social-motion-header-icons, feature/session-social-integration-010b, feature/mobile-glass-navigation-009, feature/customer-display-name-010c, feature/product-reviews-010d, feature/payment-foundation-011b3a, feature/delivery-settings-012a, feature/payable-snapshot-011b3b1, feature/public-information-013, feature/live-payment-review-011b3b2, feature/integration-payment-public-013, feature/live-payment-operational-011b3b3a, feature/live-payment-inquiry-011b3b3b, feature/order-fulfillment-012c]
+    branches: [master, stabilization/core-005, feature/admin-catalog-006, feature/customer-auth-007, feature/customer-auth-007-layout-check, feature/customer-auth-007-main-check, feature/cart-orders-008, feature/social-links-009, feature/social-footer-refinement, feature/category-glass-menu, feature/home-first-load-009, feature/kavenegar-010a, feature/providers-010-011a, feature/persistent-session-010b, feature/home-glass-ui, feature/product-detail-glass-ui, feature/cart-glass-ui, feature/customer-login-glass-ui, feature/shared-glass-menus-social-009, feature/social-motion-header-icons, feature/session-social-integration-010b, feature/mobile-glass-navigation-009, feature/customer-display-name-010c, feature/product-reviews-010d, feature/payment-foundation-011b3a, feature/delivery-settings-012a, feature/payable-snapshot-011b3b1, feature/public-information-013, feature/live-payment-review-011b3b2, feature/integration-payment-public-013, feature/live-payment-operational-011b3b3a, feature/live-payment-inquiry-011b3b3b, feature/order-fulfillment-012c, feature/reliability-015, feature/integration-fulfillment-reliability]
   workflow_dispatch:
 permissions:
   contents: read
@@ -148,7 +148,7 @@ jobs:
             if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
             sleep 2
           done
-          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs || ! node checks/category-menu-009.mjs || ! node checks/product-reviews-010.mjs || ! node checks/delivery-methods-012.mjs || ! node checks/public-information-013.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --delivery-sql; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
+          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs || ! node checks/category-menu-009.mjs || ! node checks/product-reviews-010.mjs || ! node checks/delivery-methods-012.mjs || ! node checks/public-information-013.mjs || ! node checks/reliability-health-015.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --delivery-sql; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
           export Orders__EnableRehearsal=false
 
           # Rehearse an upgrade with data produced by the exact prior branch revision.
@@ -559,10 +559,41 @@ jobs:
           if ($env:ConnectionStrings__KhatoonEquipmentDb -ne $beforeConnection -or $env:CustomerAuth__Provider -ne $beforeProvider) { throw 'Launcher leaked environment changes' }
           Write-Host 'PASS: actual Windows rehearsal login launcher, original DB rejected, scoped environment restored.'
 
+  reliability-backup:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare disposable Windows backup verification
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { throw 'LocalDB start failed.' }
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          if ($LASTEXITCODE -ne 0) { throw 'EF tools install failed.' }
+          dotnet build Store/Store.csproj --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture app build failed.' }
+      - name: Test actual isolated SQL backup, restore, media hashing, and failure guards
+        shell: powershell
+        env:
+          KHATOON_INTEGRATION_TEST: disposable-ci
+        run: |
+          $ErrorActionPreference='Stop'
+          & powershell.exe -NoProfile -File .\checks\backup-015a.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Backup fixture failed.' }
+          & powershell.exe -NoProfile -File .\checks\reliability-ops-015.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Maintenance guard fixtures failed.' }
+          & powershell.exe -NoProfile -File .\scripts\Test-KhatoonReleaseGuards.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Release guard fixtures failed.' }
+
   package-first-deployment:
     # Produce application binaries only, never attach database backups, media or credentials.
     # Require both actual SQL/browser verification and Windows upgrade verification.
-    needs: [verify, windows-localdb-upgrade]
+    needs: [verify, windows-localdb-upgrade, reliability-backup]
     if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
@@ -616,6 +647,13 @@ jobs:
                   assert path.name.lower() not in {'secrets.json', 'appsettings.development.json', 'launchsettings.json'}, path
           PY
           printf '%s\n' "$GITHUB_SHA" > release/BUILD_COMMIT.txt
+          python - <<'PY'
+          import pathlib,re
+          migrations=sorted(p.stem for p in pathlib.Path('Store/Migrations').glob('*.cs') if re.fullmatch(r'\d{12,14}_[A-Za-z0-9]+',p.stem))
+          assert migrations and len(set(migrations))==len(migrations)
+          pathlib.Path('release/MIGRATION_HISTORY.txt').write_text('\n'.join(migrations)+'\n',encoding='utf-8')
+          PY
+          cp docs/deployment/RELIABILITY.md release/RELIABILITY.md
           cp docs/deployment/FIRST_PUBLIC_DEPLOYMENT.md release/DEPLOY_FIRST.md
       - name: Save versioned application-only bundle
         uses: actions/upload-artifact@v4

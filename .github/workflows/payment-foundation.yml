@@ -10,6 +10,8 @@ on:
       - 'checks/Store.Payment.Checks/**'
       - 'Store/Store.csproj'
       - 'Store/Migrations/**'
+      - 'Store/Program.cs'
+      - '.github/workflows/store-verification.yml'
       - '.github/workflows/payment-foundation.yml'
   pull_request:
     paths:
@@ -20,6 +22,8 @@ on:
       - 'checks/Store.Payment.Checks/**'
       - 'Store/Store.csproj'
       - 'Store/Migrations/**'
+      - 'Store/Program.cs'
+      - '.github/workflows/store-verification.yml'
       - '.github/workflows/payment-foundation.yml'
   workflow_dispatch:
 

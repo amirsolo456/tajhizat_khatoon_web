@@ -5,6 +5,8 @@ on:
       - 'Store/Data/PaymentAttempt.cs'
       - 'Store/Data/KhatoonDbContext.cs'
       - 'Store/Migrations/**'
+      - 'Store/Program.cs'
+      - '.github/workflows/store-verification.yml'
       - 'Store/Data/OrderFulfillmentEvent.cs'
       - 'Store/Services/OrderFulfillmentService.cs'
       - 'Store/Pages/Admin/Orders/Detail.cshtml*'
