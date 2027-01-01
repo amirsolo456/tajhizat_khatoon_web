@@ -3,13 +3,13 @@ $ErrorActionPreference='Stop'
 if ($env:KHATOON_INTEGRATION_TEST -cne 'disposable-ci' -or -not $env:RUNNER_TEMP) { throw 'Disposable CI guard required.' }
 $repo=Split-Path $PSScriptRoot -Parent
 $tools=Join-Path $repo 'scripts'
-$files=@('KhatoonBackup.Common.ps1','Backup-KhatoonStore.ps1','Test-KhatoonBackup.ps1','Register-KhatoonBackupTask.ps1','Get-KhatoonBackupStatus.ps1','KhatoonProductionReleaseSafety.ps1','Test-KhatoonProductionPreflight.ps1','Deploy-KhatoonIisRelease.ps1','Test-KhatoonReleaseGuards.ps1')
+$files=@('KhatoonBackup.Common.ps1','Backup-KhatoonStore.ps1','Test-KhatoonBackup.ps1','Register-KhatoonBackupTask.ps1','Get-KhatoonBackupStatus.ps1','KhatoonProductionReleaseSafety.ps1','Test-KhatoonProductionPreflight.ps1','Deploy-KhatoonIisRelease.ps1','Test-KhatoonReleaseGuards.ps1','Test-KhatoonLegacyConfigMigration.ps1')
 foreach($file in $files) {
     $tokens=$null;$errors=$null
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $tools $file),[ref]$tokens,[ref]$errors)
     if($errors.Count){throw ('Parser rejected '+$file)}
 }
-Write-Host 'PASS: nine reviewed Windows operational scripts parse without contacting server.'
+Write-Host 'PASS: ten reviewed Windows operational scripts parse without contacting server.'
 function Reject([scriptblock]$Action,[string]$Label) {
     $rejected=$false
     try { & $Action | Out-Null } catch { $rejected=$true }

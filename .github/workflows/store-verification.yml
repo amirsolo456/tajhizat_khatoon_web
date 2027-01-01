@@ -692,7 +692,7 @@ jobs:
             'Backup-KhatoonStore.ps1','Test-KhatoonBackup.ps1','KhatoonBackup.Common.ps1',
             'Get-KhatoonBackupStatus.ps1','Register-KhatoonBackupTask.ps1',
             'KhatoonProductionReleaseSafety.ps1','Test-KhatoonProductionPreflight.ps1',
-            'Deploy-KhatoonIisRelease.ps1','Initialize-PersistentSession.ps1'
+            'Deploy-KhatoonIisRelease.ps1','Initialize-PersistentSession.ps1','Test-KhatoonLegacyConfigMigration.ps1'
           )
           foreach($name in $scripts){
             Copy-Item -LiteralPath (Join-Path 'scripts' $name) -Destination (Join-Path $root 'scripts')
@@ -700,7 +700,7 @@ jobs:
             $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Join-Path $root 'scripts') $name),[ref]$tokens,[ref]$errors)
             if($errors.Count -ne 0){throw ('Maintenance script parser error: '+$name)}
           }
-          foreach($name in @('BACKUP_RESTORE.md','PRODUCTION_IIS_RELEASE.md','RELIABILITY.md','MIGRATION_SAFETY.md')){
+          foreach($name in @('BACKUP_RESTORE.md','PRODUCTION_IIS_RELEASE.md','RELIABILITY.md','MIGRATION_SAFETY.md','LEGACY_CONFIG_MIGRATION.md')){
             Copy-Item -LiteralPath (Join-Path 'docs/deployment' $name) -Destination (Join-Path $root 'docs')
           }
           $history=@(Get-ChildItem -LiteralPath 'Store/Migrations' -File -Filter '*.cs' | Where-Object {$_.BaseName -cmatch '^\d{12,14}_[A-Za-z0-9]+$'} | ForEach-Object {$_.BaseName} | Sort-Object)
