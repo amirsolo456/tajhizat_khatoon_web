@@ -21,11 +21,10 @@
     <partial name="_AdminTextArea" model='new AdminField("Input.Description", "توضیحات کامل", input.Description)' />
 </fieldset>
 <fieldset class="admin-editor-section">
-    <legend>کد و قیمت کالا</legend>
+    <legend>@(Model.IsEdit ? "کد و قیمت کالا" : "قیمت کالا")</legend>
     @if (!Model.IsEdit)
     {
         <div class="admin-editor-grid">
-            <partial name="_AdminTextField" model='new AdminField("Input.Sku", "کد کالا (SKU)", input.Sku, Required: true, Direction: "ltr")' />
             <partial name="_AdminPriceField" model='new AdminField("Input.RetailPriceToman", "قیمت خرده‌فروشی", input.RetailPriceToman.ToString(System.Globalization.CultureInfo.InvariantCulture), Required: true)' />
         </div>
     }

@@ -15,12 +15,35 @@ html=await page('/admin/products',{q:'CI-C-ROOT'});let product=html.match(/<tr d
 async function variant(sku){const h=await page(variants,{scopeId,q:sku});const m=h.match(/<tr data-variant-id="(\d+)" data-status="([^"]+)">([\s\S]*?)<\/tr>/);assert.ok(m,sku);return {id:m[1],status:m[2],revision:field(m[3],'revision'),token:token(h)};}
 async function saveVariant(data,editId='',expected=302){const h=await page(variants,{scopeId,editId});assert.equal((await request(url(variants,{handler:'Save'}),{scopeId,editId,'Input.Revision':field(h,'Input.Revision'),...data,__RequestVerificationToken:token(h)})).status,expected);}
 const root=await variant('CI-C-ROOT');
+const newVariantForm=await page(variants,{scopeId});
+assert.doesNotMatch(newVariantForm,/<input[^>]*name="Input\.Sku"/i,'standard variant create has no SKU field');
+// Test concurrent automatic variants with distinct model values and no manual SKU.
+const autoVariantToken=token(newVariantForm);
+const autoVariants=await Promise.all(['a','b'].map(suffix=>request(url(variants,{handler:'Save'}),{scopeId,
+    'Input.Model':'CI Auto Variant '+suffix,'Input.RetailToman':'100',__RequestVerificationToken:autoVariantToken})));
+assert.ok(autoVariants.every(r=>r.status===302),'concurrent automatic variants succeed');
+const autoVariantRows=await page(variants,{scopeId,q:'CI Auto Variant'});
+const autoVariantCodes=[...autoVariantRows.matchAll(/<td dir="ltr">(KHT-[A-F0-9]{20})<\/td>/g)].map(m=>m[1]);
+assert.equal(autoVariantCodes.length,2,'two persisted generated variant SKUs');
+assert.equal(new Set(autoVariantCodes).size,2,'distinct automatic variant SKUs');
+const autoVariant=await variant(autoVariantCodes[0]);
+await saveVariant({'Input.Sku':'CI-ILLEGAL-RENAME','Input.RetailToman':'100'},autoVariant.id,200);
+await saveVariant({'Input.Model':'CI Auto Variant Updated','Input.RetailToman':'100'},autoVariant.id);
+assert.equal((await variant(autoVariantCodes[0])).id,autoVariant.id,'edit without SKU retains exact persisted code');
+
 await saveVariant({'Input.Sku':'CI-C-NEW','Input.Model':'Synthetic 5L','Input.Capacity':'5','Input.RetailToman':'100'});
 let v=await variant('CI-C-NEW');
 await saveVariant({'Input.Sku':'CI-C-ROOT','Input.RetailToman':'100'},'',200);
 await saveVariant({'Input.Sku':'CI-C-NEW','Input.RetailToman':'0'},v.id,200);
 await saveVariant({'Input.Sku':'CI-C-NEW','Input.Model':'Synthetic Edited','Input.Capacity':'5','Input.RetailToman':'100.1'},v.id);
 await saveVariant({'Input.Sku':'CI-C-NEW','Input.Model':'Synthetic Edited','Input.Capacity':'5','Input.RetailToman':'100'},v.id);
+for(const code of autoVariantCodes){
+    const row=await variant(code);
+    assert.equal((await request(url(variants,{handler:'Transition'}),{scopeId,id:row.id,revision:row.revision,action:'archive',__RequestVerificationToken:row.token})).status,302);
+    assert.equal((await variant(code)).status,'archived');
+}
+await saveVariant({'Input.Sku':autoVariantCodes[0],'Input.RetailToman':'100'},'',200);
+
 const variantId=v.id;
 async function tier(min,vid=variantId){const h=await page(tiers,{variantId:vid});const m=[...h.matchAll(/<tr data-tier-id="(\d+)" data-min="(\d+)" data-status="([^"]+)">([\s\S]*?)<\/tr>/g)].find(x=>x[2]===String(min));assert.ok(m,`tier ${min}`);return {id:m[1],status:m[3],revision:field(m[4],'revision'),token:token(h)};}
 async function saveTier(min,max,toman,{vid=variantId,expected=302,editId='',from='',to=''}={}){const h=await page(tiers,{variantId:vid,editId});assert.equal((await request(url(tiers,{handler:'Save'}),{variantId:vid,editId,'Input.Revision':field(h,'Input.Revision'),'Input.MinimumQuantity':String(min),'Input.MaximumQuantity':max==null?'':String(max),'Input.PriceToman':String(toman),'Input.ValidFromUtc':from,'Input.ValidToUtc':to,__RequestVerificationToken:token(h)})).status,expected,`tier ${min}`);}
@@ -36,7 +59,7 @@ assert.equal((await request('/admin/products?handler=Transition',{id:scopeId,rev
 async function quote(id,qty,status=200){const res=await fetch(base+url('/api/catalog/ci-c-test/quote',{variantId:id,quantity:qty}));assert.equal(res.status,status,`quote ${id}/${qty}`);return status===200?await res.json():null;}
 for(const [qty,toman] of [[1,100],[2,90],[4,90],[5,80],[9,80],[10,70]]){const q=await quote(variantId,qty);assert.equal(q.unitIrr,toman*10);assert.equal(q.totalIrr,toman*10*qty);assert.equal(q.availableQuantity,0);}
 assert.equal((await quote(root.id,20)).unitIrr,1500,'future price ignored');await quote(variantId,0,400);await quote(999999,1,404);
-const publicHtml=await (await fetch(base+url('/product/ci-c-test',{variantId,quantity:5}))).text();assert.match(publicHtml,/data-quote-unit-irr="800"/);assert.match(publicHtml,/data-quote-total-irr="4000"/);assert.match(publicHtml,/product-price-tiers/);
+const publicHtml=await (await fetch(base+url('/product/ci-c-test',{variantId,quantity:5}))).text();assert.match(publicHtml,/data-quote-unit-irr="800"/);assert.match(publicHtml,/data-quote-total-irr="4000"/);assert.match(publicHtml,/product-price-tiers/);assert.doesNotMatch(publicHtml,/CI-C-NEW|CI-C-ROOT/,'customer product page does not display internal SKU');
 await tierAction(2,'deactivate','inactive');assert.equal((await quote(variantId,2)).unitIrr,1000);await tierAction(2,'activate','published');await tierAction(2,'archive','archived');await tierAction(2,'restore','inactive');await tierAction(2,'activate','published');assert.equal((await quote(variantId,2)).unitIrr,900);
 async function variantAction(sku,action,expectedStatus){const row=await variant(sku);assert.equal((await request(url(variants,{handler:'Transition'}),{scopeId,id:row.id,revision:row.revision,action,__RequestVerificationToken:row.token})).status,302);assert.equal((await variant(sku)).status,expectedStatus);}
 await variantAction('CI-C-NEW','archive','archived');await quote(variantId,1,404);await variantAction('CI-C-ROOT','deactivate','published'); // cannot hide last sellable variant of published product

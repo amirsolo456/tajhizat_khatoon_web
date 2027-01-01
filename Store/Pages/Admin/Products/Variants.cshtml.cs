@@ -15,7 +15,7 @@ public sealed class VariantsModel(VariantAdminService service):PageModel
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)=>await Load(true,ct)?Page():NotFound();
     public async Task<IActionResult> OnPostSaveAsync(CancellationToken ct)
     {
-        if(!await Load(false,ct))return NotFound();if(ModelState.IsValid){var result=await service.SaveAsync(ScopeId,EditId,Input,ct);if(result.Succeeded){Notice="تنوع ذخیره شد.";return RedirectToPage(new{scopeId=ScopeId});}foreach(var e in result.Errors)ModelState.AddModelError(e.Field.Length==0?"":"Input."+e.Field,e.Message);}return Page();
+        if(!await Load(false,ct))return NotFound();if(ModelState.IsValid){var result=await service.SaveAsync(ScopeId,EditId,Input,ct);if(result.Succeeded){Notice=$"تنوع ذخیره شد. کد کالا: {result.Sku}";return RedirectToPage(new{scopeId=ScopeId});}foreach(var e in result.Errors)ModelState.AddModelError(e.Field.Length==0?"":"Input."+e.Field,e.Message);}return Page();
     }
     public async Task<IActionResult> OnPostTransitionAsync(long id,long revision,string action,CancellationToken ct)
     {

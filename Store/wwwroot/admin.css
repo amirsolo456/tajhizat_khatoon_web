@@ -402,3 +402,19 @@
     .admin-shell .admin-stats>div{padding:13px;font-size:.88rem}
 }
 @media(max-width:360px){.admin-shell .admin-header{align-items:flex-start}.admin-shell .admin-header-identity{min-height:44px}.admin-shell .admin-store-link{min-height:44px}}
+
+/* Multi-category editor: a real named select remains the progressive fallback.
+   Enhanced checkboxes are deliberately unnamed so one set of IDs is posted. */
+.admin-shell .admin-field select[multiple][hidden],
+.admin-shell .admin-multi-select [hidden]{display:none!important}
+.admin-shell .admin-multi-select{display:grid;min-width:0;gap:8px}
+.admin-shell .admin-multi-summary{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--admin-text);font-size:.84rem;min-height:32px;overflow-wrap:anywhere}
+.admin-shell .admin-multi-chip{background:#176b3a;color:#fff;border:1px solid #65b95a88;border-radius:20px;padding:3px 9px;max-width:100%;overflow-wrap:anywhere}
+.admin-shell .admin-multi-options{display:grid;gap:4px;padding:6px;background:var(--admin-field);border:1px solid var(--admin-control-edge);border-radius:10px;max-height:230px;overflow:auto;min-width:0}
+.admin-shell .admin-multi-option{display:flex;align-items:center;gap:10px;padding:8px 10px;min-height:44px;border:1px solid transparent;border-radius:7px;cursor:pointer;min-width:0;color:var(--admin-text);overflow-wrap:anywhere}
+.admin-shell .admin-multi-option:has(input:checked){background:#176b3a;border-color:#65b95a88;color:#fff}
+.admin-shell .admin-multi-option:focus-within{outline:2px solid var(--admin-gold);outline-offset:-2px}
+.admin-shell .admin-multi-option:has(input:disabled){opacity:.6;cursor:not-allowed}
+.admin-shell .admin-multi-option input[type=checkbox]{appearance:auto;width:20px;height:20px;min-width:20px;flex:none;margin:0;padding:0;accent-color:#176b3a;cursor:inherit}
+.admin-shell .admin-multi-option span{min-width:0;overflow-wrap:anywhere}
+.admin-shell select option:checked{background:#176b3a;color:#fff}

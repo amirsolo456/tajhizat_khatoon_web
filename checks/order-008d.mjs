@@ -278,7 +278,7 @@ try{
 const multiFresh=await checkout(winner),multiCart=await page(winner,'/cart');
 const multiTotal=Number(multiCart.match(/data-cart-final-irr="(\d+)"/)[1]);
 const multiPath=receiptPath(await place(winner,multiFresh));assert.match(multiPath,/^\/cart\/order\/KH-/);
-const multiReceipt=await receipt(winner,multiPath);assert.match(multiReceipt,/CI-C-ROOT/);assert.match(multiReceipt,/CI-C-NEW/);
+const multiReceipt=await receipt(winner,multiPath);assert.equal((multiReceipt.match(/class="order-summary-line"/g)||[]).length,2,'both order lines rendered');assert.match(multiReceipt,/Synthetic Edited/);assert.doesNotMatch(multiReceipt,/CI-C-ROOT|CI-C-NEW/,'customer receipt hides internal SKU');
 assert.match(multiReceipt,new RegExp('data-order-total-irr="'+multiTotal+'"'));
 assert.equal(await available(rootVariant.id),rootStock-1);assert.equal(await available(variant.id),newStock-1);
 const multiCancel=await page(winner,multiPath+'?confirmCancel=true');

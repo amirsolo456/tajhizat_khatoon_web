@@ -15,7 +15,11 @@ public sealed class CreateModel(CatalogAdminService admin) : PageModel
         if (ModelState.IsValid)
         {
             var result = await admin.CreateAsync(Input, ct);
-            if (result.Succeeded) return RedirectToPage("/Admin/Media/Index", new {kind="product",id=result.Id});
+            if (result.Succeeded)
+            {
+                TempData["Notice"] = $"محصول ذخیره شد. کد کالا: {result.Sku}";
+                return RedirectToPage("/Admin/Media/Index", new {kind="product",id=result.Id});
+            }
             foreach (var e in result.Errors) ModelState.AddModelError(e.Field.Length == 0 ? "" : "Input." + e.Field, e.Message);
         }
         await LoadAsync(ct); return Page();

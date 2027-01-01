@@ -35,7 +35,15 @@
 @if (p is not null)
 {
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    string VariantLabel(CatalogVariantInfo v)=>string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)).Append(v.Sku));
+    string VariantDescription(CatalogVariantInfo v)=>string.Join(" · ",new[]{v.Model,v.Color,v.Capacity,v.Power,v.Size}.Concat(v.Attributes).Where(s=>!string.IsNullOrWhiteSpace(s)));
+    string VariantLabel(CatalogVariantInfo v)
+    {
+        var label=VariantDescription(v);
+        if(label.Length>0&&available.Count(x=>VariantDescription(x)==label)==1)return label;
+        // Human-facing ordinal, not the database identifier; distinguish otherwise identical options.
+        var option="تنوع "+Number(available.TakeWhile(x=>x.Id!=v.Id).Count()+1);
+        return label.Length==0?option:label+" · "+option;
+    }
     var specs=new List<(string Name,string Value)>();
     if(p.Specifications is not null) specs.AddRange(p.Specifications.Select(x=>(x.Name,string.Join(" ",new[]{x.Value,x.Unit}.Where(s=>!string.IsNullOrWhiteSpace(s))))));
     if(selected is not null)
@@ -71,7 +79,6 @@
             <section class="product-detail-panel detail-purchase-panel" aria-labelledby="product-name">
                 <h1 id="product-name">@p.Name</h1>
                 @if(selected is not null && available.Count>1){<p class="detail-selected-variant">@VariantLabel(selected)</p>}
-                else {<small class="detail-selected-variant">کد کالا <bdi>@(selected?.Sku??p.Sku)</bdi></small>}
                 @{
                     var stock=selected?.AvailableQuantity??p.AvailableQuantity;
                 }

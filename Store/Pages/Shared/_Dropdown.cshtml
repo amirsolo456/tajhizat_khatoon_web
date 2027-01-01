@@ -13,7 +13,7 @@
         {
             attrs["size"] = "6";
             @Html.ListBox(field.Name, items, attrs)
-            <small>برای انتخاب چند دسته، کلید Ctrl را نگه دارید.</small>
+            <small data-multi-select-help>برای انتخاب چند دسته، کلید Ctrl را نگه دارید.</small>
         }
         else { @Html.DropDownList(field.Name, items, attrs) }
         @Html.ValidationMessage(field.Name, null, new { @class = "validation" })

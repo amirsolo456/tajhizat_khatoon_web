@@ -87,7 +87,7 @@ else
             <h2 id="order-review-title">اقلام و مبلغ سفارش</h2>
             @foreach(var line in Model.Cart.Lines)
             {
-                <div class="order-summary-line"><div><strong>@line.Name</strong><small>@line.VariantLabel · <bdi>@line.Sku</bdi> · @Number(line.Quantity) عدد</small><small>هر واحد: <partial name="_PriceDisplay" model="line.UnitIrr!.Value"/></small></div><partial name="_PriceDisplay" model="line.Amounts!.TotalIrr"/></div>
+                <div class="order-summary-line"><div><strong>@line.Name</strong><small>@if(!string.IsNullOrWhiteSpace(line.VariantLabel)){<text>@line.VariantLabel · </text>}@Number(line.Quantity) عدد</small><small>هر واحد: <partial name="_PriceDisplay" model="line.UnitIrr!.Value"/></small></div><partial name="_PriceDisplay" model="line.Amounts!.TotalIrr"/></div>
             }
             @if(Model.Cart.Amounts is {} amounts)
             {

@@ -7,7 +7,7 @@ namespace Store.Services;
 
 public sealed class VariantInput
 {
-    public string Sku{get;set;}="";
+    public string? Sku{get;set;}
     public string? Model{get;set;} public string? Color{get;set;} public string? Capacity{get;set;} public string? Power{get;set;} public string? Size{get;set;}
     public decimal RetailToman{get;set;}
     public long Revision{get;set;}
@@ -49,27 +49,29 @@ public sealed class VariantAdminService(KhatoonDbContext db)
         return new(await q.OrderBy(v=>v.Product.PersianName).ThenBy(v=>v.Sku).ThenBy(v=>v.Id).Skip((page-1)*20).Take(20).Select(v=>new PricingOption(v.Id,v.ProductId,v.Product.PersianName,v.Sku,v.RetailPriceIrr,v.IsActive)).ToListAsync(ct),page,pages);
     }
     private static string? Clean(string? v)=>string.IsNullOrWhiteSpace(v)?null:v.Trim();
-    public async Task<CatalogAdminResult> SaveAsync(long productId,long? id,VariantInput input,CancellationToken ct)
+    public Task<CatalogAdminResult> SaveAsync(long productId,long? id,VariantInput input,CancellationToken ct)
+        => CatalogSku.SaveAsync(db,id is null&&string.IsNullOrWhiteSpace(input.Sku),
+            ()=>SaveAttemptAsync(productId,id,input,ct),ct);
+
+    private async Task<CatalogAdminResult> SaveAttemptAsync(long productId,long? id,VariantInput input,CancellationToken ct)
     {
-        try
-        {
-            await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
-            if(!await db.Products.AnyAsync(p=>p.Id==productId&&!p.IsArchived,ct))return CatalogAdminResult.Reject("","محصول پیدا نشد یا بایگانی شده است.");
-            var v=id.HasValue?await db.ProductVariants.SingleOrDefaultAsync(x=>x.Id==id&&x.ProductId==productId,ct):null;
-            if(id.HasValue&&(v is null||v.IsArchived||v.ModifiedUtc.Ticks!=input.Revision))return CatalogAdminResult.Reject("","تنوع تغییر کرده یا بایگانی شده است.");
-            var errors=new List<CatalogAdminError>();void Error(string field,string message)=>errors.Add(new(field,message));
-            var sku=CatalogRules.Sku(input.Sku);
-            if(!CatalogRules.IsValidSku(sku)||(input.Sku?.Length??0)>200)Error(nameof(input.Sku),"کد کالا معتبر و حداکثر ۲۰۰ نویسه وارد کنید.");
-            if(await db.ProductVariants.AnyAsync(x=>x.Sku==sku&&x.Id!=id,ct))Error(nameof(input.Sku),"کد کالا قبلاً ثبت شده است.");
-            foreach(var (field,value) in new[]{(nameof(input.Model),input.Model),(nameof(input.Color),input.Color),(nameof(input.Capacity),input.Capacity),(nameof(input.Power),input.Power),(nameof(input.Size),input.Size)})if(value?.Length>200)Error(field,"حداکثر ۲۰۰ نویسه وارد کنید.");
-            long price=0;try{price=PricingService.PositiveIrr(input.RetailToman);}catch(ArgumentOutOfRangeException){Error(nameof(input.RetailToman),"قیمت مثبت، در محدوده مجاز و با حداکثر یک رقم اعشار باشد.");}
-            if(errors.Count>0)return new(null,errors);
-            if(v is null){v=new ProductVariant{ProductId=productId};db.ProductVariants.Add(v);}
-            v.Sku=sku;v.Model=Clean(input.Model);v.Color=Clean(input.Color);v.Capacity=Clean(input.Capacity);v.Power=Clean(input.Power);v.Size=Clean(input.Size);v.RetailPriceIrr=price;
-            await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CatalogAdminResult.Ok(v.Id);
-        }
-        catch(DbUpdateException){return CatalogAdminResult.Reject("","ذخیره انجام نشد. مقدار تکراری یا تغییر همزمان را بررسی کنید.");}
-        catch(SqlException){return CatalogAdminResult.Reject("","ذخیره انجام نشد. دوباره تلاش کنید.");}
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable,ct);
+        if(!await db.Products.AnyAsync(p=>p.Id==productId&&!p.IsArchived,ct))return CatalogAdminResult.Reject("","محصول پیدا نشد یا بایگانی شده است.");
+        var v=id.HasValue?await db.ProductVariants.SingleOrDefaultAsync(x=>x.Id==id&&x.ProductId==productId,ct):null;
+        if(id.HasValue&&(v is null||v.IsArchived||v.ModifiedUtc.Ticks!=input.Revision))return CatalogAdminResult.Reject("","تنوع تغییر کرده یا بایگانی شده است.");
+        var errors=new List<CatalogAdminError>();void Error(string field,string message)=>errors.Add(new(field,message));
+        var generatedSku=v is null&&string.IsNullOrWhiteSpace(input.Sku);
+        var sku=v?.Sku??(generatedSku?CatalogSku.Generate():CatalogRules.Sku(input.Sku));
+        if(v is not null&&!string.IsNullOrWhiteSpace(input.Sku)&&!string.Equals(sku,CatalogRules.Sku(input.Sku),StringComparison.Ordinal))
+            Error(nameof(input.Sku),"تغییر کد کالای ثبت‌شده مجاز نیست.");
+        if(!CatalogRules.IsValidSku(sku)||(input.Sku?.Length??0)>200)Error(nameof(input.Sku),"کد کالا معتبر و حداکثر ۲۰۰ نویسه وارد کنید.");
+        if(v is null&&!generatedSku&&await db.ProductVariants.AnyAsync(x=>x.Sku==sku,ct))Error(nameof(input.Sku),"کد کالا قبلاً ثبت شده است.");
+        foreach(var (field,value) in new[]{(nameof(input.Model),input.Model),(nameof(input.Color),input.Color),(nameof(input.Capacity),input.Capacity),(nameof(input.Power),input.Power),(nameof(input.Size),input.Size)})if(value?.Length>200)Error(field,"حداکثر ۲۰۰ نویسه وارد کنید.");
+        long price=0;try{price=PricingService.PositiveIrr(input.RetailToman);}catch(ArgumentOutOfRangeException){Error(nameof(input.RetailToman),"قیمت مثبت، در محدوده مجاز و با حداکثر یک رقم اعشار باشد.");}
+        if(errors.Count>0)return new(null,errors);
+        if(v is null){v=new ProductVariant{ProductId=productId};db.ProductVariants.Add(v);}
+        v.Sku=sku;v.Model=Clean(input.Model);v.Color=Clean(input.Color);v.Capacity=Clean(input.Capacity);v.Power=Clean(input.Power);v.Size=Clean(input.Size);v.RetailPriceIrr=price;
+        await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return CatalogAdminResult.Ok(v.Id,sku);
     }
     public async Task<CatalogAdminResult> TransitionAsync(long productId,long id,long revision,string action,CancellationToken ct)
     {

@@ -47,7 +47,7 @@
         <section class="cart-glass-panel order-summary" aria-labelledby="order-items-title"><h2 id="order-items-title">اقلام ثبت‌شده</h2>
             @foreach(var i in o.Items.OrderBy(x=>x.ProductVariantId))
             {
-                <div class="order-summary-line"><div><strong>@i.ProductName</strong><small>@i.VariantLabel · <bdi>@i.Sku</bdi> · @Number(i.Quantity) عدد</small><small>قیمت هر واحد: <partial name="_PriceDisplay" model="i.UnitIrr"/></small></div><partial name="_PriceDisplay" model="i.TotalIrr"/></div>
+                <div class="order-summary-line"><div><strong>@i.ProductName</strong><small>@if(!string.IsNullOrWhiteSpace(i.VariantLabel)){<text>@i.VariantLabel · </text>}@Number(i.Quantity) عدد</small><small>قیمت هر واحد: <partial name="_PriceDisplay" model="i.UnitIrr"/></small></div><partial name="_PriceDisplay" model="i.TotalIrr"/></div>
             }
             <dl class="cart-totals"><div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
                 @if(o.DiscountIrr>0){<div><dt>تخفیف</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>}

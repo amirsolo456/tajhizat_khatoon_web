@@ -37,6 +37,33 @@ const select = html.match(/<select[^>]*name="Input.CategoryIds"[^>]*>([\s\S]*?)<
 assert.ok(select,'shared multi-category selector');
 const categories = [...select[1].matchAll(/<option[^>]*value="(\d+)"/g)].map(m=>m[1]);
 assert.ok(categories.length>=2,'two seeded categories');
+assert.doesNotMatch(html,/<input[^>]*name="Input\.Sku"/i,'standard product form contains no SKU field');
+const autoFields=(suffix,csrf)=>({'Input.PersianName':'CI Auto SKU '+suffix,'Input.Slug':'ci-auto-sku-'+suffix,
+  'Input.RetailPriceToman':'100','Input.CategoryIds':categories[0],__RequestVerificationToken:csrf});
+let auto=await request('/admin/products/create',autoFields('a',token(html)));
+assert.equal(auto.status,302,'automatic SKU without any posted SKU');
+const autoLocation=auto.headers.get('location');
+assert.match(autoLocation,/\/admin\/media\/product\/\d+/i);
+const autoMedia=await (await request(autoLocation)).text();
+const generated=autoMedia.match(/KHT-[A-F0-9]{20}/)?.[0];assert.ok(generated,'generated SKU displayed immediately after saving');
+async function generatedFor(suffix){
+  const item=await adminRow('CI Auto SKU '+suffix);
+  const edit=await (await request('/admin/products/edit/'+item.id)).text();
+  const sku=edit.match(/KHT-[A-F0-9]{20}/)?.[0];assert.ok(sku,'persisted SKU on edit');return sku;
+}
+assert.equal(await generatedFor('a'),generated,'same persisted code remains unchanged');
+// One token is valid for both concurrent POSTs in this same authenticated browser session;
+// distinct product slugs must be stored exactly once and receive different SKU codes.
+const autoToken=token(await(await request('/admin/products/create')).text());
+const parallel=await Promise.all(['b','c'].map(suffix=>request('/admin/products/create',autoFields(suffix,autoToken))));
+assert.ok(parallel.every(r=>r.status===302),'concurrent product creates both succeed');
+const parallelCodes=await Promise.all(['b','c'].map(generatedFor));
+assert.equal(new Set([generated,...parallelCodes]).size,3,'concurrent SKU allocation globally unique');
+const duplicate=await request('/admin/products/create',{...autoFields('duplicate',autoToken),'Input.Sku':generated});
+assert.equal(duplicate.status,200,'explicit duplicate generated SKU rejected by same global uniqueness rules');
+const invalid=await request('/admin/products/create',{...autoFields('invalid',autoToken),'Input.RetailPriceToman':'0'});
+assert.equal(invalid.status,200,'automatic SKU does not bypass price validation');
+
 const form = [['Input.PersianName','CI 006A Test'],['Input.EnglishName','CI 006A'],['Input.Slug','ci-006a'],['Input.Sku','CI-006A'],['Input.RetailPriceToman','100'],['Input.CategoryIds',categories[0]],['Input.CategoryIds',categories[1]],['Input.Description','Original dummy description'],['__RequestVerificationToken',token(html)]];
 assert.equal((await request('/admin/products/create',form)).status,302,'create multi-category draft');
 await publicStatus('ci-006a',404);

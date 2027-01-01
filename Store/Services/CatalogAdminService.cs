@@ -9,10 +9,10 @@ namespace Store.Services;
 
 public sealed record AdminCatalogOption(long Id, string Name, bool Eligible);
 public sealed record CatalogAdminError(string Field, string Message);
-public sealed record CatalogAdminResult(long? Id, IReadOnlyList<CatalogAdminError> Errors)
+public sealed record CatalogAdminResult(long? Id, IReadOnlyList<CatalogAdminError> Errors, string? Sku = null)
 {
     public bool Succeeded => Errors.Count == 0;
-    public static CatalogAdminResult Ok(long id) => new(id, []);
+    public static CatalogAdminResult Ok(long id, string? sku = null) => new(id, [], sku);
     public static CatalogAdminResult Reject(string field, string message) => new(null, [new(field, message)]);
 }
 
@@ -73,70 +73,72 @@ public sealed class CatalogAdminService(KhatoonDbContext db)
     public Task<CatalogAdminResult> CreateAsync(ProductEditorInput input, CancellationToken ct) => SaveAsync(null, input, ct);
     public Task<CatalogAdminResult> EditAsync(long id, ProductEditorInput input, CancellationToken ct) => SaveAsync(id, input, ct);
 
-    private async Task<CatalogAdminResult> SaveAsync(long? id, ProductEditorInput input, CancellationToken ct)
+    private Task<CatalogAdminResult> SaveAsync(long? id, ProductEditorInput input, CancellationToken ct)
+        => CatalogSku.SaveAsync(db,id is null&&string.IsNullOrWhiteSpace(input.Sku),
+            ()=>SaveAttemptAsync(id,input,ct),ct);
+
+    private async Task<CatalogAdminResult> SaveAttemptAsync(long? id, ProductEditorInput input, CancellationToken ct)
     {
-        // Serialize related changes and uniqueness checks; no migration or schema changes.
-        try
+        // Serialize related changes and preserve existing explicit SKU validation.
+        // Automatically generated codes rely on the unique index, avoiding range
+        // locks on speculative random candidates during concurrent inserts.
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        ProductEntity? p = id.HasValue ? await db.Products.Include(x => x.ProductCategories)
+            .Include(x => x.Variants).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id.Value, ct) : null;
+        if (id.HasValue && p is null) return CatalogAdminResult.Reject("", "محصول پیدا نشد.");
+        if (p is not null && (p.IsArchived || input.Revision != p.ModifiedUtc.Ticks))
+            return CatalogAdminResult.Reject("", "محصول بایگانی شده یا تغییر کرده است. صفحه را دوباره باز کنید.");
+        var errors = new List<CatalogAdminError>();
+        void Error(string field, string message) => errors.Add(new(field, message));
+        var annotations = new List<ValidationResult>();
+        Validator.TryValidateObject(input, new ValidationContext(input), annotations, true);
+        foreach (var e in annotations) Error(e.MemberNames.FirstOrDefault() ?? "", e.ErrorMessage ?? "مقدار نامعتبر است.");
+        var name = input.PersianName?.Trim() ?? "";
+        var slug = CatalogRules.Slug(input.Slug);
+        var generatedSku = p is null && string.IsNullOrWhiteSpace(input.Sku);
+        var sku = generatedSku ? CatalogSku.Generate() : CatalogRules.Sku(input.Sku);
+        if (name.Length == 0) Error(nameof(input.PersianName), "نام محصول ضروری است.");
+        if (!CatalogRules.IsValidSlug(slug)) Error(nameof(input.Slug), "نامک نامعتبر است.");
+        // No historical publication flag exists; keep every persisted URL stable, even after unpublishing.
+        if (p is not null && !string.Equals(p.Slug, input.Slug, StringComparison.Ordinal))
+            Error(nameof(input.Slug), "تغییر نشانی یک محصول ثبت‌شده مجاز نیست.");
+        if (p is null && await db.Products.AnyAsync(x => x.Slug == slug, ct))
+            Error(nameof(input.Slug), "این نامک قبلاً استفاده شده است.");
+        var ids = input.CategoryIds.Distinct().ToList();
+        if (ids.Count == 0 && input.CategoryId > 0) ids.Add(input.CategoryId);
+        if (ids.Count > 100) Error(nameof(input.CategoryIds), "حداکثر ۱۰۰ دسته انتخاب کنید.");
+        var selected = await db.Categories.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct);
+        var oldIds = p?.ProductCategories.Select(x => x.CategoryId).ToHashSet() ?? [];
+        if (selected.Count != ids.Count || !selected.Any(x => x.IsActive && !x.IsArchived)
+            || selected.Any(x => (!x.IsActive || x.IsArchived) && !oldIds.Contains(x.Id)))
+            Error(nameof(input.CategoryIds), "حداقل یک دسته فعال و معتبر انتخاب کنید.");
+        if (input.BrandId.HasValue && input.BrandId != p?.BrandId && !await db.Brands.AnyAsync(x => x.Id == input.BrandId && x.IsActive && !x.IsArchived, ct))
+            Error(nameof(input.BrandId), "برند انتخابی معتبر نیست.");
+        long retailIrr=0;
+        if (p is null)
         {
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            ProductEntity? p = id.HasValue ? await db.Products.Include(x => x.ProductCategories)
-                .Include(x => x.Variants).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id.Value, ct) : null;
-            if (id.HasValue && p is null) return CatalogAdminResult.Reject("", "محصول پیدا نشد.");
-            if (p is not null && (p.IsArchived || input.Revision != p.ModifiedUtc.Ticks))
-                return CatalogAdminResult.Reject("", "محصول بایگانی شده یا تغییر کرده است. صفحه را دوباره باز کنید.");
-            var errors = new List<CatalogAdminError>();
-            void Error(string field, string message) => errors.Add(new(field, message));
-            var annotations = new List<ValidationResult>();
-            Validator.TryValidateObject(input, new ValidationContext(input), annotations, true);
-            foreach (var e in annotations) Error(e.MemberNames.FirstOrDefault() ?? "", e.ErrorMessage ?? "مقدار نامعتبر است.");
-            var name = input.PersianName?.Trim() ?? "";
-            var slug = CatalogRules.Slug(input.Slug);
-            var sku = CatalogRules.Sku(input.Sku);
-            if (name.Length == 0) Error(nameof(input.PersianName), "نام محصول ضروری است.");
-            if (!CatalogRules.IsValidSlug(slug)) Error(nameof(input.Slug), "نامک نامعتبر است.");
-            // No historical publication flag exists; keep every persisted URL stable, even after unpublishing.
-            if (p is not null && !string.Equals(p.Slug, input.Slug, StringComparison.Ordinal))
-                Error(nameof(input.Slug), "تغییر نشانی یک محصول ثبت‌شده مجاز نیست.");
-            if (p is null && await db.Products.AnyAsync(x => x.Slug == slug, ct))
-                Error(nameof(input.Slug), "این نامک قبلاً استفاده شده است.");
-            var ids = input.CategoryIds.Distinct().ToList();
-            if (ids.Count == 0 && input.CategoryId > 0) ids.Add(input.CategoryId);
-            if (ids.Count > 100) Error(nameof(input.CategoryIds), "حداکثر ۱۰۰ دسته انتخاب کنید.");
-            var selected = await db.Categories.AsNoTracking().Where(x => ids.Contains(x.Id)).ToListAsync(ct);
-            var oldIds = p?.ProductCategories.Select(x => x.CategoryId).ToHashSet() ?? [];
-            if (selected.Count != ids.Count || !selected.Any(x => x.IsActive && !x.IsArchived)
-                || selected.Any(x => (!x.IsActive || x.IsArchived) && !oldIds.Contains(x.Id)))
-                Error(nameof(input.CategoryIds), "حداقل یک دسته فعال و معتبر انتخاب کنید.");
-            if (input.BrandId.HasValue && input.BrandId != p?.BrandId && !await db.Brands.AnyAsync(x => x.Id == input.BrandId && x.IsActive && !x.IsArchived, ct))
-                Error(nameof(input.BrandId), "برند انتخابی معتبر نیست.");
-            long retailIrr=0;
-            if (p is null)
-            {
-                if (!CatalogRules.IsValidSku(sku)) Error(nameof(input.Sku), "کد کالا نامعتبر است.");
-                if (await db.ProductVariants.AnyAsync(x => x.Sku == sku, ct)) Error(nameof(input.Sku), "این کد کالا قبلاً ثبت شده است.");
-                try { retailIrr=PricingService.PositiveIrr(input.RetailPriceToman); } catch(ArgumentOutOfRangeException) { Error(nameof(input.RetailPriceToman),"قیمت باید مثبت، در محدوده مجاز و با دقت یک ریال باشد."); }
-            }
-            if (errors.Count != 0) return new(null, errors);
-            if (p is null)
-            {
-                p = new ProductEntity { Slug = slug, IsPublished = false };
-                p.Variants.Add(new ProductVariant { Sku = sku, RetailPriceIrr = retailIrr });
-                db.Products.Add(p);
-            }
-            p.PersianName = name; p.EnglishName = Clean(input.EnglishName); p.BrandId = input.BrandId;
-            p.ShortDescription = Clean(input.ShortDescription); p.FullDescription = Clean(input.Description);
-            p.SeoTitle = Clean(input.SeoTitle); p.SeoDescription = Clean(input.SeoDescription);
-            foreach (var link in p.ProductCategories.Where(x => !ids.Contains(x.CategoryId)).ToList())
-                db.ProductCategories.Remove(link);
-            foreach (var categoryId in ids.Where(x => !oldIds.Contains(x)))
-                p.ProductCategories.Add(new ProductCategory { CategoryId = categoryId });
-            p.ModifiedUtc = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-            return CatalogAdminResult.Ok(p.Id);
+            if (!CatalogRules.IsValidSku(sku)) Error(nameof(input.Sku), "کد کالا نامعتبر است.");
+            if (!generatedSku && await db.ProductVariants.AnyAsync(x => x.Sku == sku, ct)) Error(nameof(input.Sku), "این کد کالا قبلاً ثبت شده است.");
+            try { retailIrr=PricingService.PositiveIrr(input.RetailPriceToman); } catch(ArgumentOutOfRangeException) { Error(nameof(input.RetailPriceToman),"قیمت باید مثبت، در محدوده مجاز و با دقت یک ریال باشد."); }
         }
-        catch (DbUpdateException) { return CatalogAdminResult.Reject("", "ذخیره انجام نشد. اطلاعات تکراری یا تغییر همزمان را بررسی کنید."); }
-        catch (SqlException) { return CatalogAdminResult.Reject("", "ثبت تغییرات انجام نشد. دوباره تلاش کنید."); }
+        if (errors.Count != 0) return new(null, errors);
+        if (p is null)
+        {
+            p = new ProductEntity { Slug = slug, IsPublished = false };
+            p.Variants.Add(new ProductVariant { Sku = sku, RetailPriceIrr = retailIrr });
+            db.Products.Add(p);
+        }
+        p.PersianName = name; p.EnglishName = Clean(input.EnglishName); p.BrandId = input.BrandId;
+        p.ShortDescription = Clean(input.ShortDescription); p.FullDescription = Clean(input.Description);
+        p.SeoTitle = Clean(input.SeoTitle); p.SeoDescription = Clean(input.SeoDescription);
+        foreach (var link in p.ProductCategories.Where(x => !ids.Contains(x.CategoryId)).ToList())
+            db.ProductCategories.Remove(link);
+        foreach (var categoryId in ids.Where(x => !oldIds.Contains(x)))
+            p.ProductCategories.Add(new ProductCategory { CategoryId = categoryId });
+        p.ModifiedUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return CatalogAdminResult.Ok(p.Id, id is null ? sku : null);
     }
 
     public async Task<CatalogAdminResult> TransitionAsync(long id, long revision, string action, CancellationToken ct)

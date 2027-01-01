@@ -837,6 +837,75 @@ try{
             first.width>200&&Math.abs(form.getBoundingClientRect().width-form.parentElement.clientWidth+parseFloat(getComputedStyle(form.parentElement).paddingLeft)+parseFloat(getComputedStyle(form.parentElement).paddingRight))<4&&
             (!summary||getComputedStyle(summary).display==='none');
     })()`),'desktop fields share a row with no empty validation summary');
+    // Real admin editor: category toggles post exactly one set of durable IDs,
+    // persist through search and save, and are rebuilt by the AJAX workspace.
+    const originalEditor=await evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form'),cat=form.querySelector('select[name="Input.CategoryIds"]');
+        const brand=form.querySelector('select[name="Input.BrandId"]');
+        return {categories:[...cat.selectedOptions].map(x=>x.value),all:[...cat.options].map(x=>x.value),
+            brand:brand.value,otherBrand:[...brand.options].find(x=>x.value&&x.value!==brand.value&&!x.disabled)?.value??null,
+            values:Object.fromEntries(['Input.PersianName','Input.EnglishName','Input.ShortDescription','Input.Description','Input.SeoTitle','Input.SeoDescription','Input.Slug'].map(n=>[n,form.elements[n].value]))};
+    })()`);
+    assert.ok(originalEditor.categories.length>0&&originalEditor.all.length>originalEditor.categories.length,'disposable product has an available second category');
+    assert.ok(await evaluate(`(()=>{
+        const cat=document.querySelector('#Input_CategoryIds'),selected=[...cat.selectedOptions].map(x=>[...cat.options].indexOf(x));
+        selected.forEach(i=>document.querySelector('#Input_CategoryIds-choice-'+i).click());
+        const rejected=!cat.checkValidity()&&!document.querySelector('.admin-multi-error').hidden&&document.activeElement?.type==='checkbox'&&
+            new FormData(cat.form).getAll(cat.name).length===0;
+        selected.forEach(i=>document.querySelector('#Input_CategoryIds-choice-'+i).click());
+        return rejected&&cat.checkValidity()&&document.querySelector('.admin-multi-error').hidden;
+    })()`),'required category validation remains native and focuses visible controls');
+    const additionalCategory=originalEditor.all.find(x=>!originalEditor.categories.includes(x));
+    const extraIndex=originalEditor.all.indexOf(additionalCategory);
+    const categoryChoice='#Input_CategoryIds-choice-'+extraIndex;
+    await click(categoryChoice);
+    assert.ok(await evaluate(`(()=>{
+        const cat=document.querySelector('#Input_CategoryIds'),search=document.querySelector('#Input_CategoryIds-search');
+        search.value='unlikely-no-category-result';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const ids=[...cat.selectedOptions].map(x=>x.value),posted=new FormData(cat.form).getAll(cat.name);
+        return cat.hidden&&ids.includes(${JSON.stringify(additionalCategory)})&&ids.length===${originalEditor.categories.length+1}&&
+            ids.join(',')===posted.join(',')&&document.querySelectorAll('.admin-multi-chip').length===ids.length&&
+            [...document.querySelectorAll('.admin-multi-option')].every(row=>row.hidden!==row.querySelector('input').checked);
+    })()`),'no Ctrl, selected categories visible and preserved across searching; exact posted IDs');
+    await evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form');
+        const search=document.querySelector('#Input_CategoryIds-search');search.value='';search.dispatchEvent(new Event('input',{bubbles:true}));
+        const brand=form.elements['Input.BrandId'];
+        if(${JSON.stringify(originalEditor.otherBrand)}!==null){
+            const search=form.querySelector('.admin-select-search[data-target="Input_BrandId"]');
+            search.value=[...brand.options].find(x=>x.value===${JSON.stringify(originalEditor.otherBrand)}).textContent;
+            search.dispatchEvent(new Event('input',{bubbles:true}));brand.value=${JSON.stringify(originalEditor.otherBrand)};brand.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        const fieldValues={'Input.EnglishName':'CI editor field check','Input.ShortDescription':'CI short editor check','Input.Description':'CI long editor check','Input.SeoTitle':'CI SEO editor check','Input.SeoDescription':'CI meta editor check'};
+        Object.entries(fieldValues).forEach(([n,v])=>{form.elements[n].value=v;form.elements[n].dispatchEvent(new Event('input',{bubbles:true}));});
+        form.requestSubmit();
+    })()`);
+    await eventually(()=>evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form'),cat=form?.elements['Input.CategoryIds'];
+        return document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')&&
+            !!cat?.hidden&&[...cat.selectedOptions].some(x=>x.value===${JSON.stringify(additionalCategory)})&&
+            document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length+1}&&
+            form.elements['Input.EnglishName'].value==='CI editor field check'&&form.elements['Input.ShortDescription'].value==='CI short editor check'&&
+            form.elements['Input.Description'].value==='CI long editor check'&&form.elements['Input.SeoTitle'].value==='CI SEO editor check'&&
+            form.elements['Input.SeoDescription'].value==='CI meta editor check'&&form.elements['Input.Slug'].readOnly&&
+            form.elements['Input.Slug'].value===${JSON.stringify(originalEditor.values['Input.Slug'])}&&
+            (${JSON.stringify(originalEditor.otherBrand)}===null||form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.otherBrand)});
+    })()`),'real product fields and category selections persisted to database and re-rendered');
+    // Revert the disposable fixture, exercising deselection and a second save.
+    await click(categoryChoice);
+    await evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form');
+        for(const [name,value] of Object.entries(${JSON.stringify(originalEditor.values)})) form.elements[name].value=value;
+        form.elements['Input.BrandId'].value=${JSON.stringify(originalEditor.brand)};
+        form.requestSubmit();
+    })()`);
+    await eventually(()=>evaluate(`(()=>{
+        const form=document.querySelector('[data-product-panel] .admin-form'),cat=form?.elements['Input.CategoryIds'];
+        return document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')&&
+            !!cat?.hidden&&[...cat.selectedOptions].map(x=>x.value).sort().join(',')===${JSON.stringify([...originalEditor.categories].sort().join(','))}&&
+            document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length}&&form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.brand)};
+    })()`),'deselection persisted and fixture restored');
+    console.log('PASS: actual admin category checkboxes, search, precise form IDs, selected chips, persisted edit fields and deselection');
     async function productTab(tab, marker) {
         await click('[data-product-tab="'+tab+'"]');
         try{await eventually(()=>evaluate(`(()=>{
@@ -860,6 +929,7 @@ try{
     await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-workspace]').dataset.activeTab==='variants'"),'browser back restores variant tab');
     await productTab('attributes','[data-product-panel] form');
     await productTab('info','[name="Input.PersianName"]');
+    assert.ok(await evaluate("document.querySelector('#Input_CategoryIds').hidden&&document.querySelectorAll('.admin-multi-chip').length>0"),'category checkboxes are initialized on return to info tab');
     // Saving unchanged general information keeps the editor open with server confirmation.
     await evaluate("document.querySelector('[data-product-panel] form').requestSubmit()");
     await eventually(()=>evaluate("window.__khatoonEditorShell===document.querySelector('[data-product-workspace]')&&document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')"),'editor POST stays in workspace');

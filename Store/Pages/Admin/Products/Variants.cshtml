@@ -10,7 +10,7 @@
 <h2>@(Model.EditId.HasValue?"ویرایش تنوع":"افزودن تنوع")</h2>
 <form method="post" asp-page-handler="Save" asp-antiforgery="true" class="admin-form"><input type="hidden" asp-for="ScopeId"/><input type="hidden" asp-for="EditId"/><input type="hidden" asp-for="Input.Revision"/>
 <partial name="_AdminValidationSummary"/><div class="admin-editor-grid">
-<partial name="_AdminTextField" model='new AdminField("Input.Sku","کد کالا (SKU)",input.Sku,Required:true,Direction:"ltr")'/>
+@if(Model.EditId.HasValue){<div class="admin-field"><span>کد کالا (SKU)</span><p dir="ltr">@Model.Listing.Selected?.Sku</p></div>}
 <partial name="_AdminTextField" model='new AdminField("Input.Model","مدل",input.Model)'/>
 <partial name="_AdminTextField" model='new AdminField("Input.Color","رنگ",input.Color)'/>
 <partial name="_AdminTextField" model='new AdminField("Input.Capacity","ظرفیت",input.Capacity)'/>
