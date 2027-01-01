@@ -1,34 +1,96 @@
 using System.ComponentModel.DataAnnotations;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
 using Store.Data;
+using Store.Services;
 
 namespace Store.Pages.Account;
 
 [EnableRateLimiting("admin-login")]
-public sealed class LoginModel(SignInManager<AdminUser> signInManager) : PageModel
+public sealed class LoginModel(SignInManager<AdminUser> signInManager, UserManager<AdminUser> users,
+    AdminSmsAuth sms, IDataProtectionProvider protection, IWebHostEnvironment environment) : PageModel
 {
+    private const string Cookie="Khatoon.AdminOtp";
+    private const string Purpose="Khatoon.AdminOtp.v1";
     [BindProperty] public LoginInput Input { get; set; } = new();
-    public void OnGet() { }
-
+    [BindProperty] public string? Phone {get;set;}
+    [BindProperty] public string? Code {get;set;}
+    public bool SmsConfigured=>sms.Configured;
+    public bool EmergencyAllowed {get;private set;}
+    public bool IsEmergency {get;private set;}
+    public bool AwaitingCode {get;private set;}
+    public async Task<IActionResult> OnGetAsync(bool emergency=false)
+    {
+        EmergencyAllowed=await sms.EmergencyAllowedAsync(HttpContext.RequestAborted);
+        if(SmsConfigured&&(await HttpContext.AuthenticateAsync(IdentityConstants.ApplicationScheme)).Succeeded)return LocalRedirect("/admin");
+        IsEmergency=emergency&&EmergencyAllowed;AwaitingCode=SmsConfigured&&!IsEmergency&&Request.Cookies.ContainsKey(Cookie);return Page();
+    }
+    public async Task<IActionResult> OnPostRequestAsync(CancellationToken ct)
+    {
+        if(!SmsConfigured)return NotFound();
+        ModelState.Clear();
+        EmergencyAllowed=await sms.EmergencyAllowedAsync(ct);
+        var phone=CustomerPhone.Normalize(Phone);
+        if(phone is null){ModelState.AddModelError("","شماره موبایل ایران معتبر نیست.");return Page();}
+        if(!sms.Enabled){ModelState.AddModelError("","ورود پیامکی در دسترس نیست؛ بعداً تلاش کنید.");return Page();}
+        var id=await sms.RequestAsync(phone,ct);
+        Response.Cookies.Append(Cookie,protection.CreateProtector(Purpose).Protect(id.ToString("N")+"|"+phone),new CookieOptions
+        {HttpOnly=true,SameSite=SameSiteMode.Strict,Secure=!environment.IsDevelopment()||Request.IsHttps,MaxAge=TimeSpan.FromMinutes(5),IsEssential=true,Path="/"});
+        return RedirectToPage("/Account/Login");
+    }
+    public async Task<IActionResult> OnPostVerifyAsync(CancellationToken ct)
+    {
+        if(!SmsConfigured)return NotFound();
+        ModelState.Clear();
+        EmergencyAllowed=await sms.EmergencyAllowedAsync(ct);
+        AwaitingCode=true;
+        var raw=Request.Cookies[Cookie];
+        if(raw is not null)
+        {
+            string? decoded=null;
+            try{decoded=protection.CreateProtector(Purpose).Unprotect(raw);}catch(System.Security.Cryptography.CryptographicException){}
+            var parts=decoded?.Split('|');
+            if(parts is {Length:2}&&Guid.TryParseExact(parts[0],"N",out var id))
+            {
+                var verified=await sms.VerifyAsync(parts[1],id,Code??"",ct);
+                if(verified is {} v)
+                {
+                    ClearCookie();
+                    await signInManager.SignInWithClaimsAsync(v.User,new AuthenticationProperties{IsPersistent=false,AllowRefresh=false},new[]{new Claim(AdminSmsAuth.Claim,v.Binding)});
+                    return LocalRedirect("/admin");
+                }
+            }
+        }
+        ModelState.AddModelError("","کد نامعتبر یا منقضی شده است. دوباره تلاش کنید.");Code="";ModelState.Remove(nameof(Code));return Page();
+    }
+    private void ClearCookie()=>Response.Cookies.Delete(Cookie,new CookieOptions{Path="/",Secure=!environment.IsDevelopment()||Request.IsHttps,SameSite=SameSiteMode.Strict,HttpOnly=true});
+    public IActionResult OnPostRestart(){ClearCookie();return RedirectToPage("/Account/Login");}
     public async Task<IActionResult> OnPostAsync(string? returnUrl = null)
     {
-        if (!ModelState.IsValid) return Page();
-        var result = await signInManager.PasswordSignInAsync(
-            Input.Email.Trim(), Input.Password, Input.RememberMe, lockoutOnFailure: true);
-        if (result.Succeeded)
-            return LocalRedirect(Url.IsLocalUrl(returnUrl) ? returnUrl! : "/admin");
-
-        ModelState.AddModelError(string.Empty, "ورود ناموفق بود. اطلاعات ورود را بررسی کنید یا بعداً دوباره تلاش کنید.");
+        // Preserve legacy password route while feature is not configured. During onboarding
+        // emergency password works only for the explicitly bound, existing owner.
+        EmergencyAllowed=await sms.EmergencyAllowedAsync(HttpContext.RequestAborted);
+        if(SmsConfigured&&!EmergencyAllowed)return NotFound();
+        IsEmergency=SmsConfigured;
+        if(!ModelState.IsValid)return Page();
+        var user=await users.FindByNameAsync(Input.Email.Trim());
+        if(user is not null && (!SmsConfigured||(user.Id==sms.OwnerId&&await users.IsInRoleAsync(user,"Administrator"))))
+        {
+            var result=await signInManager.PasswordSignInAsync(user,Input.Password,!SmsConfigured&&Input.RememberMe,lockoutOnFailure:true);
+            if(result.Succeeded)return LocalRedirect(Url.IsLocalUrl(returnUrl)?returnUrl!:"/admin");
+        }
+        ModelState.AddModelError(string.Empty,"ورود ناموفق بود. اطلاعات ورود را بررسی کنید یا بعداً دوباره تلاش کنید.");
         return Page();
     }
-
     public sealed class LoginInput
     {
-        [Required(ErrorMessage="ایمیل ضروری است."), EmailAddress(ErrorMessage="ایمیل معتبر نیست."), StringLength(256,ErrorMessage="ایمیل بیش از حد طولانی است.")] public string Email { get; set; } = "";
-        [Required(ErrorMessage="رمز عبور ضروری است."), DataType(DataType.Password), StringLength(1024,ErrorMessage="رمز عبور بیش از حد طولانی است.")] public string Password { get; set; } = "";
-        public bool RememberMe { get; set; }
+        [Required(ErrorMessage="ایمیل ضروری است."),EmailAddress(ErrorMessage="ایمیل معتبر نیست."),StringLength(256)] public string Email{get;set;}="";
+        [Required(ErrorMessage="رمز عبور ضروری است."),DataType(DataType.Password),StringLength(1024)] public string Password{get;set;}="";
+        public bool RememberMe{get;set;}
     }
 }

@@ -1,5 +1,42 @@
+@inject Microsoft.Extensions.Configuration.IConfiguration Configuration
 @{
     var workspace = ViewData["ProductWorkspace"] as ProductWorkspace;
+    var navigation = new List<(string Href, string Label)>
+    {
+        ("/admin", "داشبورد"),
+        ("/admin/products", "محصولات"),
+        ("/admin/categories", "دسته‌بندی‌ها"),
+        ("/admin/brands", "برندها"),
+        ("/admin/attributes", "مشخصات و ویژگی‌ها"),
+        ("/admin/pricing", "قیمت‌گذاری"),
+        ("/admin/inventory", "انبار و موجودی"),
+        ("/admin/inventory/warehouses", "مدیریت انبارها"),
+        ("/admin/inventory/movements", "گردش موجودی"),
+        ("/admin/orders", "سفارش‌ها"),
+        ("/admin/reviews", "نظرات محصولات"),
+        ("/admin/orders/settings", "تنظیمات سفارش‌ها"),
+        ("/admin/orders/delivery", "روش‌ها و هزینه ارسال"),
+        ("/admin/orders/payment-review", "بررسی پرداخت‌ها"),
+        ("/admin/settings/branding", "لوگوی فروشگاه"),
+        ("/admin/settings/social", "شبکه‌های اجتماعی"),
+        ("/admin/settings/public-information", "اطلاعات و قوانین فروشگاه"),
+        ("/", "مشاهده فروشگاه")
+    };
+    // Only the configured OTP-authenticated owner sees manager administration in navigation;
+    // the manager page independently enforces the same owner policy for direct requests.
+    var configuredOwner = Configuration["AdminSms:OwnerUserId"];
+    if (!string.IsNullOrWhiteSpace(configuredOwner) && User.HasClaim(claim => claim.Type == "khatoon_admin_sms") &&
+        User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == configuredOwner)
+    {
+        navigation.Insert(navigation.Count - 1, ("/admin/managers", "مدیران سایت"));
+    }
+    var path = (Context.Request.Path.Value ?? "").TrimEnd('/');
+    var activePath = workspace is not null || path.StartsWith("/admin/media/product/", StringComparison.OrdinalIgnoreCase)
+        ? "/admin/products" : path;
+    var current = navigation.Where(link => link.Href != "/" &&
+        (activePath.Equals(link.Href, StringComparison.OrdinalIgnoreCase) ||
+            (link.Href != "/admin" && activePath.StartsWith(link.Href + "/", StringComparison.OrdinalIgnoreCase))))
+        .OrderByDescending(link => link.Href.Length).FirstOrDefault().Href;
 }
 <!doctype html>
 <html lang="fa" dir="rtl">
@@ -15,32 +52,18 @@
 <body class="admin-shell">
     <aside class="admin-sidebar">
         <a class="admin-logo" href="/admin"><partial name="_LogoImage"/>تجهیزات خاتون</a>
-        <nav aria-label="ناوبری مدیریت">
-            <a href="/admin">داشبورد</a>
-            <a href="/admin/products">محصولات</a>
-            <a href="/admin/categories">دسته‌بندی‌ها</a>
-            <a href="/admin/brands">برندها</a>
-            <a href="/admin/attributes">مشخصات و ویژگی‌ها</a>
-            <a href="/admin/pricing">قیمت‌گذاری</a>
-            <a href="/admin/inventory">انبار و موجودی</a>
-            <a href="/admin/inventory/warehouses">مدیریت انبارها</a>
-            <a href="/admin/inventory/movements">گردش موجودی</a>
-            <a href="/admin/orders">سفارش‌ها</a>
-            <a href="/admin/reviews">نظرات محصولات</a>
-            <a href="/admin/orders/settings">تنظیمات سفارش‌ها</a>
-            <a href="/admin/orders/delivery">روش‌ها و هزینه ارسال</a>
-            <a href="/admin/orders/payment-review">بررسی پرداخت‌ها</a>
-            <a href="/admin/settings/branding">لوگوی فروشگاه</a>
-            <a href="/admin/settings/social">شبکه‌های اجتماعی</a>
-            <a href="/admin/settings/public-information">اطلاعات و قوانین فروشگاه</a>
-            <a href="/">مشاهده فروشگاه</a>
+        <nav aria-label="ناوبری مدیریت" tabindex="0">
+            @foreach (var link in navigation)
+            {
+                <a href="@link.Href" aria-current="@(link.Href == current ? "page" : null)">@link.Label</a>
+            }
         </nav>
         <form method="post" asp-page="/Account/Logout" asp-antiforgery="true">
             <partial name="_AdminButton" model='new ActionButton("خروج", CssClass: "admin-link")'/>
         </form>
     </aside>
     <main class="admin-main">
-        <header class="admin-header"><span>پنل مدیریت</span><a href="/">مشاهده فروشگاه</a></header>
+        <header class="admin-header"><div class="admin-header-identity"><span class="admin-header-mark" aria-hidden="true"></span><span>پنل مدیریت خاتون</span></div><a class="admin-store-link" href="/">مشاهده فروشگاه <span aria-hidden="true">↗</span></a></header>
         <nav class="admin-breadcrumb" aria-label="مسیر صفحه">مدیریت / @(workspace is null ? ViewData["Title"] : "محصولات / ویرایش محصول")</nav>
         <div class="admin-content">
             @if (workspace is not null)

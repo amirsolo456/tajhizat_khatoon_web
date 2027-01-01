@@ -133,7 +133,7 @@ async Task CheckPage(Uri origin,string cookie,string cookieName,string path,bool
     using var response=await client.GetAsync(path);
     Check(expected?response.StatusCode==HttpStatusCode.OK:Redirects(response,path.StartsWith("/admin")?"/account/login":"/customer/login"),label);
 }
-async Task<ChildStore> Start(string release,string path,string name)
+async Task<ChildStore> Start(string release,string path,string name,Dictionary<string,string>? overrides=null)
 {
     var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
     var port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
@@ -146,7 +146,7 @@ async Task<ChildStore> Start(string release,string path,string name)
     psi.ArgumentList.Add("--contentRoot");psi.ArgumentList.Add(release);
     psi.ArgumentList.Add("--urls");psi.ArgumentList.Add(origin.ToString().TrimEnd('/'));
     foreach(var key in psi.Environment.Keys.Where(k=>k.StartsWith("CustomerAuth__",StringComparison.OrdinalIgnoreCase)||
-        k.StartsWith("AdminBootstrap__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("DataProtection__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("Payments__",StringComparison.OrdinalIgnoreCase)).ToArray())
+        k.StartsWith("AdminBootstrap__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("AdminSms__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("DataProtection__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("Payments__",StringComparison.OrdinalIgnoreCase)).ToArray())
         psi.Environment.Remove(key);
     foreach(var pair in new Dictionary<string,string>
     {
@@ -159,6 +159,11 @@ async Task<ChildStore> Start(string release,string path,string name)
         ["DataProtection__KeyRingPath"]=path,["DataProtection__ApplicationName"]=name,
         ["ASPNETCORE_Kestrel__Certificates__Default__Path"]=pfx,["ASPNETCORE_Kestrel__Certificates__Default__Password"]=pfxPassword
     })psi.Environment[pair.Key]=pair.Value;
+    if(overrides is not null)foreach(var pair in overrides)
+    {
+        if(pair.Value=="")psi.Environment.Remove(pair.Key);
+        else psi.Environment[pair.Key]=pair.Value;
+    }
     var child=new ChildStore(psi,origin);
     try
     {
@@ -271,6 +276,79 @@ try
     customer.IsActive=false;await setup.SaveChangesAsync();
     await using(var inactive=await Start(releaseB,ring,appName))
         await CheckPage(inactive.Origin,customerCookie,"Khatoon.Customer","/customer/orders",false,"actual customer principal check rejects inactive account despite valid ticket");
+    var smsFile=Path.Combine(root,"admin-otp-fixture.txt");
+    var smsSettings=new Dictionary<string,string>
+    {
+        ["ASPNETCORE_ENVIRONMENT"]="Development",["DOTNET_ENVIRONMENT"]="Development",
+        ["DataProtection__KeyRingPath"]="",["DataProtection__ApplicationName"]="",
+        ["CustomerAuth__Provider"]="Development",["CustomerAuth__DevelopmentOtpFile"]=smsFile,
+        ["CustomerAuth__OtpSecret"]=Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        ["AdminSms__Enabled"]="true",["AdminSms__OwnerUserId"]=adminId.ToString(),
+        ["AdminSms__OwnerMobile"]="+989130000011",["AdminSms__OtpSecret"]=Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        ["AdminSms__AllowEmergencyPassword"]="false"
+    };
+    await using(var otp=await Start(releaseA,ring,appName,smsSettings))
+    {
+        using var owner=Client(otp.Origin);using var manager=Client(otp.Origin);using var unauthorized=Client(otp.Origin);using var emergency=Client(otp.Origin);
+        string Token(string html)
+        {
+            var match=Regex.Match(html,@"name=""__RequestVerificationToken""[^>]*value=""([^""]+)""");
+            if(!match.Success)throw new InvalidOperationException("Admin OTP test: antiforgery token missing");
+            return WebUtility.HtmlDecode(match.Groups[1].Value);
+        }
+        async Task<HttpResponseMessage> Post(HttpClient client,string page,string handler,params (string Name,string Value)[] fields)
+        {
+            using var get=await client.GetAsync(page);
+            var token=Token(await get.Content.ReadAsStringAsync());
+            var form=fields.ToDictionary(x=>x.Name,x=>x.Value);form["__RequestVerificationToken"]=token;
+            return await client.PostAsync(page+"?handler="+handler,new FormUrlEncodedContent(form));
+        }
+        string LastCode(string phone)=>File.ReadAllLines(smsFile).Last(x=>x.StartsWith(phone+" ",StringComparison.Ordinal)).Split(' ')[1];
+        using(var response=await emergency.GetAsync("/account/login?emergency=true"))
+            Check(!(await response.Content.ReadAsStringAsync()).Contains("Input.Email"),"false protected emergency flag cannot be reopened by absent owner proof");
+        using(var response=await unauthorized.PostAsync("/account/login?handler=Request",new FormUrlEncodedContent(new Dictionary<string,string>{{"Phone","09130000011"}})))
+            Check(response.StatusCode==HttpStatusCode.BadRequest,"admin SMS request requires CSRF");
+        using(var response=await Post(unauthorized,"/account/login","Request",("Phone","09120000001")))
+            Check(Redirects(response,"/Account/Login")&&!File.Exists(smsFile),"ordinary customer phone receives indistinguishable redirect without administrator SMS");
+        // Direct SQL/EF write access alone is insufficient to mint a manager enrollment.
+        var forged=new AdminUser{Email="forged-ci@example.invalid",UserName="forged-ci@example.invalid",
+            NormalizedEmail="FORGED-CI@EXAMPLE.INVALID",NormalizedUserName="FORGED-CI@EXAMPLE.INVALID",
+            PhoneNumber="+989130000013",SecurityStamp=Guid.NewGuid().ToString("N")};
+        setup.Users.Add(forged);await setup.SaveChangesAsync();
+        var administratorRole=await setup.Roles.AsNoTracking().Where(x=>x.Name=="Administrator").Select(x=>x.Id).SingleAsync();
+        setup.UserRoles.Add(new IdentityUserRole<long>{UserId=forged.Id,RoleId=administratorRole});
+        setup.UserTokens.Add(new IdentityUserToken<long>{UserId=forged.Id,LoginProvider=AdminSmsAuth.Provider,Name="Manager",Value="active"});
+        await setup.SaveChangesAsync();
+        using(var response=await Post(unauthorized,"/account/login","Request",("Phone","09130000013")))
+            Check(Redirects(response,"/account/login")&&!File.Exists(smsFile),"database-forged administrator role and unsigned manager token receive no admin SMS");
+        using(var response=await Post(owner,"/account/login","Request",("Phone","09130000011")))
+            Check(Redirects(response,"/Account/Login"),"configured existing owner requests admin OTP through actual Razor entry point");
+        var ownerCode=LastCode("+989130000011");
+        using(var response=await Post(unauthorized,"/account/login","Verify",("Code",ownerCode)))
+            Check(response.StatusCode==HttpStatusCode.OK,"owner OTP cannot verify decoy customer challenge");
+        using(var response=await Post(owner,"/account/login","Verify",("Code",ownerCode)))
+            Check(Redirects(response,"/admin"),"owner OTP signs in to actual admin entry point");
+        using(var response=await owner.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"verified owner can access actual admin prices");
+        using(var response=await emergency.GetAsync("/account/login?emergency=true"))
+            Check(!(await response.Content.ReadAsStringAsync()).Contains("Input.Email"),"after owner proof, false switch disables password UI");
+        using(var response=await owner.GetAsync("/customer/orders"))Check(Redirects(response,"/customer/login"),"admin OTP does not grant customer identity");
+        using(var response=await Post(owner,"/admin/managers","Add",("Phone","09130000012")))
+            Check(Redirects(response,"/admin/managers"),"verified owner adds a manager through actual protected page");
+        using(var response=await Post(manager,"/account/login","Request",("Phone","09130000012")))
+            Check(Redirects(response,"/account/login"),"new manager requests admin OTP");
+        var managerCode=LastCode("+989130000012");
+        using(var response=await Post(manager,"/account/login","Verify",("Code",managerCode)))
+            Check(Redirects(response,"/admin"),"new manager can log in by OTP");
+        using(var response=await manager.GetAsync("/admin/managers"))Check(Redirects(response,"/account/access-denied")||response.StatusCode==HttpStatusCode.Forbidden,"manager cannot manage other managers");
+        using(var response=await manager.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"new manager can manage prices");
+        var managerId=await setup.Users.AsNoTracking().Where(x=>x.PhoneNumber=="+989130000012").Select(x=>x.Id).SingleAsync();
+        using(var response=await Post(owner,"/admin/managers","Disable",("id",managerId.ToString())))
+            Check(Redirects(response,"/admin/managers"),"owner disables manager");
+        using(var response=await manager.GetAsync("/admin/pricing"))Check(Redirects(response,"/account/login"),"disabled manager session is revoked on next actual request");
+        using(var response=await Post(owner,"/admin/managers","Disable",("id",adminId.ToString())))
+            Check(Redirects(response,"/admin/managers"),"owner cannot disable self");
+        using(var response=await owner.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"owner remains authorized");
+    }
     Console.WriteLine("All 010-B persistent session tests passed (disposable Windows LocalDB, actual Store processes, no OTP or SMS).");
 }
 finally

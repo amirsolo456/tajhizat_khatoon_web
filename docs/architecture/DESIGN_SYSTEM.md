@@ -151,3 +151,7 @@ If the issuer's image endpoint fails, the same clickable official verification l
 ## Live checkout and OTP interaction
 
 The delivery quote and payment/reservation POST forms use full-width one-column dark glass form controls, not the shared horizontal search form. Address and delivery labels are explicit, missing choices present readable guidance, and actions remain full-width and focusable at narrow screen sizes. The server continues to own all quote, reservation, and payment eligibility. OTP verification keeps the native authenticated form submission and manual action, adding client-side automatic submission after exactly six ASCII, Persian, or Arabic digits entered or pasted. The submit button, input and accessible loading status prevent duplicate submission while the server is processing; failed verification continues to return an empty code field for a fresh attempt.
+
+## Authenticated administration identity
+
+The management shell uses the existing Khatoon storefront green and deep olive palette (`#176B3A`, `#1B2316`, `#101B0E`), gold current-page emphasis, Persian RTL typography, translucent dark cards, and high-contrast field and modal surfaces. Styles are scoped to `.admin-shell`; the operator login and public storefront remain separate. Existing sidebar links, management pages, forms, workspace tabs, and accessible local table scroll are retained. The current section is identified with a single `aria-current="page"`, and narrow screens retain horizontal, keyboard-reachable management navigation without compressing the content area.

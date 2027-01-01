@@ -11,6 +11,7 @@ internal static class StoreAuthentication
 {
     internal static void AddStoreAuthentication(this IServiceCollection services,IWebHostEnvironment environment)
     {
+        services.AddScoped<AdminSmsAuth>();
         services.AddIdentityCore<AdminUser>(options =>
         {
             options.User.RequireUniqueEmail = true;
@@ -63,6 +64,20 @@ internal static class StoreAuthentication
                 ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
             options.SlidingExpiration = true;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
+            var defaultValidation=options.Events.OnValidatePrincipal;
+            options.Events.OnValidatePrincipal=async context=>
+            {
+                var config=context.HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+                var otp=context.Principal?.HasClaim(x=>x.Type==AdminSmsAuth.Claim)==true;
+                if(!config.GetValue<bool>("AdminSms:Enabled")&&!otp)
+                {await defaultValidation(context);return;}
+                var auth=context.HttpContext.RequestServices.GetRequiredService<AdminSmsAuth>();
+                if(!await auth.IsSessionAllowedAsync(context.Principal,context.HttpContext.RequestAborted))
+                {context.RejectPrincipal();await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);return;}
+                if(!otp)await defaultValidation(context);
+                // OTP sessions already validate the live Identity role/security stamp/binding.
+                // Periodic Identity principal regeneration would strip the OTP-specific claim.
+            };
         });
     }
 }

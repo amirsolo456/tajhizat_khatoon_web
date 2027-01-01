@@ -1,0 +1,22 @@
+@page
+@model Store.Pages.Admin.Managers.IndexModel
+@{ ViewData["Title"]="مدیران مجاز"; }
+<h1>مدیران مجاز</h1>
+<p>فقط مالک تأییدشده می‌تواند مدیران را تغییر دهد. دسترسی مالک از این صفحه قابل حذف نیست.</p>
+@if(Model.Notice is not null){<p role="status">@Model.Notice</p>}
+<section class="admin-card">
+    <form method="post" asp-page-handler="Add">
+        <label asp-for="Phone">شماره موبایل مدیر جدید</label>
+        <input asp-for="Phone" inputmode="tel" maxlength="16" required dir="ltr" autocomplete="off">
+        <partial name="_AdminButton" model='new ActionButton("افزودن مدیر",CssClass:"admin-button primary")'/>
+    </form>
+</section>
+<table class="admin-table"><thead><tr><th>شماره</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+@foreach(var manager in Model.Managers)
+{
+    <tr><td dir="ltr">@manager.MaskedPhone</td><td>@(manager.Active?"فعال":"غیرفعال")</td><td>
+    @if(manager.Active){<form method="post" asp-page-handler="Disable"><input type="hidden" name="id" value="@manager.Id">
+    <partial name="_AdminButton" model='new ActionButton("غیرفعال کردن",CssClass:"admin-button",Confirmation:"دسترسی و نشست‌های این مدیر لغو شود؟")'/></form>}
+    </td></tr>
+}
+</tbody></table>

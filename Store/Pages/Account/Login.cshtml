@@ -1,15 +1,40 @@
 @page
 @model Store.Pages.Account.LoginModel
-@{ Layout = "_AuthLayout"; ViewData["Title"] = "ورود مدیر"; }
+@{ Layout="_AuthLayout"; ViewData["Title"]="ورود مدیر"; }
 <section class="auth-card">
   <h1>ورود مدیریت</h1>
-  <form method="post">
-    <div asp-validation-summary="All" class="validation"></div>
-    <label asp-for="Input.Email">ایمیل</label>
-    <input asp-for="Input.Email" autocomplete="username" dir="ltr">
-    <label asp-for="Input.Password">رمز عبور</label>
-    <input asp-for="Input.Password" autocomplete="current-password">
-    <label><input asp-for="Input.RememberMe"> مرا به خاطر بسپار</label>
-    <partial name="_Button" model='new ActionButton("ورود")'/>
-  </form>
+  <div asp-validation-summary="All" class="validation"></div>
+  @if(Model.SmsConfigured&&!Model.IsEmergency)
+  {
+      @if(Model.AwaitingCode)
+      {
+          <p>اگر شماره برای مدیریت مجاز باشد، کد تأیید ارسال می‌شود.</p>
+          <form method="post" asp-page-handler="Verify">
+              <label asp-for="Code">کد شش رقمی مدیریت</label>
+              <input asp-for="Code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required dir="ltr">
+              <partial name="_Button" model='new ActionButton("تأیید و ورود")'/>
+          </form>
+          <form method="post" asp-page-handler="Restart"><button type="submit">تغییر شماره / ارسال دوباره</button></form>
+      }
+      else
+      {
+          <form method="post" asp-page-handler="Request">
+              <label asp-for="Phone">شماره موبایل مجاز مدیریت</label>
+              <input asp-for="Phone" autocomplete="tel" inputmode="tel" maxlength="16" required dir="ltr">
+              <partial name="_Button" model='new ActionButton("دریافت کد تأیید مدیریت")'/>
+          </form>
+      }
+      @if(Model.EmergencyAllowed){<a asp-page="/Account/Login" asp-route-emergency="true">ورود اضطراری مالک</a>}
+  }
+  else
+  {
+      <form method="post">
+          <label asp-for="Input.Email">ایمیل</label>
+          <input asp-for="Input.Email" autocomplete="username" dir="ltr">
+          <label asp-for="Input.Password">رمز عبور</label>
+          <input asp-for="Input.Password" autocomplete="current-password">
+          @if(!Model.SmsConfigured){<label><input asp-for="Input.RememberMe"> مرا به خاطر بسپار</label>}
+          <partial name="_Button" model='new ActionButton("ورود")'/>
+      </form>
+  }
 </section>

@@ -93,6 +93,21 @@ async function layout(name,width,admin=false){
         assert.ok(icons.icons.every(e=>e.w===28&&e.h===28&&Math.abs(e.stroke-1.9)<.01&&e.tw>=44&&e.th>=44)&&icons.badge?.inside&&/^\d+$/.test(icons.badge.count),name+' optical sizing, 44px targets, real count badge '+JSON.stringify(icons));
     }
     if(admin&&width<600)assert.ok(state.mainWidth>=state.viewport-4,name+' mobile main uses full width');
+    if(admin){
+        const visual=await evaluate(`(()=>{
+            const css=e=>getComputedStyle(e),body=document.body,nav=document.querySelector('.admin-sidebar nav'),active=nav?.querySelectorAll('[aria-current="page"]'),header=document.querySelector('.admin-header');
+            const controls=[...document.querySelectorAll('.admin-content input:not([type=hidden]):not([type=checkbox]):not([type=radio]),.admin-content select,.admin-content textarea')].filter(e=>e.getClientRects().length);
+            const color=s=>s.match(/[0-9.]+/g)?.slice(0,3).map(Number)??[];
+            const relative=s=>{const c=color(s).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+            const contrast=(a,b)=>{const x=relative(a),y=relative(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+            return {shell:body.classList.contains('admin-shell'),background:css(body).backgroundImage,text:css(body).color,header:css(header).backgroundColor,active:active?.length,selected:active?.[0]?.getAttribute('href'),selectedColor:active?.[0]?css(active[0]).backgroundColor:null,
+              contrast:controls.map(e=>({contrast:contrast(css(e).color,css(e).backgroundColor),label:e.name||e.id})),
+              narrowNav:css(nav).overflowX,navHeight:nav?.getBoundingClientRect().height,modalColor:css(document.querySelector('.admin-modal')).backgroundColor};
+        })()`);
+        assert.ok(visual.shell&&visual.background.includes('linear-gradient')&&visual.text==='rgb(248, 251, 246)'&&visual.header.startsWith('rgba(16, 27, 14,')&&visual.active===1&&visual.selectedColor==='rgb(23, 107, 58)'&&visual.modalColor==='rgb(28, 44, 25)',name+' authenticated Khatoon glass shell '+JSON.stringify(visual));
+        assert.ok(visual.contrast.every(x=>Number.isFinite(x.contrast)&&x.contrast>=4.5),name+' readable field colors '+JSON.stringify(visual.contrast));
+        if(width<600)assert.ok(['auto','scroll'].includes(visual.narrowNav),name+' mobile scrollable admin navigation');
+    }
     for(const table of state.tables){assert.equal(table.role,'region');assert.equal(table.tabindex,0);assert.ok(['auto','scroll'].includes(table.overflow));}
     await screenshot(name);console.log('PASS: Chrome RTL '+name+' '+state.viewport+'px, no document overflow, font and label checks');
 }
