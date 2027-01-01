@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - 'Store/Services/Payments/**'
+      - 'Store/Services/DeliveryCheckoutFoundation.cs'
+      - 'Store/Services/LiveCheckoutService.cs'
+      - 'Store/Services/FrozenOrderPayable.cs'
+      - '.github/workflows/payment-attempt-integrity.yml'
+      - '.github/workflows/persistent-session.yml'
       - 'Store/Services/DeliveryQuoteService.cs'
       - 'Store/Services/DeliveryMethodService.cs'
       - 'Store/Data/DeliveryEntities.cs'
@@ -16,6 +21,11 @@ on:
   pull_request:
     paths:
       - 'Store/Services/Payments/**'
+      - 'Store/Services/DeliveryCheckoutFoundation.cs'
+      - 'Store/Services/LiveCheckoutService.cs'
+      - 'Store/Services/FrozenOrderPayable.cs'
+      - '.github/workflows/payment-attempt-integrity.yml'
+      - '.github/workflows/persistent-session.yml'
       - 'Store/Services/DeliveryQuoteService.cs'
       - 'Store/Services/DeliveryMethodService.cs'
       - 'Store/Data/DeliveryEntities.cs'
