@@ -237,10 +237,10 @@ function Get-KhatoonSqlIdentity([string]$SqlInstance,[string]$Database,[switch]$
         Stop-KhatoonSafety 'SQL release verification is limited to the explicit local SQL instance.'
     }
     $builder=[System.Data.SqlClient.SqlConnectionStringBuilder]::new()
-    $builder.DataSource=$SqlInstance;$builder.InitialCatalog=$Database;$builder.IntegratedSecurity=$true
-    $builder.Encrypt=$true;$builder.TrustServerCertificate=[bool]$TrustLocalSqlCertificate;$builder.ConnectTimeout=8
-    $builder.ApplicationName='Khatoon read-only production release verification'
-    $connection=[System.Data.SqlClient.SqlConnection]::new($builder.ConnectionString)
+    $builder['Data Source']=$SqlInstance;$builder['Initial Catalog']=$Database;$builder['Integrated Security']=$true
+    $builder['Encrypt']=$true;$builder['TrustServerCertificate']=[bool]$TrustLocalSqlCertificate;$builder['Connect Timeout']=8
+    $builder['Application Name']='Khatoon read-only production release verification'
+    $connection=[System.Data.SqlClient.SqlConnection]::new($builder.ToString())
     try{
         $connection.Open()
         $q=$connection.CreateCommand()
@@ -416,7 +416,7 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         Assert-KhatoonPoolValue $collection 'DataProtection__ApplicationName' 'KhatoonEquipment.Store.Production.v1' -Required
         $configuredConnection=Get-KhatoonPoolValue $collection 'ConnectionStrings__KhatoonEquipmentDb' -Required
         try{$appSql=[System.Data.SqlClient.SqlConnectionStringBuilder]::new($configuredConnection)}catch{Stop-KhatoonSafety 'Protected application SQL configuration is invalid.'}
-        if($appSql.DataSource -ine $SqlInstance -or $appSql.InitialCatalog -cne $Database){Stop-KhatoonSafety 'Protected app-pool connection targets a different SQL database.'}
+        if($appSql['Data Source'] -ine $SqlInstance -or $appSql['Initial Catalog'] -cne $Database){Stop-KhatoonSafety 'Protected app-pool connection targets a different SQL database.'}
         $provider=Get-KhatoonPoolValue $collection 'CustomerAuth__Provider' -Required
         if($provider -cne 'Kavenegar'){Stop-KhatoonSafety 'Existing public Kavenegar provider selection must remain exact.'}
         $otp=Get-KhatoonPoolValue $collection 'CustomerAuth__OtpSecret' -Required
