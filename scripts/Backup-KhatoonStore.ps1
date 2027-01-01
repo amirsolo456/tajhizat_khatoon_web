@@ -26,6 +26,10 @@ try {
     $server=Get-KhatoonServer $SqlInstance $fixture
     Assert-KhatoonDatabase $SqlInstance $Database $fixture
     $liveHistory=@(Get-KhatoonHistory $SqlInstance $Database $fixture)
+    $script:KhatoonStage='Capacity'
+    # Before backup, reserve space for allocated DB bytes twice: full backup + disposable restore.
+    $allocated=Get-KhatoonDatabaseFootprint $SqlInstance $Database $fixture
+    Assert-KhatoonCapacity $BackupRoot ($allocated * 2)
     $id=[Guid]::NewGuid().ToString('N')
     $stamp=[DateTime]::UtcNow.ToString('yyyyMMddTHHmmssZ',[Globalization.CultureInfo]::InvariantCulture)
     $bundleName=$Database+'_'+$stamp+'_'+$id

@@ -3,7 +3,7 @@
 param()
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
-if($env:OS -ne 'Windows_NT' -or $env:CI -ne 'true'){throw 'Only run on disposable Windows CI.'}
+if($env:OS -ne 'Windows_NT' -or $env:CI -ne 'true' -or $env:KHATOON_INTEGRATION_TEST -cne 'disposable-ci'){throw 'Only run on explicitly opted-in disposable Windows CI.'}
 $repo=Split-Path -Parent $PSScriptRoot
 . (Join-Path $repo 'scripts\KhatoonBackup.Common.ps1')
 $id=[Guid]::NewGuid().ToString('N')
@@ -128,12 +128,25 @@ UPDATE dbo.StoreBranding SET LogoReference='eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.web
     $null=Invoke-CIChild $backupScript $badArgs $false
     $badArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot','relative-path','-MediaRoot',$media,'-AllowDisposableFixture')
     $null=Invoke-CIChild $backupScript $badArgs $false
+    # An otherwise private fixture folder must still not be a release/keyring path.
+    $releaseRoot=Join-Path $root 'Releases'
+    $keyringRoot=Join-Path $root 'DataProtection'
+    New-Item -ItemType Directory -Path $releaseRoot,$keyringRoot | Out-Null
+    $badArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot',$releaseRoot,'-MediaRoot',$media,'-AllowDisposableFixture')
+    $null=Invoke-CIChild $backupScript $badArgs $false
+    $badArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot',$backups,'-MediaRoot',$keyringRoot,'-AllowDisposableFixture')
+    $null=Invoke-CIChild $backupScript $badArgs $false
+    $badArgs=@('-SqlInstance',$server,'-Database',$db,'-BackupRoot','\\localhost\C$','-MediaRoot',$media,'-AllowDisposableFixture')
+    $null=Invoke-CIChild $backupScript $badArgs $false
+    $capacityRefused=$false
+    try { Assert-KhatoonCapacity $backups ([decimal]::MaxValue / 2) } catch { $capacityRefused=$true }
+    Assert-CI $capacityRefused 'Unrealistic insufficient capacity estimate should be rejected.'
     $count=Get-CICompleteCount
     $held=Get-KhatoonMutex $backups
     try {$null=Invoke-CIChild $backupScript $backupArgs $false;$null=Assert-CIStatus 'Verified'}
     finally {Close-KhatoonMutex $held}
     Assert-CI ((Get-CICompleteCount) -eq $count) 'Concurrent attempt produced a completion marker.'
-    Write-Host 'PASS: production target, invalid path, overlap and concurrent mutex refused without altering successful backup status.'
+    Write-Host 'PASS: production target, invalid/overlapping/release/keyring/UNC paths, insufficient capacity and concurrent mutex refused without altering successful backup status.'
 
     # Source missing after capture must never create a verified bundle.
     $missing=Get-KhatoonFilePath $media 'videos/dddddddddddddddddddddddddddddddd-poster.png'

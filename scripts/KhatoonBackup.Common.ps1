@@ -44,11 +44,29 @@ function Assert-KhatoonPrivateAcl([string]$Path) {
             (([int]$rule.FileSystemRights -band $dataRights) -ne 0)) { throw 'Broad principal has content access to private backup path.' }
     }
 }
+function Get-KhatoonFixedDrive([string]$Path) {
+    $root=[IO.Path]::GetPathRoot([IO.Path]::GetFullPath($Path))
+    if([string]::IsNullOrWhiteSpace($root) -or $root -notmatch '^[A-Za-z]:\\$'){throw 'Absolute local drive required.'}
+    $drive=[IO.DriveInfo]::new($root)
+    if($drive.DriveType -ne [IO.DriveType]::Fixed -or !$drive.IsReady){throw 'Backup/media paths require a ready fixed local drive, not mapped, removable or network media.'}
+    return $drive
+}
+function Assert-KhatoonCapacity([string]$Path,[decimal]$RequiredBytes) {
+    if($RequiredBytes -lt 0){throw 'Invalid capacity estimate.'}
+    $drive=Get-KhatoonFixedDrive $Path
+    # Reserve conservative headroom; SQL service quotas or competing writes can
+    # still reduce space later, so failures remain fail-closed.
+    $margin=[decimal]67108864
+    $tenPercent=[decimal]::Ceiling($RequiredBytes / 10)
+    if($tenPercent -gt $margin){$margin=$tenPercent}
+    if([decimal]$drive.AvailableFreeSpace -lt ($RequiredBytes+$margin)){throw 'Insufficient private fixed-drive capacity for verified backup/restore.'}
+}
 function Get-KhatoonRoot([string]$Path,[bool]$Private) {
     if ($env:OS -ne 'Windows_NT') { throw 'Windows only.' }
     if ($Path -notmatch '^[A-Za-z]:\\' -or $Path.Substring(2).Contains(':') -or $Path -match '(^|[\\/])\.\.?([\\/]|$)' -or $Path -match '[\x00-\x1f*?"<>|]' -or $Path.Contains('/')) { throw 'Absolute local disk path required.' }
     $full=[IO.Path]::GetFullPath($Path).TrimEnd('\')
-    if ($full.Length -le 3 -or $full -match '(?i)(^|\\)(wwwroot|inetpub|public_html|htdocs|\.git)(\\|$)' -or $full -match '([. ]\\|[. ]$)') { throw 'Unsafe root path.' }
+    if ($full.Length -le 3 -or $full -match '(?i)(^|\\)(wwwroot|inetpub|public_html|htdocs|releases|dataprotection|\.git)(\\|$)' -or $full -match '([. ]\\|[. ]$)') { throw 'Unsafe root path.' }
+    $null=Get-KhatoonFixedDrive $full
     if (!(Test-Path -LiteralPath $full -PathType Container)) { throw 'Root must be provisioned first.' }
     Assert-KhatoonPathChain $full
     $checkout=[IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
@@ -121,6 +139,12 @@ function Assert-KhatoonDatabase([string]$SqlInstance,[string]$Database,[bool]$Fi
     $r=@(Invoke-KhatoonSql $SqlInstance 'master' $Fixture "SELECT name,state_desc FROM sys.databases WHERE name=$safe;")
     if ($r.Count -ne 1 -or $r[0].name -cne $Database -or $r[0].state_desc -ne 'ONLINE') { throw 'Exact online database not found.' }
 }
+function Get-KhatoonDatabaseFootprint([string]$SqlInstance,[string]$Database,[bool]$Fixture) {
+    # Allocated data/log bytes, not any customer-table content.
+    $rows=@(Invoke-KhatoonSql $SqlInstance $Database $Fixture "SELECT SUM(CONVERT(bigint,[size])*8192) AS AllocatedBytes,SUM(CASE WHEN [type] NOT IN (0,1) THEN 1 ELSE 0 END) AS UnsupportedFiles FROM sys.database_files;")
+    if($rows.Count -ne 1 -or $null -eq $rows[0].AllocatedBytes -or [decimal]$rows[0].AllocatedBytes -le 0 -or [int]$rows[0].UnsupportedFiles -ne 0){throw 'Unsupported source database file layout.'}
+    return [decimal]$rows[0].AllocatedBytes
+}
 function Get-KhatoonHistory([string]$SqlInstance,[string]$Database,[bool]$Fixture) {
     $h=@(Invoke-KhatoonSql $SqlInstance $Database $Fixture 'SELECT MigrationId FROM dbo.__EFMigrationsHistory ORDER BY MigrationId;' | ForEach-Object {[string]$_.MigrationId})
     if ($h.Count -lt 11 -or $h.Count -gt $script:KhatoonHistory.Count -or $h.Count -eq 14 -or ($h -join '|') -cne ($script:KhatoonHistory[0..($h.Count-1)] -join '|')) { throw 'Unreviewed or incomplete migration chain.' }
@@ -165,6 +189,18 @@ function Get-KhatoonFilePath([string]$Root,[string]$Relative) {
     return $candidate
 }
 function Copy-KhatoonMedia([string]$SourceRoot,[string]$DestinationRoot,[string[]]$References) {
+    # Plan capacity from the restored database's immutable refs before copying.
+    $required=[decimal]0
+    foreach($ref in $References) {
+        Assert-KhatoonReference $ref
+        $candidate=Get-KhatoonFilePath $SourceRoot $ref
+        if(!(Test-Path -LiteralPath $candidate -PathType Leaf)){throw 'Referenced media missing.'}
+        Assert-KhatoonPathChain $candidate
+        $length=(Get-Item -LiteralPath $candidate).Length
+        if($length -le 0){throw 'Referenced media file is empty.'}
+        $required += [decimal]$length
+    }
+    Assert-KhatoonCapacity $DestinationRoot $required
     foreach($ref in $References) {
         Assert-KhatoonReference $ref
         $source=Get-KhatoonFilePath $SourceRoot $ref
@@ -235,6 +271,13 @@ function Invoke-KhatoonRestoredEvidence([string]$SqlInstance,[bool]$Fixture,[str
     $p=ConvertTo-KhatoonLiteral $File
     $list=@(Invoke-KhatoonSql $SqlInstance 'master' $Fixture ("RESTORE FILELISTONLY FROM DISK="+$p+" WITH FILE=1;"))
     if($list.Count -lt 2 -or @($list | Where-Object {$_.Type -notin @('D','L')}).Count -gt 0 -or @($list | Where-Object {$_.Type -eq 'D'}).Count -lt 1 -or @($list | Where-Object {$_.Type -eq 'L'}).Count -lt 1) {throw 'Unsupported restore file layout.'}
+    # FILELISTONLY Size is the restore allocation in bytes, unlike compressed backup length.
+    $restoreBytes=[decimal]0
+    foreach($fileRow in $list){
+        if($null -eq $fileRow.Size -or [decimal]$fileRow.Size -le 0){throw 'Invalid restore file capacity evidence.'}
+        $restoreBytes += [decimal]$fileRow.Size
+    }
+    Assert-KhatoonCapacity $BackupRoot $restoreBytes
     $id=[Guid]::NewGuid().ToString('N')
     $verify='KhatoonEquipmentDb_BackupVerify_'+$id
     $scratch=Join-Path $BackupRoot ('verify_'+$id)
@@ -257,6 +300,7 @@ function Invoke-KhatoonRestoredEvidence([string]$SqlInstance,[bool]$Fixture,[str
         Invoke-KhatoonSql $SqlInstance 'master' $Fixture ("RESTORE DATABASE "+$q+" FROM DISK="+$p+" WITH FILE=1,CHECKSUM,RECOVERY,"+($moves -join ',')+';') -NonQuery
         Assert-KhatoonDatabase $SqlInstance $verify $Fixture
         $script:KhatoonStage='CheckDb'
+        # Reader consumes all resultsets; with NO_INFOMSGS any returned row or SQL error fails closed.
         $check=@(Invoke-KhatoonSql $SqlInstance $verify $Fixture ("DBCC CHECKDB ("+$q+") WITH NO_INFOMSGS,ALL_ERRORMSGS,TABLERESULTS;"))
         if($check.Count -ne 0){throw 'DBCC returned integrity findings.'}
         $script:KhatoonStage='RestoredReferences'
