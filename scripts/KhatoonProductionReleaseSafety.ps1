@@ -379,6 +379,11 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
             Stop-KhatoonSafety 'IIS is transitioning; wait for stable site and pool states.'
         }
         Assert-KhatoonSsl $site
+        $appInit=@($globalModules | Where-Object { [string]$_['name'] -ceq 'ApplicationInitializationModule' }).Count -eq 1
+        $warmReady=$pool.StartMode.ToString() -ceq 'AlwaysRunning' -and [bool]$app.PreloadEnabled -and $appInit
+        if(-not $warmReady){
+            Write-Warning 'Warm startup is not fully proven: owner must separately review IIS AlwaysRunning, root application preload and Application Initialization feature. No IIS settings were changed.'
+        }
         $collection=$pool.GetChildElement('environmentVariables').GetCollection()
         Assert-KhatoonPoolValue $collection 'ASPNETCORE_ENVIRONMENT' 'Production' -Required
         Assert-KhatoonPoolValue $collection 'DOTNET_ENVIRONMENT' 'Production'
@@ -424,7 +429,7 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         $sql=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
         Assert-KhatoonHistory $sql.History $History
         # Only non-secret state is returned to the calling script. Never return pool config.
-        return [pscustomobject]@{SiteState=$siteState;PoolState=$poolState;SqlIdentity=$sql;PhysicalPath=$physical;MediaPath=$media;RingPath=$ring}
+        return [pscustomobject]@{SiteState=$siteState;PoolState=$poolState;SqlIdentity=$sql;PhysicalPath=$physical;MediaPath=$media;RingPath=$ring;WarmStartupReady=[bool]$warmReady}
     }finally{$manager.Dispose()}
 }
 

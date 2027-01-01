@@ -39,6 +39,11 @@ Use the approved package MIGRATION_HISTORY.txt for the explicit history file.
 The preflight only reads configuration/metadata, SQL identity and migration
 history, and, if already running, probes local HTTPS. It never writes settings,
 changes service startup, authenticates to the storefront, sends OTP or pays.
+It checks that IIS AlwaysRunning, root application preload and installed
+Application Initialization module are already in place; missing warm-start
+configuration gives a read-only warning and blocks Apply. Review and approve
+any IIS feature/configuration installation separately; the scripts never set
+these values. Windows WAS, W3SVC and exact SQL service must run automatically.
 
     powershell.exe -NoProfile -File .\scripts\Test-KhatoonProductionPreflight.ps1 -SiteName '<actual IIS site>' -ExpectedPhysicalPath '<actual current path>' -MediaPath '<actual persistent catalog media directory>' -SqlInstance '<actual local SQL instance>' -SqlServiceName '<actual Windows SQL service>' -ExpectedHistoryPath '<approved extracted migration history marker>'
 

@@ -75,6 +75,7 @@ try{
         Write-Host 'DRY RUN ONLY: no extraction, service changes, application path switch, SQL migration, provider invocation or configuration write.'
         return
     }
+    if(-not $original.WarmStartupReady){Stop-KhatoonSafety 'IIS warm-start settings are not reviewed/ready; apply is refused until AlwaysRunning, preload and Application Initialization are confirmed separately.'}
     if(-not $priorCompatible -and -not $AcknowledgeNoCompatibleRollback){
         Stop-KhatoonSafety 'Explicit -AcknowledgeNoCompatibleRollback required when the previous app-only rollback cannot be proven.'
     }
@@ -95,7 +96,7 @@ try{
     if($runtime.runtimeOptions.tfm -cne 'net10.0'){Stop-KhatoonSafety 'Candidate runtime target is not the reviewed .NET 10 application.'}
     # Re-check all critical live state after extraction and before any shutdown.
     $again=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
-    if($again.SiteState -ne $original.SiteState -or $again.PoolState -ne $original.PoolState -or
+    if(-not $again.WarmStartupReady -or $again.SiteState -ne $original.SiteState -or $again.PoolState -ne $original.PoolState -or
        $again.SqlIdentity.Server -ine $original.SqlIdentity.Server -or $again.SqlIdentity.Machine -ine $original.SqlIdentity.Machine){
         Stop-KhatoonSafety 'Original service state or SQL identity changed during staging.'
     }
