@@ -310,7 +310,8 @@ async function browserEvidence(){
     }finally{
         ws?.close();chrome.kill();
         await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,2000);}});
-        await rm(profile,{recursive:true,force:true});
+        // Chrome child processes can finish writing after the parent exits; retry cleanup without suppressing failures.
+        await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});
     }
 }
 
