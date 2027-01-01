@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Store.Data;
+using Store.Services;
 using Store.Services.Payments;
 
 internal static class FulfillmentHttpChecks
@@ -94,6 +95,14 @@ internal static class FulfillmentHttpChecks
 
     internal static async Task RunAsync(KhatoonDbContext db,Fixture fixture,HttpClient admin,HttpClient owner,HttpClient other,HttpClient guest)
     {
+        Check(FulfillmentPresentation.OfficialTrackingUrl("پست")=="https://tracking.post.ir/"&&
+            FulfillmentPresentation.OfficialTrackingUrl("شرکت ملی پست")=="https://tracking.post.ir/"&&
+            FulfillmentPresentation.OfficialTrackingUrl("تیپاکس")=="https://tipaxco.com/tracking"&&
+            FulfillmentPresentation.OfficialTrackingUrl("TIPAX")=="https://tipaxco.com/tracking"&&
+            FulfillmentPresentation.OfficialTrackingUrl("شرکت حمل آزمایشی")==null&&
+            FulfillmentPresentation.OfficialTrackingUrl("https://example.invalid/")==null&&
+            FulfillmentPresentation.OfficialTrackingUrl("پست دیگر")==null&&
+            FulfillmentPresentation.OfficialTrackingUrl(null)==null,"only exact allowlisted carrier aliases produce official links");
         var adminUrl="/admin/orders/"+fixture.OrderId;
         var receiptUrl="/cart/order/"+fixture.Number;
         using(var response=await other.GetAsync(receiptUrl))Check(response.StatusCode==HttpStatusCode.NotFound,"foreign owner receipt hidden");
@@ -123,7 +132,7 @@ internal static class FulfillmentHttpChecks
         var first=await Page(admin,adminUrl);
         Check(first.Contains("data-fulfillment-form")&&first.Contains("ثبت شروع آماده‌سازی")&&!first.Contains(fixture.Authority),"actual administrator sees only eligible first action; no authority");
         var customer=await Page(owner,receiptUrl);
-        Check(customer.Contains("data-customer-fulfillment")&&!customer.Contains("data-fulfillment-form")&&!customer.Contains(fixture.Authority),"actual owner no fake tracking or admin controls");
+        Check(customer.Contains("data-customer-fulfillment")&&!customer.Contains("data-fulfillment-form")&&!customer.Contains(fixture.Authority)&&!customer.Contains("data-carrier-tracking-link"),"actual owner no fake tracking or admin controls");
         Dictionary<string,string> Fields(string html,string state)
             =>new(){{"operation",Field(html,"operation")},{"revision",Field(html,"revision")},{"state",state},{"confirmed","true"},{"__RequestVerificationToken",Token(html)}};
         async Task<HttpStatusCode> Post(HttpClient session,Dictionary<string,string> fields)
@@ -136,13 +145,19 @@ internal static class FulfillmentHttpChecks
         db.ChangeTracker.Clear();
         Check(await db.OrderFulfillmentEvents.CountAsync()==1,"only one packing event persisted");
         var next=await Page(admin,adminUrl);var dispatch=Fields(next,"Dispatched");
-        dispatch["carrier"]="شرکت حمل آزمایشی";dispatch["tracking"]="TRACK-1234";
+        Check(next.Contains("fulfillment-carriers")&&next.Contains("value=\"پست\"")&&next.Contains("value=\"تیپاکس\""),"admin sees editable real carrier suggestions");
+        dispatch["carrier"]="پست";dispatch["tracking"]="TRACK-1234";
         var stale=new Dictionary<string,string>(dispatch);stale["revision"]="";stale["operation"]=Guid.NewGuid().ToString();
         Check(await Post(admin,stale)==HttpStatusCode.Redirect&&await db.OrderFulfillmentEvents.CountAsync()==1,"actual stale revision rejected");
         Check(await Post(admin,dispatch)==HttpStatusCode.Redirect&&await db.OrderFulfillmentEvents.CountAsync()==2,"actual dispatch records supplied carrier/tracking");
         customer=await Page(owner,receiptUrl);
-        Check(customer.Contains("TRACK-1234")&&customer.Contains("شرکت حمل آزمایشی")&&!customer.Contains(dispatch["operation"])&&!customer.Contains(fixture.Authority),
+        Check(customer.Contains("TRACK-1234")&&customer.Contains("شرکت حمل: پست")&&!customer.Contains(dispatch["operation"])&&!customer.Contains(fixture.Authority),
             "owner sees actual recorded tracking; no internal operation or payment authority");
+        var link=Regex.Matches(customer,@"<a\b[^>]*>").Select(m=>m.Value).Single(t=>t.Contains("data-carrier-tracking-link"));
+        Check(link.Contains("href=\"https://tracking.post.ir/\"")&&link.Contains("rel=\"noopener noreferrer\"")&&
+            link.Contains("referrerpolicy=\"no-referrer\"")&&!link.Contains("TRACK-1234")&&!link.Contains(fixture.Number),
+            "actual owner link uses official static URL with no tracking number or order identifiers or referrer");
+        using(var response=await other.GetAsync(receiptUrl))Check(response.StatusCode==HttpStatusCode.NotFound,"foreign owner cannot read dispatched tracking");
         var third=await Page(admin,adminUrl);var delivered=Fields(third,"Delivered");
         Check(await Post(admin,delivered)==HttpStatusCode.Redirect&&await db.OrderFulfillmentEvents.CountAsync()==3,"actual confirmed delivery recorded");
         var final=await Page(admin,adminUrl);

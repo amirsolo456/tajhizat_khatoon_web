@@ -14,6 +14,13 @@ public sealed record AdminFulfillmentView(OrderFulfillmentView CustomerView,IRea
 
 public static class FulfillmentPresentation
 {
+    // Exact, known carrier aliases only. Keep the recorded code off outbound URLs.
+    public static string? OfficialTrackingUrl(string? carrier)=>carrier?.Trim().ToLowerInvariant() switch
+    {
+        "پست" or "شرکت ملی پست" or "پست جمهوری اسلامی ایران" => "https://tracking.post.ir/",
+        "تیپاکس" or "tipax" => "https://tipaxco.com/tracking",
+        _ => null
+    };
     public static string Label(OrderFulfillmentState state)=>state switch
     {
         OrderFulfillmentState.Packing=>"در حال آماده‌سازی",

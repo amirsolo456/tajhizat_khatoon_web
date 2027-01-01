@@ -26,14 +26,14 @@ internal static class SeoChecks
         public IFileProvider ContentRootFileProvider {get;set;}=new NullFileProvider();
     }
     private const string Origin="https://example.invalid";
-    private static StorefrontPublishing Policy(bool enabled, string environment=Environments.Production,string? origin=Origin)
+    private static StorefrontPublishing Policy(bool enabled, string? environment=null,string? origin=Origin)
     {
         var configuration=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>
         {
             ["Storefront:IndexingEnabled"]=enabled.ToString(),
             ["Storefront:CanonicalOrigin"]=origin
         }).Build();
-        return new(configuration,new TestHost{EnvironmentName=environment});
+        return new(configuration,new TestHost{EnvironmentName=environment??Environments.Production});
     }
     private static string[] Locations(string xml)
     {

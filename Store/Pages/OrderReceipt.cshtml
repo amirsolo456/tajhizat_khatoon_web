@@ -90,7 +90,15 @@
                     <li data-fulfillment-state="@step.State"><span class="customer-history-dot" aria-hidden="true"></span><div>
                         <strong>@FulfillmentPresentation.Label(step.State)</strong>
                         @if(step.Carrier is string carrier){<p>شرکت حمل: @carrier</p>}
-                        @if(step.Tracking is string trackingCode){<p>کد رهگیری: <bdi class="fulfillment-tracking">@trackingCode</bdi></p>}
+                        @if(step.Tracking is string trackingCode)
+                        {
+                            <p>کد رهگیری: <bdi class="fulfillment-tracking">@trackingCode</bdi></p>
+                            @if(step.State==OrderFulfillmentState.Dispatched&&FulfillmentPresentation.OfficialTrackingUrl(step.Carrier) is string trackingUrl)
+                            {
+                                <p><a href="@trackingUrl" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-carrier-tracking-link>پیگیری در سایت رسمی شرکت حمل</a></p>
+                                <p>کد رهگیری بالا را در سایت شرکت حمل وارد کنید؛ وضعیت مرسوله از آنجا قابل بررسی است.</p>
+                            }
+                        }
                         <time datetime="@CustomerOrderPresentation.UtcIso(step.RecordedUtc)">@CustomerOrderPresentation.LocalDate(step.RecordedUtc) (ایران)</time>
                     </div></li>
                 }

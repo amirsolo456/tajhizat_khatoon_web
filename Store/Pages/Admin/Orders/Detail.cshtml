@@ -109,8 +109,14 @@
                 <input type="hidden" name="state" value="@next"/>
                 @if(next==OrderFulfillmentState.Dispatched)
                 {
-                    <div class="admin-field"><label for="fulfillment-carrier">نام واقعی شرکت حمل</label><input id="fulfillment-carrier" name="carrier" maxlength="80" required/></div>
-                    <div class="admin-field"><label for="fulfillment-tracking">کد رهگیری واقعی مرسوله</label><input id="fulfillment-tracking" name="tracking" maxlength="80" minlength="4" dir="ltr" required/></div>
+                    <div class="admin-field"><label for="fulfillment-carrier">نام واقعی شرکت حمل</label>
+                        <input id="fulfillment-carrier" name="carrier" maxlength="80" list="fulfillment-carriers" aria-describedby="fulfillment-carrier-help" required/>
+                        <datalist id="fulfillment-carriers"><option value="پست"></option><option value="تیپاکس"></option></datalist>
+                        <small id="fulfillment-carrier-help">برای پیگیری مشتری در سایت رسمی، پست یا تیپاکس را انتخاب کنید. برای شرکت‌های دیگر نام واقعی را وارد کنید.</small>
+                    </div>
+                    <div class="admin-field"><label for="fulfillment-tracking">کد رهگیری واقعی مرسوله</label><input id="fulfillment-tracking" name="tracking" maxlength="80" minlength="4" dir="ltr" aria-describedby="fulfillment-tracking-help" required/>
+                        <small id="fulfillment-tracking-help">کد روی رسید شرکت حمل را وارد کنید، نه نشانی اینترنتی. وضعیت خودکار از شرکت حمل دریافت نمی‌شود.</small>
+                    </div>
                 }
                 <label><input type="checkbox" name="confirmed" value="true" required/> تأیید می‌کنم این مرحله در عمل انجام شده و اطلاعات آن درست است.</label>
                 <div admin-row-actions><button type="submit" class="admin-button">@FulfillmentPresentation.Action(next)</button></div>
