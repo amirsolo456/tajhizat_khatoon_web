@@ -14,8 +14,16 @@ internal static class CatalogSku
     // network/commit errors. Each retry runs a new transaction and uses a fresh code.
     internal static bool CanRetry(Exception error)
     {
-        var sql=error as SqlException ?? (error as DbUpdateException)?.InnerException as SqlException;
-        return sql is not null && sql.Errors.Cast<SqlError>().Any(x=>x.Number is 1205 or 2601 or 2627);
+        // EF Core's SQL Server execution strategy can wrap an explicit
+        // deadlock victim as InvalidOperationException, even without retries
+        // enabled. Unwrap only known EF wrappers and inspect the SQL number;
+        // never treat a generic transient/network/unknown commit as retryable.
+        while(error is DbUpdateException or InvalidOperationException)
+        {
+            if(error.InnerException is not {} inner)return false;
+            error=inner;
+        }
+        return error is SqlException sql && sql.Errors.Cast<SqlError>().Any(x=>x.Number is 1205 or 2601 or 2627);
     }
 
     internal static async Task<CatalogAdminResult> SaveAsync(Store.Data.KhatoonDbContext db,
@@ -33,6 +41,10 @@ internal static class CatalogSku
             }
             catch(DbUpdateException){return CatalogAdminResult.Reject("","ذخیره انجام نشد. اطلاعات تکراری یا تغییر همزمان را بررسی کنید.");}
             catch(SqlException){return CatalogAdminResult.Reject("","ثبت تغییرات انجام نشد. دوباره تلاش کنید.");}
+            catch(InvalidOperationException e) when(CanRetry(e))
+            {
+                return CatalogAdminResult.Reject("","ذخیره انجام نشد. اطلاعات تکراری یا تغییر همزمان را بررسی کنید.");
+            }
         }
     }
 }
