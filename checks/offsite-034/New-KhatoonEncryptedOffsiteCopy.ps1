@@ -12,7 +12,7 @@ param(
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-F0-9]{64}$')][string]$ApprovedRecipientFileSha256
 )
 $ErrorActionPreference='Stop'
-$stage='Prerequisites';$mutex=$null;$process=$null;$archive=$null
+$stage='Prerequisites';$mutex=$null;$process=$null;$tarProcess=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  if((Get-FileHash -LiteralPath $ExactBackupHelper -Algorithm SHA256).Hash -cne '9E36FBC470A91C6A109E911F5BE96F0FDA35383289017F152C615B5FAEE39754'){throw 'Exact reviewed backup helper required'}
  . $ExactBackupHelper
@@ -42,11 +42,27 @@ try {
  $bytes=[decimal]0
  foreach($entry in $entries){$bytes+=(Get-Item -LiteralPath (Get-KhatoonFilePath $bundle ([string]$entry.Path))).Length}
  Assert-KhatoonCapacity $outRoot ($bytes+64MB)
- $name=(Split-Path -Leaf $bundle)+'_'+[Guid]::NewGuid().ToString('N')+'.zip.age'
+ $name=(Split-Path -Leaf $bundle)+'_'+[Guid]::NewGuid().ToString('N')+'.tar.age'
  $final=Join-Path $outRoot $name;$partial=$final+'.partial'
  if((Test-Path -LiteralPath $partial) -or (Test-Path -LiteralPath $final)){throw 'Unique output collision'}
  $stage='EncryptStream'
- Add-Type -AssemblyName System.IO.Compression
+ $tarExe=Join-Path $env:SystemRoot 'System32\tar.exe'
+ if(!(Test-Path -LiteralPath $tarExe -PathType Leaf)){throw 'Windows system tar unavailable'}
+ Assert-KhatoonPathChain $tarExe
+ if($entries.Count -gt 2000){throw 'Too many input files for reviewed held-handle export'}
+ $names=[Collections.Generic.List[string]]::new()
+ foreach($entry in $entries){
+   $relative=[string]$entry.Path
+   if($relative -cnotmatch '^(?:manifest\.json|COMPLETE|database\.bak|media/(?:[a-f0-9]{32}(?:-thumb)?\.webp|videos/[a-f0-9]{32}(?:\.mp4|-poster\.png)))$'){throw 'Unexpected portable input filename'}
+   $source=Get-KhatoonFilePath $bundle $relative
+   Assert-KhatoonPathChain $source;Assert-KhatoonPrivateAcl $source
+   $sourceStream=[IO.File]::Open($source,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+   $held.Add($sourceStream)
+   $sha=[Security.Cryptography.SHA256]::Create()
+   try{$actual=[BitConverter]::ToString($sha.ComputeHash($sourceStream)).Replace('-','')}finally{$sha.Dispose()}
+   if($actual -cne [string]$entry.Sha256){throw 'Source digest changed'}
+   $names.Add($relative)
+ }
  $psi=[Diagnostics.ProcessStartInfo]::new()
  $psi.FileName=$AgeExe
  # Recipient is public, never the owner's private identity. No shell is invoked.
@@ -57,27 +73,25 @@ try {
  $process=[Diagnostics.Process]::Start($psi)
  if($null -eq $process){throw 'Encryption process did not start'}
  $stderr=$process.StandardError.ReadToEndAsync()
- # Nonseekable ZIP output directly into age stdin: no plaintext archive is created.
- $archive=[IO.Compression.ZipArchive]::new($process.StandardInput.BaseStream,[IO.Compression.ZipArchiveMode]::Create,$true)
- foreach($entry in $entries){
-   $relative=[string]$entry.Path;$source=Get-KhatoonFilePath $bundle $relative
-   Assert-KhatoonPathChain $source;Assert-KhatoonPrivateAcl $source
-   $sourceStream=[IO.File]::Open($source,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-   try {
-     $sha=[Security.Cryptography.SHA256]::Create()
-     try{$actual=[BitConverter]::ToString($sha.ComputeHash($sourceStream)).Replace('-','')}finally{$sha.Dispose()}
-     if($actual -cne [string]$entry.Sha256){throw 'Source digest changed'}
-     $sourceStream.Position=0
-     $zipEntry=$archive.CreateEntry($relative,[IO.Compression.CompressionLevel]::Optimal)
-     $stream=$zipEntry.Open()
-     try{$sourceStream.CopyTo($stream)}finally{$stream.Dispose()}
-   }finally{$sourceStream.Dispose()}
- }
- $archive.Dispose();$archive=$null
+ # Windows .NET Framework ZipArchive requires seeking at teardown. Use trusted
+ # system bsdtar as a binary producer instead; no plaintext archive is created.
+ $tpsi=[Diagnostics.ProcessStartInfo]::new()
+ $tpsi.FileName=$tarExe;$tpsi.Arguments='-cf - -C "'+$bundle+'" -T -'
+ $tpsi.UseShellExecute=$false;$tpsi.CreateNoWindow=$true
+ $tpsi.RedirectStandardInput=$true;$tpsi.RedirectStandardOutput=$true;$tpsi.RedirectStandardError=$true
+ $tarProcess=[Diagnostics.Process]::Start($tpsi)
+ if($null -eq $tarProcess){throw 'Archive process did not start'}
+ $tarError=$tarProcess.StandardError.ReadToEndAsync()
+ $listing=[Text.Encoding]::ASCII.GetBytes(($names -join "`n")+"`n")
+ $copy=$tarProcess.StandardOutput.BaseStream.CopyToAsync($process.StandardInput.BaseStream)
+ $tarProcess.StandardInput.BaseStream.Write($listing,0,$listing.Length)
+ $tarProcess.StandardInput.Close()
+ $copy.GetAwaiter().GetResult()
  $process.StandardInput.Close()
- if(!$process.WaitForExit(600000)){throw 'Encryption timeout'}
- $null=$stderr.GetAwaiter().GetResult()
- if($process.ExitCode -ne 0){throw 'Encryption failed'}
+ if(!$tarProcess.WaitForExit(600000) -or !$process.WaitForExit(600000)){throw 'Archive/encryption timeout'}
+ $null=$tarError.GetAwaiter().GetResult();$null=$stderr.GetAwaiter().GetResult()
+ if($tarProcess.ExitCode -ne 0 -or $process.ExitCode -ne 0){throw 'Archive/encryption failed'}
+ $tarProcess.Dispose();$tarProcess=$null
  $process.Dispose();$process=$null
  Assert-KhatoonPathChain $partial;Assert-KhatoonPrivateAcl $partial
  if((Get-Item -LiteralPath $partial).Length -le 0){throw 'Encrypted transport empty'}
@@ -96,7 +110,8 @@ try {
  Write-Error ('Offsite preparation stopped at '+$stage+'. Source backup retained; any partial encrypted output must not be used. No secret values printed.') -ErrorAction Continue
  exit 1
 } finally {
- if($null -ne $archive){try{$archive.Dispose()}catch{}}
+ foreach($h in $held){try{$h.Dispose()}catch{}}
+ if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
  if($null -ne $mutex){Close-KhatoonMutex $mutex}
 }

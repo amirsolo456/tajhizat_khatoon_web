@@ -8,7 +8,7 @@ foreach($p in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1'){
 }
 $root=Join-Path $env:RUNNER_TEMP ('KhatoonOffsiteCI-'+[Guid]::NewGuid().ToString('N'))
 $null=New-Item -ItemType Directory -Path $root
-$process=$null;$archive=$null
+$process=$null;$tarProcess=$null;$held=[Collections.Generic.List[IO.FileStream]]::new()
 try {
  $download=Join-Path $root 'age.zip'
  Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-windows-amd64.zip' -OutFile $download
@@ -23,13 +23,13 @@ try {
  if($LASTEXITCODE -ne 0 -or $recipient -cnotmatch '^age1pq1[023456789acdefghjklmnpqrstuvwxyz]{1000,4000}$'){throw 'PQ key invalid'}
  $bundle=Join-Path $root 'synthetic';$outRoot=Join-Path $root 'cipher-only';$null=New-Item -ItemType Directory $bundle,$outRoot,(Join-Path $bundle 'media')
  [IO.File]::WriteAllText((Join-Path $bundle 'database.bak'),'Synthetic only - no customer data')
- [IO.File]::WriteAllText((Join-Path $bundle 'media\photo.webp'),'Synthetic media')
+ [IO.File]::WriteAllText((Join-Path $bundle 'media\0123456789abcdef0123456789abcdef.webp'),'Synthetic media')
  [IO.File]::WriteAllText((Join-Path $bundle 'manifest.json'),'{}')
  [IO.File]::WriteAllText((Join-Path $bundle 'COMPLETE'),'Synthetic verification marker')
  $entries=@(Get-ChildItem -LiteralPath $bundle -File -Recurse | ForEach-Object {[pscustomobject]@{Path=$_.FullName.Substring($bundle.Length+1).Replace('\','/');Sha256=(Get-FileHash $_.FullName).Hash}})
  # Use actual encryption implementation, extracted solely from checked-in operator wrapper.
  # Production helper path/SQL/ACL guards are not bypassed in the wrapper itself.
- $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'New-KhatoonEncryptedOffsiteCopy.ps1'));$start=$source.IndexOf(' $psi=[Diagnostics.ProcessStartInfo]::new()');$end=$source.IndexOf(' $process.Dispose();$process=$null',$start)
+ $source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'New-KhatoonEncryptedOffsiteCopy.ps1'));$start=$source.IndexOf(' $tarExe=Join-Path');$end=$source.IndexOf(' $process.Dispose();$process=$null',$start)
  if($start -lt 0 -or $end -le $start){throw 'Exact tested source block unavailable'}
  $block=[scriptblock]::Create($source.Substring($start,$end-$start+' $process.Dispose();$process=$null'.Length))
  function Get-KhatoonFilePath($r,$rel){$p=[IO.Path]::GetFullPath((Join-Path $r $rel));if(!$p.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture escape'};return $p}
@@ -37,21 +37,20 @@ try {
  function Assert-KhatoonPrivateAcl($p){if(-not $p.StartsWith($bundle+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'Fixture path mismatch'}}
  Add-Type -AssemblyName System.IO.Compression
  Add-Type -AssemblyName System.IO.Compression.FileSystem
- $partial=Join-Path $outRoot 'synthetic.zip.age.partial';. $block
+ $partial=Join-Path $outRoot 'synthetic.tar.age.partial';. $block
  if(@(Get-ChildItem $outRoot -Force).Count -ne 1 -or !(Test-Path -LiteralPath $partial)){throw 'Unexpected plaintext output'}
  $format=((& $Inspect --json $partial) -join "`n")|ConvertFrom-Json
  if($LASTEXITCODE -ne 0 -or $format.postquantum -cne 'yes' -or $format.stanza_types[0] -cne 'mlkem768x25519'){throw 'Unexpected PQ cipher'}
- $restore=Join-Path $root 'verified-restore.zip';& $AgeExe -d -i $key -o $restore $partial
+ $restore=Join-Path $root 'verified-restore.tar';& $AgeExe -d -i $key -o $restore $partial
  if($LASTEXITCODE -ne 0){throw 'Synthetic decrypt failed'}
- $zip=[IO.Compression.ZipFile]::OpenRead($restore)
- try{
-  if($zip.Entries.Count -ne $entries.Count){throw 'ZIP entry count'}
-  foreach($entry in $entries){
-   $z=$zip.GetEntry($entry.Path);if($null -eq $z){throw 'Missing entry'}
-   $stream=$z.Open();try{$sha=[Security.Cryptography.SHA256]::Create();try{$hash=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}finally{$sha.Dispose()};if($hash -cne $entry.Sha256){throw 'Entry hash mismatch'}}finally{$stream.Dispose()}
-  }
- }finally{$zip.Dispose()}
- Write-Host 'PASS actual Windows wrapper encryption block: nonseekable ZIP through age stdin, only ciphertext on source, authenticated restore matches every entry'
+ $restoredRoot=Join-Path $root 'restored';$null=New-Item -ItemType Directory $restoredRoot
+ $tar=Join-Path $env:SystemRoot 'System32\tar.exe'
+ & $tar -xf $restore -C $restoredRoot
+ if($LASTEXITCODE -ne 0){throw 'Synthetic restore tar extraction failed'}
+ $restoredFiles=@(Get-ChildItem -LiteralPath $restoredRoot -File -Recurse)
+ if($restoredFiles.Count -ne $entries.Count){throw 'TAR entry count'}
+ foreach($entry in $entries){$f=Join-Path $restoredRoot $entry.Path;if(!(Test-Path -LiteralPath $f -PathType Leaf) -or (Get-FileHash $f).Hash -cne $entry.Sha256){throw 'Entry hash mismatch'}}
+ Write-Host 'PASS actual Windows wrapper encryption block: trusted system tar through age stdin, only ciphertext on source, authenticated restore matches every entry'
  $bad=Join-Path $root 'corrupt.age';$bits=[IO.File]::ReadAllBytes($partial);$bits[$bits.Length-20]=$bits[$bits.Length-20] -bxor 1;[IO.File]::WriteAllBytes($bad,$bits)
  $old=$ErrorActionPreference;$ErrorActionPreference='Continue';try{& $AgeExe -d -i $key -o (Join-Path $root 'rejected.zip') $bad 2>$null;$exit=$LASTEXITCODE}finally{$ErrorActionPreference=$old}
  if($exit -eq 0){throw 'Tampered ciphertext accepted'};Write-Host 'PASS tampered ciphertext refused'
@@ -68,7 +67,8 @@ try {
  Write-Host ('Synthetic failure exact type=' + $_.Exception.GetType().FullName + ' line=' + $_.InvocationInfo.ScriptLineNumber + ' message=' + $_.Exception.Message)
  throw
 }finally{
- if($null -ne $archive){try{$archive.Dispose()}catch{}}
+ foreach($h in $held){try{$h.Dispose()}catch{}}
+ if($null -ne $tarProcess){try{if(!$tarProcess.HasExited){$tarProcess.Kill();$tarProcess.WaitForExit()}}catch{};try{$tarProcess.Dispose()}catch{}}
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
  if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
 }
