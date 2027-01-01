@@ -198,7 +198,7 @@ function Assert-KhatoonFileEvidence([string]$Root,$Entry,[string]$ExpectedPath) 
         Stop-KhatoonSafety 'Backup file digest or length differs from verified manifest.'
     }
 }
-function Assert-KhatoonBackup([string]$BundlePath,[string]$Commit,[string]$SqlInstance,[string]$Database,$SqlIdentity,$History,[int]$MaximumAgeHours=24) {
+function Assert-KhatoonBackup([string]$BundlePath,[string]$Commit,[string]$SqlInstance,[string]$Database,$SqlIdentity,$History,[int]$MaximumAgeHours=24,$MinimumBackupUtc=$null) {
     $root=Assert-KhatoonOrdinaryPath $BundlePath
     if((Split-Path -Leaf $root) -match '(?i)\.partial$'){Stop-KhatoonSafety 'Partial backup bundles are not accepted.'}
     $marker=Assert-KhatoonOrdinaryPath (Join-Path $root 'COMPLETE') -Leaf
@@ -221,6 +221,9 @@ function Assert-KhatoonBackup([string]$BundlePath,[string]$Commit,[string]$SqlIn
     if($MaximumAgeHours -lt 1 -or $MaximumAgeHours -gt 24 -or $backup -gt $verified -or $verified -gt $now.AddMinutes(5) -or $backup -lt $now.AddHours(-$MaximumAgeHours)){
         Stop-KhatoonSafety 'Backup is stale or verification timestamps do not match a fresh release rehearsal.'
     }
+    if($null -ne $MinimumBackupUtc -and $backup -lt $MinimumBackupUtc){
+        Stop-KhatoonSafety 'Reconciliation-preserving release requires a backup taken after existing live payment evidence.'
+    }
     Assert-KhatoonFileEvidence $root $m.SqlBackup 'database.bak'
     $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($entry in @($m.MediaFiles)){
@@ -230,7 +233,7 @@ function Assert-KhatoonBackup([string]$BundlePath,[string]$Commit,[string]$SqlIn
         Assert-KhatoonFileEvidence $root $entry ('media/'+$ref)
     }
 }
-function Get-KhatoonSqlIdentity([string]$SqlInstance,[string]$Database,[switch]$TrustLocalSqlCertificate) {
+function Get-KhatoonSqlIdentity([string]$SqlInstance,[string]$Database,[switch]$TrustLocalSqlCertificate,[string]$ExpectedZibalMerchantVersion) {
     if([string]::IsNullOrWhiteSpace($SqlInstance) -or $SqlInstance -match '(?i)localdb' -or
        $Database -cne 'KhatoonEquipmentDb'){Stop-KhatoonSafety 'Explicit production SQL instance and exact KhatoonEquipmentDb required; LocalDB forbidden.'}
     $serverPart=($SqlInstance -replace '^(?i:tcp:)','').Split('\')[0].Split(',')[0]
@@ -260,7 +263,25 @@ function Get-KhatoonSqlIdentity([string]$SqlInstance,[string]$Database,[switch]$
             $r=$q.ExecuteReader();$history=[Collections.Generic.List[string]]::new()
             try{while($r.Read()){$history.Add($r.GetString(0))}}finally{$r.Dispose()}
             $service=if([string]::IsNullOrEmpty($instance)){'MSSQLSERVER'}else{'MSSQL$'+$instance}
-            return [pscustomobject]@{Machine=$machine;Server=$server;Service=$service;History=@($history.ToArray())}
+            $attemptCount=$null;$latestAttemptUtc=$null
+            if(-not [string]::IsNullOrEmpty($ExpectedZibalMerchantVersion)){
+                # This same-schema opt-in supports the single historical Zibal
+                # binding only. No raw order, payment or receipt data is read.
+                $version=[Guid]::ParseExact($ExpectedZibalMerchantVersion,'D')
+                $null=$q.Parameters.Add('@version',[Data.SqlDbType]::UniqueIdentifier)
+                $q.Parameters['@version'].Value=$version
+                $q.CommandText='SELECT COUNT_BIG(*),COALESCE(SUM(CONVERT(bigint,CASE WHEN Mode<>3 OR MerchantVersion IS NULL OR MerchantVersion<>@version THEN 1 ELSE 0 END)),0),COALESCE(SUM(CONVERT(bigint,CASE WHEN State IN (1,2) THEN 1 ELSE 0 END)),0),MAX(UpdatedUtc) FROM dbo.PaymentAttempts WHERE Mode IN (2,3);'
+                $r=$q.ExecuteReader()
+                try{
+                    if(-not $r.Read()){Stop-KhatoonSafety 'Cannot verify existing live payment binding and request state.'}
+                    $attemptCount=$r.GetInt64(0)
+                    if($attemptCount -lt 1 -or $r.GetInt64(1) -ne 0 -or $r.GetInt64(2) -ne 0 -or $r.IsDBNull(3)){
+                        Stop-KhatoonSafety 'Existing live payment history does not match the single reviewed Zibal binding or initiation has not drained.'
+                    }
+                    $latestAttemptUtc=[DateTimeOffset]::new([DateTime]::SpecifyKind($r.GetDateTime(3),[DateTimeKind]::Utc))
+                }finally{$r.Dispose()}
+            }
+            return [pscustomobject]@{Machine=$machine;Server=$server;Service=$service;History=@($history.ToArray());LiveAttemptCount=$attemptCount;LatestLiveAttemptUtc=$latestAttemptUtc}
         }finally{$q.Dispose()}
     }catch{
         $message=Get-KhatoonSafeError $_
@@ -296,6 +317,123 @@ function Get-KhatoonPoolValue($Collection,[string]$Name,[switch]$Required) {
 function Assert-KhatoonPoolValue($Collection,[string]$Name,[string]$Value,[switch]$Required) {
     $actual=Get-KhatoonPoolValue $Collection $Name -Required:$Required
     if(($null -ne $actual -and $actual -ine $Value) -or ($Required -and $null -eq $actual)){Stop-KhatoonSafety 'Protected production configuration is unsafe or does not match the reviewed setting.'}
+}
+function Assert-KhatoonInactivePaymentSettings($Collection) {
+    $paymentGates=@('Payments__EnableNewCheckout','Payments__EnableReconciliation','Payments__ActivationConfirmed','Payments__CallbackLoggingReviewed')
+    foreach($gate in $paymentGates){Assert-KhatoonPoolValue $collection $gate 'false'}
+    Assert-KhatoonPoolValue $collection 'Payments__Zarinpal__Mode' 'Disabled'
+    # Any additional payment configuration (merchant versions, current
+    # version, callback origin, or an unknown future gate) requires a
+    # separately reviewed activation. Enumerate names only; never output values.
+    Assert-KhatoonPoolValue $collection 'Payments__Zibal__Mode' 'Disabled'
+    Assert-KhatoonPoolValue $collection 'Payments__Provider' 'Zarinpal'
+    $knownPaymentNames=$paymentGates+@('Payments__Zarinpal__Mode','Payments__Zibal__Mode','Payments__Provider')
+    $paymentNames=@($collection | ForEach-Object {[string]$_['name']} | Where-Object {$_ -like 'Payments__*'})
+    $paymentNames+=@([Environment]::GetEnvironmentVariables('Machine').Keys | Where-Object {[string]$_ -like 'Payments__*'})
+    foreach($settingName in $paymentNames){
+        if($knownPaymentNames -inotcontains [string]$settingName){Stop-KhatoonSafety 'Unreviewed protected payment configuration exists before activation.'}
+    }
+}
+# The default inactive-payment guard is unchanged. This narrowly opted-in
+# alternative validates an already configured, IIS-only private Zibal pilot
+# with initiation OFF and reconciliation ON. Never write these settings.
+function Get-KhatoonProtectedZibalSnapshot($Collection,$MachineSettings) {
+    $values=@{}
+    foreach($key in $MachineSettings.Keys){
+        if([string]$key -match '^(?i:(?:ASPNETCORE_|DOTNET_)?Payments(?:__|:))'){
+            Stop-KhatoonSafety 'Reconciliation-preserving release requires payment configuration exclusively in the protected IIS pool.'
+        }
+    }
+    foreach($entry in $Collection){
+        $name=[string]$entry['name']
+        if($name -notmatch '^(?i:(?:ASPNETCORE_|DOTNET_)?Payments(?:__|:))'){continue}
+        if($values.ContainsKey($name)){Stop-KhatoonSafety 'Duplicate protected payment configuration.'}
+        $values[$name]=[string]$entry['value']
+    }
+    $fixed=[ordered]@{
+        'Payments__EnableNewCheckout'='false'
+        'Payments__EnableReconciliation'='true'
+        'Payments__ActivationConfirmed'='true'
+        'Payments__CallbackLoggingReviewed'='true'
+        'Payments__PublicCheckoutApproved'='false'
+        'Payments__Provider'='Zibal'
+        'Payments__Zarinpal__Mode'='Disabled'
+        'Payments__Zibal__Mode'='Live'
+        'Payments__Zibal__CallbackOrigin'=$script:KhatoonCanonical
+    }
+    $variableNames=@('Payments__Zibal__CurrentVersion','Payments__Integrity__SigningKey','Payments__Integrity__ApprovedPricingDigest',
+        'Payments__Pilot__CustomerId','Payments__Pilot__VariantId','Payments__Pilot__DeliveryMethodId','Payments__Pilot__ProductSlug')
+    $versionText=$values['Payments__Zibal__CurrentVersion']
+    $version=[Guid]::Empty
+    if([string]$versionText -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -or
+       -not [Guid]::TryParseExact([string]$versionText,'D',[ref]$version) -or $version -eq [Guid]::Empty){
+        Stop-KhatoonSafety 'Missing or invalid reviewed Zibal merchant version.'
+    }
+    $merchantName='Payments__Zibal__Merchants__'+$versionText+'__MerchantId'
+    $allowed=@($fixed.Keys)+$variableNames+@($merchantName)
+    if($values.Count -ne $allowed.Count){Stop-KhatoonSafety 'Unexpected or missing protected reconciliation configuration.'}
+    foreach($key in $values.Keys){if($allowed -cnotcontains [string]$key){Stop-KhatoonSafety 'Unreviewed protected reconciliation configuration exists.'}}
+    foreach($key in $fixed.Keys){if($values[$key] -cne [string]$fixed[$key]){Stop-KhatoonSafety 'Reconciliation-preserving release requires the reviewed disabled-initiation private pilot settings.'}}
+    foreach($key in @('Payments__Pilot__CustomerId','Payments__Pilot__VariantId','Payments__Pilot__DeliveryMethodId')){
+        $id=[long]0
+        if([string]$values[$key] -cnotmatch '^[1-9][0-9]{0,18}$' -or -not [long]::TryParse([string]$values[$key],[ref]$id) -or $id -le 0){
+            Stop-KhatoonSafety 'Invalid restricted pilot identifier.'
+        }
+    }
+    if([string]$values['Payments__Pilot__ProductSlug'] -cnotmatch '^khatoon-payment-test-[a-z0-9-]{1,79}$' -or
+       [string]$values['Payments__Integrity__ApprovedPricingDigest'] -cnotmatch '^[0-9A-F]{64}$'){
+        Stop-KhatoonSafety 'Invalid private pilot slug or reviewed pricing digest.'
+    }
+    $merchant=[string]$values[$merchantName]
+    if($merchant -cnotmatch '^[A-Za-z0-9_-]{16,128}$' -or $merchant -ieq 'zibal'){Stop-KhatoonSafety 'Invalid protected live merchant binding.'}
+    $sha=[Security.Cryptography.SHA256]::Create()
+    $merchantBytes=$null;$derivedBytes=$null;$signingBytes=$null;$fingerprintBytes=$null
+    try{
+        $merchantBytes=[Text.Encoding]::UTF8.GetBytes('Khatoon.Zibal.Live.Merchant.v1|'+$merchant)
+        $derivedBytes=$sha.ComputeHash($merchantBytes)
+        $derived=[Guid]::new([byte[]]$derivedBytes[0..15])
+        if($derived -ne $version){Stop-KhatoonSafety 'Protected live merchant binding does not match its stored version.'}
+        try{$signingBytes=[Convert]::FromBase64String([string]$values['Payments__Integrity__SigningKey'])}catch{Stop-KhatoonSafety 'Invalid protected integrity key.'}
+        if($signingBytes.Length -ne 32 -or @($signingBytes | Where-Object {$_ -ne 0}).Count -eq 0){Stop-KhatoonSafety 'Invalid protected integrity key.'}
+        # Unambiguous length-framed encoding; the fingerprint remains in memory
+        # only and must never be written to logs, release evidence or output.
+        $frame=[Text.StringBuilder]::new()
+        foreach($key in ($allowed | Sort-Object)){
+            $value=[string]$values[$key]
+            $null=$frame.Append($key.Length).Append(':').Append($key).Append($value.Length).Append(':').Append($value)
+        }
+        $fingerprintBytes=[Text.Encoding]::UTF8.GetBytes($frame.ToString())
+        $fingerprint=[Convert]::ToBase64String($sha.ComputeHash($fingerprintBytes))
+        return [pscustomobject]@{Version=$versionText;Fingerprint=$fingerprint}
+    }finally{
+        if($null -ne $merchantBytes){[Array]::Clear($merchantBytes,0,$merchantBytes.Length)}
+        if($null -ne $derivedBytes){[Array]::Clear($derivedBytes,0,$derivedBytes.Length)}
+        if($null -ne $signingBytes){[Array]::Clear($signingBytes,0,$signingBytes.Length)}
+        if($null -ne $fingerprintBytes){[Array]::Clear($fingerprintBytes,0,$fingerprintBytes.Length)}
+        $values.Clear();$sha.Dispose()
+    }
+}
+function Get-KhatoonReviewedZibalSnapshot($Pool,$Site) {
+    try{
+        $flags=$Site.LogFile.LogExtFileFlags
+        if($null -eq $flags -or $flags.ToString() -match 'UriQuery|Referer' -or $Site.TraceFailedRequestsLogging.Enabled -ne $false){
+            Stop-KhatoonSafety 'Callback and reference logging are not in the reviewed safe state.'
+        }
+        $snapshot=Get-KhatoonProtectedZibalSnapshot ($Pool.GetChildElement('environmentVariables').GetCollection()) ([Environment]::GetEnvironmentVariables('Machine'))
+        return [pscustomobject]@{Version=$snapshot.Version;Fingerprint=$snapshot.Fingerprint;LogFlags=$flags.ToString()}
+    }catch{throw (Get-KhatoonSafeError $_)}
+}
+function Assert-KhatoonZibalSnapshotUnchanged($Expected,$Actual) {
+    if($null -eq $Expected -or $null -eq $Actual -or $Expected.Version -cne $Actual.Version -or
+       $Expected.Fingerprint -cne $Actual.Fingerprint -or $Expected.LogFlags -cne $Actual.LogFlags){
+        Stop-KhatoonSafety 'Protected reconciliation settings or callback logging changed; refuse release or restart.'
+    }
+}
+function Assert-KhatoonReconciliationStateUnchanged($Original,$Observed) {
+    Assert-KhatoonZibalSnapshotUnchanged $Original.PaymentSnapshot $Observed.PaymentSnapshot
+    if($null -eq $Original.SqlIdentity.LiveAttemptCount -or $Original.SqlIdentity.LiveAttemptCount -ne $Observed.SqlIdentity.LiveAttemptCount){
+        Stop-KhatoonSafety 'Live payment attempt count changed during initiation-disabled maintenance.'
+    }
 }
 function Read-KhatoonWebXml([string]$Path) {
     $safe=Assert-KhatoonOrdinaryPath $Path -Leaf
@@ -388,7 +526,7 @@ function Test-KhatoonSqlSourceMatch([string]$Configured,[string]$Operator) {
     if($Operator -notmatch '^\.\\[A-Za-z0-9_]{1,16}$'){return $false}
     return ($Configured -ieq ('lpc:'+$Operator))
 }
-function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[string]$MediaPath,[string]$SqlInstance,[string]$SqlServiceName,[string]$Database,$History,[switch]$TrustLocalSqlCertificate) {
+function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[string]$MediaPath,[string]$SqlInstance,[string]$SqlServiceName,[string]$Database,$History,[switch]$TrustLocalSqlCertificate,[switch]$PreserveZibalReconciliation) {
     Assert-KhatoonAdmin
     if([string]::IsNullOrWhiteSpace($SiteName) -or $SiteName -match '[\x00-\x1f*?\[\]\\/]'){Stop-KhatoonSafety 'Explicit existing IIS site name required.'}
     $root=Assert-KhatoonOrdinaryPath $script:KhatoonRoot
@@ -458,19 +596,11 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         $testRecipient=Get-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__TestRecipient'
         if(-not [string]::IsNullOrEmpty($testRecipient)){Stop-KhatoonSafety 'Public Kavenegar must not retain a test-recipient restriction.'}
         Assert-KhatoonPoolValue $collection 'Storefront__IndexingEnabled' 'false'
-        $paymentGates=@('Payments__EnableNewCheckout','Payments__EnableReconciliation','Payments__ActivationConfirmed','Payments__CallbackLoggingReviewed')
-        foreach($gate in $paymentGates){Assert-KhatoonPoolValue $collection $gate 'false'}
-        Assert-KhatoonPoolValue $collection 'Payments__Zarinpal__Mode' 'Disabled'
-        # Any additional payment configuration (merchant versions, current
-        # version, callback origin, or an unknown future gate) requires a
-        # separately reviewed activation. Enumerate names only; never output values.
-        Assert-KhatoonPoolValue $collection 'Payments__Zibal__Mode' 'Disabled'
-        Assert-KhatoonPoolValue $collection 'Payments__Provider' 'Zarinpal'
-        $knownPaymentNames=$paymentGates+@('Payments__Zarinpal__Mode','Payments__Zibal__Mode','Payments__Provider')
-        $paymentNames=@($collection | ForEach-Object {[string]$_['name']} | Where-Object {$_ -like 'Payments__*'})
-        $paymentNames+=@([Environment]::GetEnvironmentVariables('Machine').Keys | Where-Object {[string]$_ -like 'Payments__*'})
-        foreach($settingName in $paymentNames){
-            if($knownPaymentNames -inotcontains [string]$settingName){Stop-KhatoonSafety 'Unreviewed protected payment configuration exists before activation.'}
+        $paymentSnapshot=$null
+        if($PreserveZibalReconciliation){
+            $paymentSnapshot=Get-KhatoonReviewedZibalSnapshot $pool $site
+        }else{
+            Assert-KhatoonInactivePaymentSettings $collection
         }
         Assert-KhatoonSimpleWebConfig (Read-KhatoonWebXml (Join-Path $physical 'web.config'))
         Assert-KhatoonAppSettings $physical
@@ -478,10 +608,11 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         $effective=$manager.GetWebConfiguration($SiteName).GetSection('system.webServer/aspNetCore').GetChildElement('environmentVariables').GetCollection()
         if($effective.Count -ne 0){Stop-KhatoonSafety 'Effective site-local environment overrides exist; review manually before replacing application files.'}
         $siteState=$site.State.ToString();$poolState=$pool.State.ToString()
-        $sql=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
+        $version=if($PreserveZibalReconciliation){$paymentSnapshot.Version}else{''}
+        $sql=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -ExpectedZibalMerchantVersion $version
         Assert-KhatoonHistory $sql.History $History
-        # Only non-secret state is returned to the calling script. Never return pool config.
-        return [pscustomobject]@{SiteState=$siteState;PoolState=$poolState;SqlIdentity=$sql;PhysicalPath=$physical;MediaPath=$media;RingPath=$ring;WarmStartupReady=[bool]$warmReady}
+        # Return only operational metadata and an in-memory reconciliation fingerprint to the calling script; never return pool values.
+        return [pscustomobject]@{SiteState=$siteState;PoolState=$poolState;SqlIdentity=$sql;PhysicalPath=$physical;MediaPath=$media;RingPath=$ring;WarmStartupReady=[bool]$warmReady;PaymentSnapshot=$paymentSnapshot}
     }finally{$manager.Dispose()}
 }
 
@@ -613,7 +744,7 @@ function Stop-KhatoonIis([string]$SiteName) {
     if($s.Pool -ne 'Stopped'){$null=Stop-WebAppPool -Name $script:KhatoonPool -ErrorAction Stop}
     Wait-KhatoonIisState $SiteName 'Stopped' 'Stopped'
 }
-function Set-KhatoonIisPath([string]$SiteName,[string]$ExpectedOldPath,[string]$NewPath) {
+function Set-KhatoonIisPath([string]$SiteName,[string]$ExpectedOldPath,[string]$NewPath,$ExpectedPaymentSnapshot=$null) {
     $candidate=Assert-KhatoonOrdinaryPath $NewPath
     $m=Get-KhatoonIisManager
     try{
@@ -629,6 +760,7 @@ function Set-KhatoonIisPath([string]$SiteName,[string]$ExpectedOldPath,[string]$
         foreach($s in $m.Sites){foreach($a in $s.Applications){if($a.ApplicationPoolName -ieq $script:KhatoonPool){$users++}}}
         if($users -ne 1){Stop-KhatoonSafety 'IIS pool became shared during release.'}
         if($site.State.ToString() -ne 'Stopped' -or $pool.State.ToString() -ne 'Stopped' -or (Get-KhatoonPoolWorkerCount $pool) -ne 0){Stop-KhatoonSafety 'IIS stopped state or zero worker count changed immediately before path switch.'}
+        if($null -ne $ExpectedPaymentSnapshot){Assert-KhatoonZibalSnapshotUnchanged $ExpectedPaymentSnapshot (Get-KhatoonReviewedZibalSnapshot $pool $site)}
         $vdir.PhysicalPath=$candidate
         $m.CommitChanges()
     }finally{$m.Dispose()}

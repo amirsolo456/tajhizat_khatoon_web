@@ -16,6 +16,7 @@ param(
     [switch]$TrustLocalSqlCertificate,
     [switch]$ConfirmCiSucceeded,
     [switch]$AcknowledgeNoCompatibleRollback,
+    [switch]$PreserveZibalReconciliation,
     [switch]$Apply
 )
 $ErrorActionPreference='Stop'
@@ -34,9 +35,13 @@ try{
     $commit=$VerifiedCommit.ToLowerInvariant()
     $verifiedArchive=Open-KhatoonVerifiedArchive $ArchivePath $ExpectedArchiveSha256 $commit
     $history=@($verifiedArchive.History)
+    if($PreserveZibalReconciliation){
+        Assert-KhatoonHistory $history $script:KhatoonExpectedHistory
+        $MaximumBackupAgeHours=1
+    }
     Assert-KhatoonLocalHealthIp $HealthIp
     $null=Get-Command curl.exe -CommandType Application -ErrorAction Stop
-    $original=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
+    $original=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation:$PreserveZibalReconciliation
     if($original.SiteState -eq 'Started' -and $original.PoolState -ne 'Started'){
         Stop-KhatoonSafety 'Existing site is started while its app pool is stopped. Review this inconsistent state manually.'
     }
@@ -59,8 +64,15 @@ try{
     Assert-KhatoonSeparate $archive $original.MediaPath
     Assert-KhatoonSeparate $archive $original.RingPath
     if(Test-Path -LiteralPath $release){Stop-KhatoonSafety 'Commit release directory already exists. Never overwrite, wipe or silently reuse staging.'}
-    Assert-KhatoonBackup $backup $commit $SqlInstance $Database $original.SqlIdentity $history $MaximumBackupAgeHours
+    Assert-KhatoonBackup $backup $commit $SqlInstance $Database $original.SqlIdentity $history $MaximumBackupAgeHours -MinimumBackupUtc $original.SqlIdentity.LatestLiveAttemptUtc
     $priorCompatible=Test-KhatoonPreviousCompatibility $original.PhysicalPath $history
+    if($PreserveZibalReconciliation){
+        if($AcknowledgeNoCompatibleRollback -or -not $priorCompatible){Stop-KhatoonSafety 'Reconciliation-preserving release requires a verified compatible rollback with no exception.'}
+        if($original.SiteState -ne 'Started' -or $original.PoolState -ne 'Started' -or -not (Test-KhatoonHttps $HealthIp -RequireReady)){
+            Stop-KhatoonSafety 'Reconciliation-preserving release requires the current healthy running application.'
+        }
+        Write-Host 'PASS: initiation disabled; reconciliation, historical Zibal binding and protected pilot configuration reviewed for preservation.'
+    }
     if($original.SiteState -eq 'Started' -and $original.PoolState -eq 'Started'){
         if(-not (Test-KhatoonHttps $HealthIp)){Stop-KhatoonSafety 'Existing canonical HTTPS baseline is unhealthy; resolve it before switching.'}
     }
@@ -95,19 +107,28 @@ try{
     $runtime=Read-KhatoonBoundedJson (Join-Path $newPath 'Store.runtimeconfig.json') 1048576
     if($runtime.runtimeOptions.tfm -cne 'net10.0'){Stop-KhatoonSafety 'Candidate runtime target is not the reviewed .NET 10 application.'}
     # Re-check all critical live state after extraction and before any shutdown.
-    $again=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
+    $again=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation:$PreserveZibalReconciliation
     if(-not $again.WarmStartupReady -or $again.SiteState -ne $original.SiteState -or $again.PoolState -ne $original.PoolState -or
        $again.SqlIdentity.Server -ine $original.SqlIdentity.Server -or $again.SqlIdentity.Machine -ine $original.SqlIdentity.Machine){
         Stop-KhatoonSafety 'Original service state or SQL identity changed during staging.'
     }
-    Assert-KhatoonBackup $backup $commit $SqlInstance $Database $again.SqlIdentity $history $MaximumBackupAgeHours
+    if($PreserveZibalReconciliation){Assert-KhatoonReconciliationStateUnchanged $original $again}
+    Assert-KhatoonBackup $backup $commit $SqlInstance $Database $again.SqlIdentity $history $MaximumBackupAgeHours -MinimumBackupUtc $again.SqlIdentity.LatestLiveAttemptUtc
     $maintenanceStarted=$true
     Stop-KhatoonIis $SiteName
     # No migration while stopped: verify exact history again after full stop.
     $stoppedSql=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
     if($stoppedSql.Server -ine $original.SqlIdentity.Server -or $stoppedSql.Machine -ine $original.SqlIdentity.Machine){Stop-KhatoonSafety 'SQL identity changed after shutdown.'}
     Assert-KhatoonHistory $stoppedSql.History $history
-    Set-KhatoonIisPath $SiteName $original.PhysicalPath $newPath
+    if($PreserveZibalReconciliation){
+        $stopped=Get-KhatoonPreflight $SiteName $original.PhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+        Assert-KhatoonReconciliationStateUnchanged $original $stopped
+        Set-KhatoonIisPath $SiteName $original.PhysicalPath $newPath $original.PaymentSnapshot
+        $candidate=Get-KhatoonPreflight $SiteName $newPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+        Assert-KhatoonReconciliationStateUnchanged $original $candidate
+    }else{
+        Set-KhatoonIisPath $SiteName $original.PhysicalPath $newPath
+    }
     Restore-KhatoonIisStates $SiteName $original.SiteState $original.PoolState
     if($original.SiteState -eq 'Started' -and $original.PoolState -eq 'Started'){
         if(-not (Test-KhatoonHttps $HealthIp -RequireReady)){Stop-KhatoonSafety 'New release generic readiness or canonical HTTPS/admin guard failed.'}
@@ -117,6 +138,11 @@ try{
         $running=Get-KhatoonIisState $SiteName
         if($running.Site -ne 'Started' -or $running.Pool -ne 'Started' -or -not (Test-KhatoonSamePath $running.Path $newPath)){
             Stop-KhatoonSafety 'Final website/pool/path verification failed.'
+        }
+        if($PreserveZibalReconciliation){
+            $final=Get-KhatoonPreflight $SiteName $newPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+            Assert-KhatoonReconciliationStateUnchanged $original $final
+            Write-Host 'PASS: existing reconciliation, disabled initiation, historical merchant version, callback logging and protected configuration unchanged.'
         }
         Write-KhatoonReleaseEvidence $release $commit $history $ExpectedArchiveSha256 $VerifiedCiRunId
         Write-Host 'PASS: versioned application switched; generic readiness and canonical HTTPS/admin guard passed; exact SQL history rechecked.'
@@ -144,7 +170,16 @@ try{
                     if(-not $priorCompatible -or -not (Test-KhatoonPreviousCompatibility $original.PhysicalPath $history)){
                         Stop-KhatoonSafety 'The old application is not proven compatible with the current exact SQL schema; do not restart it.'
                     }
+                    if($PreserveZibalReconciliation){
+                        $recovery=Get-KhatoonPreflight $SiteName $original.PhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+                        Assert-KhatoonReconciliationStateUnchanged $original $recovery
+                    }
                     Restore-KhatoonIisStates $SiteName $original.SiteState $original.PoolState
+                    if($PreserveZibalReconciliation){
+                        $restored=Get-KhatoonPreflight $SiteName $original.PhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+                        Assert-KhatoonReconciliationStateUnchanged $original $restored
+                        if(-not (Test-KhatoonHttps $HealthIp -RequireReady)){Stop-KhatoonSafety 'Original reconciliation-capable app did not regain readiness.'}
+                    }
                     Write-Warning 'Release did not change the original application path; proven compatible original site and pool states restored.'
                 }
             }elseif(Test-KhatoonSamePath $observed.Path $newPath){
@@ -155,11 +190,22 @@ try{
                 if(-not $priorCompatible -or -not (Test-KhatoonPreviousCompatibility $original.PhysicalPath $history)){
                     Stop-KhatoonSafety 'Prior release schema compatibility or integrity is not proven.'
                 }
-                Set-KhatoonIisPath $SiteName $newPath $original.PhysicalPath
+                if($PreserveZibalReconciliation){
+                    $recovery=Get-KhatoonPreflight $SiteName $newPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+                    Assert-KhatoonReconciliationStateUnchanged $original $recovery
+                    Set-KhatoonIisPath $SiteName $newPath $original.PhysicalPath $original.PaymentSnapshot
+                    $rollback=Get-KhatoonPreflight $SiteName $original.PhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+                    Assert-KhatoonReconciliationStateUnchanged $original $rollback
+                }else{Set-KhatoonIisPath $SiteName $newPath $original.PhysicalPath}
                 Restore-KhatoonIisStates $SiteName $original.SiteState $original.PoolState
                 if($original.SiteState -eq 'Started' -and $original.PoolState -eq 'Started' -and -not (Test-KhatoonHttps $HealthIp)){
                     Stop-KhatoonIis $SiteName
                     Stop-KhatoonSafety 'Previous compatible release did not recover its canonical HTTPS baseline.'
+                }
+                if($PreserveZibalReconciliation){
+                    $restored=Get-KhatoonPreflight $SiteName $original.PhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation
+                    Assert-KhatoonReconciliationStateUnchanged $original $restored
+                    if(-not (Test-KhatoonHttps $HealthIp -RequireReady)){Stop-KhatoonSafety 'Previous reconciliation-capable app did not regain readiness.'}
                 }
                 Write-Warning 'Previous compatible application path and original states restored. Database was not restored.'
             }else{

@@ -87,3 +87,41 @@ No backup restore, migration, key reset, DNS/TLS change, payment activation,
 credential copying or OTP is performed. Retain all releases/backups for
 independently authorized recovery. The disposable guard test rejects unreadable or outstanding worker evidence, but no provider, production IIS or real database
 has been exercised by the disposable guard tests.
+
+## Same-schema application release while reconciling an existing Zibal pilot
+
+The default guard still requires inactive payment configuration. Only when
+there is an already configured restricted Zibal pilot with existing live
+payment evidence, the reviewed **reconciliation-only** release can explicitly
+use `-PreserveZibalReconciliation` on both preflight and deploy. First disable
+**new checkout only** in the existing protected IIS app-pool settings; let
+IIS reload/drain the old initiation-enabled worker and independently confirm
+canonical readiness. Keep reconciliation, all merchant versions, the integrity
+key, and the previous release intact. Never disable reconciliation or reset a
+key to satisfy the default inactive-payment guard.
+
+This opt-in requires initiation false, reconciliation true, public checkout
+false, current Zibal Live and other provider Disabled, the exact canonical
+callback, reviewed callback/referrer logging, all explicit private pilot
+bindings and a valid reviewed price digest/signing key. The only supported
+shape is one current Zibal merchant version exactly matching all existing live
+attempts; unknown settings, machine-level overrides, missing/mismatched
+bindings and any still-created/requesting attempt are refused. No migration
+or gateway call is triggered by the release script. Existing reconciliation
+workers may continue their normal work outside the brief app-path shutdown.
+No payment or signing configuration is written, copied, reset, echoed, or
+stored in the release evidence. An in-memory fingerprint and existing live
+attempt count are compared before shutdown, while stopped, immediately before
+path changes, after startup and on the rollback path. A changed setting,
+logging flag or attempt count blocks continuation rather than bypassing safety.
+
+For this mode only, a restored-copy verified backup assigned to the exact
+candidate commit is required within one hour and must postdate the latest
+existing live payment attempt update. Current live application readiness and
+verified compatible old-path evidence are mandatory; the
+`-AcknowledgeNoCompatibleRollback` exception is forbidden. Verify the exact
+old release against its genuine CI artifact/evidence; do not manufacture
+local evidence. The target artifact must have the exact unchanged reviewed
+schema and CI attestation. Dry-run first; use `-Apply` only after review as
+above. Keep new checkout false after the app path is switched. Reopening a
+restricted pilot is a separately reviewed action, not part of this script.

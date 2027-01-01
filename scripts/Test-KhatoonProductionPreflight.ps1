@@ -8,7 +8,8 @@ param(
     [string]$Database='KhatoonEquipmentDb',
     [Parameter(Mandatory=$true)][string]$ExpectedHistoryPath,
     [string]$HealthIp='127.0.0.1',
-    [switch]$TrustLocalSqlCertificate
+    [switch]$TrustLocalSqlCertificate,
+    [switch]$PreserveZibalReconciliation
 )
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'KhatoonProductionReleaseSafety.ps1')
@@ -16,8 +17,15 @@ try{
     $historyFile=Assert-KhatoonOrdinaryPath $ExpectedHistoryPath -Leaf
     if((Get-Item -LiteralPath $historyFile).Length -gt 65536){Stop-KhatoonSafety 'Expected migration history marker is oversized.'}
     $history=@(Read-KhatoonHistoryText (Get-Content -LiteralPath $historyFile -Raw -Encoding UTF8))
+    if($PreserveZibalReconciliation){Assert-KhatoonHistory $history $script:KhatoonExpectedHistory}
     Assert-KhatoonLocalHealthIp $HealthIp
-    $state=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
+    $state=Get-KhatoonPreflight $SiteName $ExpectedPhysicalPath $MediaPath $SqlInstance $SqlServiceName $Database $history -TrustLocalSqlCertificate:$TrustLocalSqlCertificate -PreserveZibalReconciliation:$PreserveZibalReconciliation
+    if($PreserveZibalReconciliation){
+        if($state.SiteState -ne 'Started' -or $state.PoolState -ne 'Started' -or -not (Test-KhatoonPreviousCompatibility $state.PhysicalPath $history) -or -not (Test-KhatoonHttps $HealthIp -RequireReady)){
+            Stop-KhatoonSafety 'Reconciliation-preserving release requires the healthy current app and verified compatible rollback evidence.'
+        }
+        Write-Host 'PASS: reconciliation-only protected configuration and historical Zibal binding, no new initiation; current compatible rollback evidence matches.'
+    }
     if($state.SiteState -eq 'Started' -and $state.PoolState -eq 'Started'){
         if(-not (Test-KhatoonHttps $HealthIp)){Stop-KhatoonSafety 'Current canonical HTTPS storefront or anonymous admin guard failed.'}
         Write-Host 'PASS: existing storefront HTTPS and anonymous admin guard.'

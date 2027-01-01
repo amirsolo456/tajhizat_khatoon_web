@@ -94,6 +94,83 @@ try{
         if(Test-KhatoonSqlSourceMatch $bad '.\SQLEXPRESS'){throw 'Unexpected SQL alias accepted.'}
     }
     Write-Host 'PASS: preserve exact shared-memory SQL source; only explicit same local named-instance prefix equivalent.'
+    # Synthetic payment config only: no production credentials, IIS or SQL.
+    function ToMockPool($Map) {
+        return @($Map.GetEnumerator() | ForEach-Object {@{name=[string]$_.Key;value=[string]$_.Value}})
+    }
+    $fakeMerchant='synthetic_zibal_merchant_only'
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try{$hash=$sha.ComputeHash([Text.Encoding]::UTF8.GetBytes('Khatoon.Zibal.Live.Merchant.v1|'+$fakeMerchant))}
+    finally{$sha.Dispose()}
+    $version=([Guid]::new([byte[]]$hash[0..15])).ToString('D')
+    $merchantName='Payments__Zibal__Merchants__'+$version+'__MerchantId'
+    $payment=@{
+        'Payments__EnableNewCheckout'='false';'Payments__EnableReconciliation'='true'
+        'Payments__ActivationConfirmed'='true';'Payments__CallbackLoggingReviewed'='true'
+        'Payments__PublicCheckoutApproved'='false';'Payments__Provider'='Zibal'
+        'Payments__Zarinpal__Mode'='Disabled';'Payments__Zibal__Mode'='Live'
+        'Payments__Zibal__CallbackOrigin'='https://ariadamkhatoon.com'
+        'Payments__Zibal__CurrentVersion'=$version
+        'Payments__Integrity__SigningKey'=[Convert]::ToBase64String([byte[]](1..32))
+        'Payments__Integrity__ApprovedPricingDigest'=('A'*64)
+        'Payments__Pilot__CustomerId'='1';'Payments__Pilot__VariantId'='10'
+        'Payments__Pilot__DeliveryMethodId'='1'
+        'Payments__Pilot__ProductSlug'='khatoon-payment-test-'+('a'*32)
+    }
+    $payment[$merchantName]=$fakeMerchant
+    $poolFixture=@(ToMockPool $payment)
+    $snapshot=Get-KhatoonProtectedZibalSnapshot $poolFixture @{}
+    if($snapshot.Version -cne $version -or [string]::IsNullOrWhiteSpace($snapshot.Fingerprint)){throw 'Expected synthetic reconciliation configuration.'}
+    $defaultPayment=@{'Payments__EnableNewCheckout'='false';'Payments__EnableReconciliation'='false';'Payments__ActivationConfirmed'='false'
+        'Payments__CallbackLoggingReviewed'='false';'Payments__Zarinpal__Mode'='Disabled';'Payments__Zibal__Mode'='Disabled';'Payments__Provider'='Zarinpal'}
+    Assert-KhatoonInactivePaymentSettings (ToMockPool $defaultPayment)
+    Reject 'legacy default still refuses active protected payments' { Assert-KhatoonInactivePaymentSettings $poolFixture }
+    foreach($change in @(
+        @{Key='Payments__EnableNewCheckout';Value='true'},
+        @{Key='Payments__EnableReconciliation';Value='false'},
+        @{Key='Payments__PublicCheckoutApproved';Value='true'},
+        @{Key='Payments__Zarinpal__Mode';Value='Live'},
+        @{Key='Payments__CallbackLoggingReviewed';Value='false'},
+        @{Key='Payments__Pilot__CustomerId';Value='0'},
+        @{Key='Payments__Integrity__SigningKey';Value=[Convert]::ToBase64String([byte[]]::new(32))},
+        @{Key=$merchantName;Value='synthetic_other_merchant_never_used'})){
+        $bad=$payment.Clone();$bad[$change.Key]=$change.Value
+        Reject 'unsafe reconciliation configuration' {$null=Get-KhatoonProtectedZibalSnapshot (ToMockPool $bad) @{}}
+    }
+    $bad=$payment.Clone();$bad.Remove('Payments__PublicCheckoutApproved')
+    Reject 'missing explicit public-checkout gate' {$null=Get-KhatoonProtectedZibalSnapshot (ToMockPool $bad) @{}}
+    $bad=$payment.Clone();$bad['Payments__Unexpected']='false'
+    Reject 'unreviewed configuration key' {$null=Get-KhatoonProtectedZibalSnapshot (ToMockPool $bad) @{}}
+    Reject 'duplicate payment setting' {$null=Get-KhatoonProtectedZibalSnapshot ($poolFixture+@(@{name='payments__enablenewcheckout';value='false'})) @{}}
+    Reject 'machine payment override' {$null=Get-KhatoonProtectedZibalSnapshot $poolFixture @{'Payments__EnableNewCheckout'='false'}}
+    Reject 'prefixed machine payment override' {$null=Get-KhatoonProtectedZibalSnapshot $poolFixture @{'DOTNET_Payments:EnableNewCheckout'='false'}}
+    $poolCfg=[pscustomobject]@{Entries=$poolFixture}
+    $poolCfg | Add-Member ScriptMethod GetCollection {return ,$this.Entries}
+    $mockPool=[pscustomobject]@{Config=$poolCfg}
+    $mockPool | Add-Member ScriptMethod GetChildElement {param($key) if($key -cne 'environmentVariables'){throw 'wrong mock collection'};return $this.Config}
+    $mockSite=[pscustomobject]@{LogFile=[pscustomobject]@{LogExtFileFlags='Date, Time, UriStem'};TraceFailedRequestsLogging=[pscustomobject]@{Enabled=$false}}
+    $reviewed=Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite
+    Assert-KhatoonZibalSnapshotUnchanged $reviewed (Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite)
+    $mockSite.LogFile.LogExtFileFlags='Date, Time, UriStem, UriQuery'
+    Reject 'callback query logging' {$null=Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite}
+    $mockSite.LogFile.LogExtFileFlags='Date, Time, UriStem, Referer'
+    Reject 'reference logging' {$null=Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite}
+    $mockSite.LogFile.LogExtFileFlags='Date, Time, UriStem'
+    $mockSite.TraceFailedRequestsLogging.Enabled=$true
+    Reject 'failed request tracing' {$null=Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite}
+    $mockSite.TraceFailedRequestsLogging.Enabled=$false
+    $changed=$payment.Clone()
+    $changed['Payments__Integrity__SigningKey']=[Convert]::ToBase64String([byte[]](2..33))
+    $poolCfg.Entries=@(ToMockPool $changed)
+    $rotated=Get-KhatoonReviewedZibalSnapshot $mockPool $mockSite
+    Reject 'protected signing key changed in staging' {Assert-KhatoonZibalSnapshotUnchanged $reviewed $rotated}
+    $poolCfg.Entries=$poolFixture
+    $original=[pscustomobject]@{PaymentSnapshot=$reviewed;SqlIdentity=[pscustomobject]@{LiveAttemptCount=[long]1}}
+    $observed=[pscustomobject]@{PaymentSnapshot=$reviewed;SqlIdentity=[pscustomobject]@{LiveAttemptCount=[long]1}}
+    Assert-KhatoonReconciliationStateUnchanged $original $observed
+    $observed.SqlIdentity.LiveAttemptCount=[long]2
+    Reject 'new live attempt during maintenance' {Assert-KhatoonReconciliationStateUnchanged $original $observed}
+    Write-Host 'PASS: explicit private Zibal reconciliation-only configuration and immutable configuration fingerprint; default denial, initiation/public gate, merchant binding, key changes, logging, duplicates, unknown settings and machine overrides guarded.'
     $valid=MockZip 'valid' ''
     $opened=Open-KhatoonVerifiedArchive $valid (Get-KhatoonHash $valid) $commit
     try{Assert-KhatoonHistory $opened.History $history}finally{$opened.Archive.Dispose();$opened.Stream.Dispose()}
@@ -137,6 +214,8 @@ try{
     }
     SaveMockManifest
     Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' $id $history 24
+    Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' $id $history 1 -MinimumBackupUtc ([DateTimeOffset]::UtcNow.AddMinutes(-3))
+    Reject 'backup older than existing payment evidence' {Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' $id $history 1 -MinimumBackupUtc ([DateTimeOffset]::UtcNow.AddMinutes(-1))}
     Reject 'backup assigned to another commit' { Assert-KhatoonBackup $bundle ('f'*40) 'localhost' 'KhatoonEquipmentDb' $id $history 24 }
     Reject 'backup assigned to another SQL identity' { Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' ([pscustomobject]@{Machine='OTHER';Server='OTHER\TEST'}) $history 24 }
     WriteUtf8 $mediaPath 'tampered synthetic bytes'
