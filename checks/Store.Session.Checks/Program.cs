@@ -289,19 +289,33 @@ try
     };
     await using(var otp=await Start(releaseA,ring,appName,smsSettings))
     {
-        using var owner=Client(otp.Origin);using var manager=Client(otp.Origin);using var unauthorized=Client(otp.Origin);using var emergency=Client(otp.Origin);
+        var ownerJar=new CookieContainer();using var owner=Client(otp.Origin,jar:ownerJar);using var manager=Client(otp.Origin);using var unauthorized=Client(otp.Origin);using var emergency=Client(otp.Origin);
         string Token(string html)
         {
             var match=Regex.Match(html,@"name=""__RequestVerificationToken""[^>]*value=""([^""]+)""");
             if(!match.Success)throw new InvalidOperationException("Admin OTP test: antiforgery token missing");
             return WebUtility.HtmlDecode(match.Groups[1].Value);
         }
+        string ChallengeToken(string html)
+        {
+            var match=Regex.Match(html,@"name=""ChallengeToken""[^>]*value=""([^""]+)""");
+            if(!match.Success)throw new InvalidOperationException("Admin OTP test: protected challenge missing");
+            return WebUtility.HtmlDecode(match.Groups[1].Value);
+        }
+        bool IsCodePage(HttpResponseMessage response,string html)
+            => response.StatusCode==HttpStatusCode.OK&&html.Contains("name=\"Code\"",StringComparison.Ordinal)&&
+                !html.Contains("name=\"Phone\"",StringComparison.Ordinal)&&
+                html.Contains("handler=Verify",StringComparison.OrdinalIgnoreCase)&&
+                response.Headers.CacheControl?.NoStore==true&&response.Headers.CacheControl.NoCache;
+        async Task<HttpResponseMessage> Submit(HttpClient client,string html,string page,string handler,params (string Name,string Value)[] fields)
+        {
+            var form=fields.ToDictionary(x=>x.Name,x=>x.Value);form["__RequestVerificationToken"]=Token(html);
+            return await client.PostAsync(page+"?handler="+handler,new FormUrlEncodedContent(form));
+        }
         async Task<HttpResponseMessage> Post(HttpClient client,string page,string handler,params (string Name,string Value)[] fields)
         {
             using var get=await client.GetAsync(page);
-            var token=Token(await get.Content.ReadAsStringAsync());
-            var form=fields.ToDictionary(x=>x.Name,x=>x.Value);form["__RequestVerificationToken"]=token;
-            return await client.PostAsync(page+"?handler="+handler,new FormUrlEncodedContent(form));
+            return await Submit(client,await get.Content.ReadAsStringAsync(),page,handler,fields);
         }
         string LastCode(string phone)=>File.ReadAllLines(smsFile).Last(x=>x.StartsWith(phone+" ",StringComparison.Ordinal)).Split(' ')[1];
         using(var response=await emergency.GetAsync("/account/login?emergency=true"))
@@ -309,7 +323,7 @@ try
         using(var response=await unauthorized.PostAsync("/account/login?handler=Request",new FormUrlEncodedContent(new Dictionary<string,string>{{"Phone","09130000011"}})))
             Check(response.StatusCode==HttpStatusCode.BadRequest,"admin SMS request requires CSRF");
         using(var response=await Post(unauthorized,"/account/login","Request",("Phone","09120000001")))
-            Check(Redirects(response,"/Account/Login")&&!File.Exists(smsFile),"ordinary customer phone receives indistinguishable redirect without administrator SMS");
+            Check(IsCodePage(response,await response.Content.ReadAsStringAsync())&&!File.Exists(smsFile),"ordinary customer phone gets same code step without administrator SMS or redirect");
         // Direct SQL/EF write access alone is insufficient to mint a manager enrollment.
         var forged=new AdminUser{Email="forged-ci@example.invalid",UserName="forged-ci@example.invalid",
             NormalizedEmail="FORGED-CI@EXAMPLE.INVALID",NormalizedUserName="FORGED-CI@EXAMPLE.INVALID",
@@ -320,24 +334,46 @@ try
         setup.UserTokens.Add(new IdentityUserToken<long>{UserId=forged.Id,LoginProvider=AdminSmsAuth.Provider,Name="Manager",Value="active"});
         await setup.SaveChangesAsync();
         using(var response=await Post(unauthorized,"/account/login","Request",("Phone","09130000013")))
-            Check(Redirects(response,"/account/login")&&!File.Exists(smsFile),"database-forged administrator role and unsigned manager token receive no admin SMS");
+            Check(IsCodePage(response,await response.Content.ReadAsStringAsync())&&!File.Exists(smsFile),"database-forged administrator role and unsigned manager token receive no admin SMS");
+        string ownerCodeForm;
         using(var response=await Post(owner,"/account/login","Request",("Phone","09130000011")))
-            Check(Redirects(response,"/Account/Login"),"configured existing owner requests admin OTP through actual Razor entry point");
+        {
+            ownerCodeForm=await response.Content.ReadAsStringAsync();
+            Check(IsCodePage(response,ownerCodeForm)&&response.Headers.Location is null,"owner receives actual OTP code form directly in POST response, without redirect or cache");
+            Check(response.Headers.GetValues("Set-Cookie").Any(x=>x.StartsWith("Khatoon.AdminOtp=",StringComparison.Ordinal)&&
+                x.Contains("httponly",StringComparison.OrdinalIgnoreCase)&&x.Contains("secure",StringComparison.OrdinalIgnoreCase)&&
+                x.Contains("samesite=strict",StringComparison.OrdinalIgnoreCase)&&x.Contains("path=/",StringComparison.OrdinalIgnoreCase)), "challenge cookie remains secure and site-wide");
+            Check(!ChallengeToken(ownerCodeForm).Contains("+989130000011",StringComparison.Ordinal),"form has protected challenge only, not raw owner mobile");
+        }
+        var challengeCookie=ownerJar.GetCookies(otp.Origin)["Khatoon.AdminOtp"];
+        Check(challengeCookie is not null,"browser-style jar retained admin challenge cookie");
+        ownerJar.SetCookies(otp.Origin,"Khatoon.AdminOtp=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT");
+        Check(ownerJar.GetCookies(otp.Origin)["Khatoon.AdminOtp"] is null,"simulate lost challenge cookie while preserving antiforgery cookie");
         var ownerCode=LastCode("+989130000011");
         using(var response=await Post(unauthorized,"/account/login","Verify",("Code",ownerCode)))
-            Check(response.StatusCode==HttpStatusCode.OK,"owner OTP cannot verify decoy customer challenge");
-        using(var response=await Post(owner,"/account/login","Verify",("Code",ownerCode)))
-            Check(Redirects(response,"/admin"),"owner OTP signs in to actual admin entry point");
+            Check(response.StatusCode==HttpStatusCode.OK&&IsCodePage(response,await response.Content.ReadAsStringAsync()),"owner OTP cannot verify decoy customer challenge");
+        using(var response=await Post(unauthorized,"/account/login","Verify",("Code",ownerCode),("ChallengeToken",ChallengeToken(ownerCodeForm))))
+            Check(response.StatusCode==HttpStatusCode.OK&&!(await response.Content.ReadAsStringAsync()).Contains("name=\"Code\"",StringComparison.Ordinal),"mismatched form and existing challenge cookie denied without consuming owner's code");
+        using(var response=await Submit(owner,ownerCodeForm,"/Account/Login","Verify",("Code",ownerCode),("ChallengeToken",ChallengeToken(ownerCodeForm))))
+            Check(Redirects(response,"/admin"),"owner verifies direct code form despite lost challenge cookie, using protected body token and CSRF");
+        using(var response=await Post(emergency,"/account/login","Verify",("Code",ownerCode),("ChallengeToken",ChallengeToken(ownerCodeForm))))
+            Check(response.StatusCode==HttpStatusCode.OK,"consumed protected challenge and code cannot be replayed through missing-cookie fallback");
+        using(var response=await emergency.GetAsync("/admin/pricing"))
+            Check(Redirects(response,"/account/login"),"replayed form does not create administrator session");
         using(var response=await owner.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"verified owner can access actual admin prices");
         using(var response=await emergency.GetAsync("/account/login?emergency=true"))
             Check(!(await response.Content.ReadAsStringAsync()).Contains("Input.Email"),"after owner proof, false switch disables password UI");
         using(var response=await owner.GetAsync("/customer/orders"))Check(Redirects(response,"/customer/login"),"admin OTP does not grant customer identity");
         using(var response=await Post(owner,"/admin/managers","Add",("Phone","09130000012")))
             Check(Redirects(response,"/admin/managers"),"verified owner adds a manager through actual protected page");
+        string managerCodeForm;
         using(var response=await Post(manager,"/account/login","Request",("Phone","09130000012")))
-            Check(Redirects(response,"/account/login"),"new manager requests admin OTP");
+        {
+            managerCodeForm=await response.Content.ReadAsStringAsync();
+            Check(IsCodePage(response,managerCodeForm),"new manager receives direct admin OTP code form");
+        }
         var managerCode=LastCode("+989130000012");
-        using(var response=await Post(manager,"/account/login","Verify",("Code",managerCode)))
+        using(var response=await Submit(manager,managerCodeForm,"/Account/Login","Verify",("Code",managerCode),("ChallengeToken",ChallengeToken(managerCodeForm))))
             Check(Redirects(response,"/admin"),"new manager can log in by OTP");
         using(var response=await manager.GetAsync("/admin/managers"))Check(Redirects(response,"/account/access-denied")||response.StatusCode==HttpStatusCode.Forbidden,"manager cannot manage other managers");
         using(var response=await manager.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"new manager can manage prices");
@@ -349,7 +385,7 @@ try
             Check(Redirects(response,"/admin/managers"),"owner cannot disable self");
         using(var response=await owner.GetAsync("/admin/pricing"))Check(response.IsSuccessStatusCode,"owner remains authorized");
     }
-    Console.WriteLine("All 010-B persistent session tests passed (disposable Windows LocalDB, actual Store processes, no OTP or SMS).");
+    Console.WriteLine("All 010-B persistent session tests passed (disposable Windows LocalDB, actual Store processes, synthetic local OTP only; no provider SMS).");
 }
 finally
 {

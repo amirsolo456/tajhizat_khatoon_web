@@ -234,8 +234,13 @@ app.Use(async (context,next)=>
                 ? " https://trustseal.enamad.ir" : "";
             headers["Content-Security-Policy"]=$"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:{trustSealImageOrigin}; media-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
         }
+        if(context.Request.Path.StartsWithSegments("/account"))
+        {
+            headers["Cache-Control"]="private, no-store, no-cache, max-age=0, must-revalidate";
+            headers["Pragma"]="no-cache";headers["Expires"]="0";
+        }
         // Product forms contain antiforgery tokens; cart/account counts personalize public HTML.
-        if(context.Response.ContentType?.StartsWith("text/html",StringComparison.OrdinalIgnoreCase)==true&&
+        if(!context.Request.Path.StartsWithSegments("/account")&&context.Response.ContentType?.StartsWith("text/html",StringComparison.OrdinalIgnoreCase)==true&&
             (context.Request.Path=="/"||context.Request.Path.StartsWithSegments("/product")||context.Request.Cookies.ContainsKey(CartSession.CookieName)||context.Request.Cookies.ContainsKey("Khatoon.Customer")))
             headers["Cache-Control"]="private, no-store";
         return Task.CompletedTask;

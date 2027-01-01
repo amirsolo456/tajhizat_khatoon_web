@@ -9,16 +9,17 @@
       @if(Model.AwaitingCode)
       {
           <p>اگر شماره برای مدیریت مجاز باشد، کد تأیید ارسال می‌شود.</p>
-          <form method="post" asp-page-handler="Verify">
+          <form method="post" asp-page="/Account/Login" asp-page-handler="Verify" asp-antiforgery="true">
+              <input asp-for="ChallengeToken" type="hidden" autocomplete="off">
               <label asp-for="Code">کد شش رقمی مدیریت</label>
               <input asp-for="Code" autocomplete="one-time-code" inputmode="numeric" maxlength="6" required dir="ltr">
               <partial name="_Button" model='new ActionButton("تأیید و ورود")'/>
           </form>
-          <form method="post" asp-page-handler="Restart"><button type="submit">تغییر شماره / ارسال دوباره</button></form>
+          <form method="post" asp-page="/Account/Login" asp-page-handler="Restart" asp-antiforgery="true"><button type="submit">تغییر شماره / ارسال دوباره</button></form>
       }
       else
       {
-          <form method="post" asp-page-handler="Request">
+          <form method="post" asp-page="/Account/Login" asp-page-handler="Request" asp-antiforgery="true">
               <label asp-for="Phone">شماره موبایل مجاز مدیریت</label>
               <input asp-for="Phone" autocomplete="tel" inputmode="tel" maxlength="16" required dir="ltr">
               <partial name="_Button" model='new ActionButton("دریافت کد تأیید مدیریت")'/>
