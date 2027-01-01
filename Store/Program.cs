@@ -102,6 +102,7 @@ builder.Services.AddScoped<VariantAdminService>();
 builder.Services.AddScoped<PriceTierAdminService>();
 builder.Services.AddScoped<PricingService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<StockPurchaseService>();
 builder.Services.AddScoped<WarehouseAdminService>();
 builder.Services.AddScoped<InventoryQueryService>();
 builder.Services.AddSingleton<MediaStorage>();

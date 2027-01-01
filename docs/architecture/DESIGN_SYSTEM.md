@@ -155,3 +155,7 @@ The delivery quote and payment/reservation POST forms use full-width one-column 
 ## Authenticated administration identity
 
 The management shell uses the existing Khatoon storefront green and deep olive palette (`#176B3A`, `#1B2316`, `#101B0E`), gold current-page emphasis, Persian RTL typography, translucent dark cards, and high-contrast field and modal surfaces. Styles are scoped to `.admin-shell`; the operator login and public storefront remain separate. Existing sidebar links, management pages, forms, workspace tabs, and accessible local table scroll are retained. The current section is identified with a single `aria-current="page"`, and narrow screens retain horizontal, keyboard-reachable management navigation without compressing the content area.
+
+## 032 purchase receipt administration (isolated branch)
+
+The existing admin inventory navigation exposes a single purchase receipt page. Search for product, choose warehouse, add bounded line items with quantity and unit cost in Toman, then submit one immutable receipt. The page shows current physical and reserved units and asks that stale pairs be selected again; read-only receipt details show original commercial line snapshots and movement identifiers. No public storefront cost display. Uses existing admin fields, Persian RTL, table and button components.

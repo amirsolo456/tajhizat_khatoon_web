@@ -1,0 +1,52 @@
+@page
+@model Store.Pages.Admin.Inventory.PurchasesModel
+@{ViewData["Title"]="فاکتور خرید و ورود کالا";var variants=new List<AdminOption>{new("","انتخاب کالا")};variants.AddRange(Model.Variants.Select(v=>new AdminOption(v.Id.ToString(),v.ProductName+" · "+v.Sku)));var warehouses=new List<AdminOption>{new("","انتخاب انبار")};warehouses.AddRange(Model.Warehouses.Select(w=>new AdminOption(w.Id.ToString(),w.Name)));}
+<div class="admin-title-row"><h1>فاکتور خرید و ورود کالا</h1><partial name="_AdminButton" model='new ActionButton("بازگشت به موجودی","/admin/inventory",CssClass:"admin-button")'/></div>
+@if(Model.Notice is not null){<partial name="_AdminNotification" model='new AdminNotice(Model.Notice)'/>}
+@if(Model.Receipt is {} receipt)
+{
+    <h2>فاکتور ثبت‌شده</h2>
+    <p>تأمین‌کننده: @receipt.SupplierName · شماره فاکتور تأمین‌کننده: @(receipt.SupplierInvoiceNumber??"—") · تاریخ: @receipt.PurchaseDate.ToString("yyyy-MM-dd")</p>
+    <p>جمع خرید: @Model.Toman(receipt.TotalCostIrr) تومان · @receipt.LineCount سطر · شناسه فاکتور: <bdi>@receipt.OperationId</bdi></p>
+    <table admin-table="اقلام فاکتور"><thead><tr><th scope="col">کالا</th><th scope="col">انبار</th><th scope="col">تعداد</th><th scope="col">قیمت واحد خرید (تومان)</th><th scope="col">جمع (تومان)</th><th scope="col">شماره گردش</th></tr></thead><tbody>
+    @foreach(var line in receipt.Lines)
+    {
+        <tr><td>@line.ProductName · <bdi>@line.Sku</bdi></td><td>@line.WarehouseName</td><td>@line.Movement.QuantityDelta</td><td>@Model.Toman(line.UnitCostIrr)</td><td>@Model.Toman(checked(line.UnitCostIrr*line.Movement.QuantityDelta))</td><td>@line.MovementId</td></tr>
+    }
+    </tbody></table>
+    <p class="admin-muted">این سند فقط خرید و دریافت فیزیکی کالا را ثبت می‌کند؛ پرداخت به تأمین‌کننده، فروش و حسابداری مالی نیست. فاکتور قابل حذف یا ویرایش نیست.</p>
+    <partial name="_AdminButton" model='new ActionButton("فاکتور جدید","/admin/inventory/purchases",CssClass:"admin-button primary")'/>
+}
+else
+{
+    <p class="admin-muted">برای هر فاکتور، کالاها و انبار مقصد را انتخاب کنید. ثبت قطعی تمام سطرها را یک‌جا به موجودی اضافه می‌کند؛ قیمت خرید، قیمت فروش محصول را تغییر نمی‌دهد.</p>
+    <form method="post" asp-antiforgery="true" class="admin-form">
+    <input type="hidden" asp-for="Input.OperationId"/><partial name="_AdminValidationSummary"/>
+    <partial name="_AdminTextField" model='new AdminField("Input.SupplierName","نام واقعی تأمین‌کننده",Model.Input.SupplierName,Required:true)'/>
+    <partial name="_AdminTextField" model='new AdminField("Input.SupplierInvoiceNumber","شماره فاکتور تأمین‌کننده (اختیاری)",Model.Input.SupplierInvoiceNumber)'/>
+    <label for="purchase-date">تاریخ خرید</label><input id="purchase-date" type="date" asp-for="Input.PurchaseDate" required/>
+    <div class="admin-title-row"><h2>افزودن سطر کالا</h2></div>
+    <partial name="_AdminTextField" model='new AdminField("Query","جستجوی نام یا شناسه کالا",Model.Query)'/>
+    <button type="submit" class="admin-button" asp-page-handler="Search" formnovalidate>جستجو</button>
+    <partial name="_AdminSearchableSelect" model='new AdminSelectModel("VariantId","کالا (۳۰ نتیجه از جستجو)",variants,Model.VariantId?.ToString())'/>
+    <partial name="_AdminSearchableSelect" model='new AdminSelectModel("WarehouseId","انبار مقصد",warehouses,Model.WarehouseId?.ToString())'/>
+    <button type="submit" class="admin-button" asp-page-handler="Add" formnovalidate>افزودن سطر</button>
+    @for(var i=0;i<Model.Pairs.Count;i++)
+    {
+        var pair=Model.Pairs[i];var line=Model.Input.Lines[i];
+        <fieldset><legend>سطر @(i+1): @(pair?.ProductName??"کالای نامعتبر") · <bdi>@(pair?.Sku)</bdi> · @(pair?.Warehouse)</legend>
+        <input asp-for="Input.Lines[i].VariantId" type="hidden"/><input asp-for="Input.Lines[i].WarehouseId" type="hidden"/><input asp-for="Input.Lines[i].ExpectedVersion" type="hidden"/>
+        @if(pair is not null){<p>موجودی فعلی: @pair.Physical · رزرو: @pair.Reserved</p>}
+        @if(pair is null||!pair.Eligible||line.ExpectedVersion!=pair.Version){<p role="alert">موجودی یا وضعیت رکورد تغییر کرده است؛ این سطر را حذف و دوباره انتخاب کنید.</p>}
+        <partial name="_AdminNumberField" model='new AdminField($"Input.Lines[{i}].Quantity","تعداد ورود",line.Quantity,Required:true,Min:"1",Step:"1")'/>
+        <partial name="_AdminPriceField" model='new AdminField($"Input.Lines[{i}].UnitCostToman","قیمت واحد خرید",line.UnitCostToman,Required:true,Min:"1",Step:"1")'/>
+        <button type="submit" class="admin-button" asp-page-handler="Remove" asp-route-row="@i" formnovalidate>حذف این سطر</button>
+        </fieldset>
+    }
+    <div admin-row-actions><button type="submit" class="admin-button primary" asp-page-handler="Post" disabled="@(Model.Pairs.Count==0)">ثبت قطعی فاکتور و ورود کالا</button></div>
+    </form>
+}
+<h2>۵۰ فاکتور اخیر</h2>
+<table admin-table="فاکتورهای اخیر"><thead><tr><th scope="col">تاریخ خرید</th><th scope="col">تأمین‌کننده</th><th scope="col">شماره سند</th><th scope="col">تعداد سطر</th><th scope="col">جمع خرید (تومان)</th><th scope="col">مشاهده</th></tr></thead><tbody>
+@foreach(var item in Model.Recent){<tr><td>@item.PurchaseDate.ToString("yyyy-MM-dd")</td><td>@item.SupplierName</td><td>@(item.SupplierInvoiceNumber??"—")</td><td>@item.LineCount</td><td>@Model.Toman(item.TotalCostIrr)</td><td><a asp-page="Purchases" asp-route-receipt="@item.OperationId">جزئیات</a></td></tr>}
+</tbody></table>

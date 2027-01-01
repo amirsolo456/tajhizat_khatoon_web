@@ -1,4 +1,4 @@
-name: Disposable purchase invoice prototype
+name: Disposable purchase invoice migration and admin
 on:
   push:
     branches: [feature/stock-invoices-032]
@@ -8,14 +8,31 @@ permissions:
 jobs:
   sql-prototype:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Build exact schema24 baseline
-        run: dotnet build Store/Store.csproj --configuration Release
+      - name: Build schema25 and reviewed schema24 baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet build Store/Store.csproj --configuration Release
+          git worktree add --detach "$RUNNER_TEMP/stock-baseline" f6c6151f575c8124c136fa673f7fbcc07c4dd21a
+          dotnet build "$RUNNER_TEMP/stock-baseline/Store/Store.csproj" --configuration Release
+          dotnet tool install --tool-path "$RUNNER_TEMP/stock-ef" dotnet-ef --version 10.0.16
+      - name: Verify model and generate only additive migration SQL
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          ConnectionStrings__KhatoonEquipmentDb: 'Server=localhost;Database=DesignOnly;Integrated Security=True;TrustServerCertificate=True'
+        run: |
+          "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations has-pending-model-changes --project Store --startup-project Store --configuration Release --no-build
+          "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 20261231174500_AddStoreSocialLinks 20270101160000_AddStockPurchaseReceipts --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-11-25.sql"
+          "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 20270101150000_AddMinimumOrderQuantity 20270101160000_AddStockPurchaseReceipts --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-24-25.sql"
+          "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 0 20261231174500_AddStoreSocialLinks --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-0-11.sql"
       - name: Run purchase receipt prototype only on disposable SQL Server
         shell: bash
         run: |
@@ -45,7 +62,7 @@ jobs:
           export CustomerAuth__Provider=Disabled
           export Orders__EnableRehearsal=false
           export Media__StoragePath="$RUNNER_TEMP/stock-receipt-catalog-media"
-          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5192) >"$RUNNER_TEMP/khatoon-stock-receipt.log" 2>&1 & pid=$!
+          (cd "$RUNNER_TEMP/stock-baseline/Store"; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5192) >"$RUNNER_TEMP/khatoon-stock-receipt.log" 2>&1 & pid=$!
           ready=0
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:5192/ >/dev/null; then ready=1; break; fi
@@ -55,15 +72,38 @@ jobs:
           [[ $ready == 1 ]] || { cat "$RUNNER_TEMP/khatoon-stock-receipt.log"; exit 1; }
           kill "$pid"; wait "$pid" || true; pid=''
           sql() { sql_master -d KhatoonDisposableCi "$@"; }
-          # Compare exact hashes for pre-existing rows across prototype DDL only.
+          # Actual migration SQL, independently tested with old schema and exact existing rows.
           fingerprint() {
-            sql -h -1 -W -Q "SET NOCOUNT ON; SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryBalances ORDER BY ProductVariantId,WarehouseId FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryTransactions ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.Products ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.__EFMigrationsHistory ORDER BY MigrationId FOR JSON PATH,INCLUDE_NULL_VALUES)),2);"
+            sql -h -1 -W -Q "SET NOCOUNT ON; SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryBalances ORDER BY ProductVariantId,WarehouseId FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryTransactions ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.Products ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.__EFMigrationsHistory WHERE MigrationId<>N'20270101160000_AddStockPurchaseReceipts' ORDER BY MigrationId FOR JSON PATH,INCLUDE_NULL_VALUES)),2);"
           }
           fingerprint > "$RUNNER_TEMP/stock-pre.txt"
-          sql -i /dev/stdin < prototypes/stock-invoices-032/01-disposable-schema.sql
+          sql -I -i /dev/stdin < "$RUNNER_TEMP/stock-24-25.sql"
           fingerprint > "$RUNNER_TEMP/stock-post.txt"
           cmp "$RUNNER_TEMP/stock-pre.txt" "$RUNNER_TEMP/stock-post.txt"
-          echo 'PASS: schema prototype did not change previous inventory rows, catalog or migration history.'
-          sql -i /dev/stdin < prototypes/stock-invoices-032/02-disposable-regression.sql
+          sql -Q "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory)<>25 OR EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts) OR EXISTS(SELECT 1 FROM dbo.StockPurchaseReceiptLines) THROW 51181,'Unexpected schema25 history or backfilled receipts',1;"
+          echo 'PASS: actual 24-to-25 preserved previous inventory rows, catalog and exact history.'
+          sql -I -i /dev/stdin < "$RUNNER_TEMP/stock-24-25.sql"
+          fingerprint > "$RUNNER_TEMP/stock-post-repeat.txt"
+          cmp "$RUNNER_TEMP/stock-pre.txt" "$RUNNER_TEMP/stock-post-repeat.txt"
+          sql_master -Q "CREATE DATABASE KhatoonDisposableUpgradeCi;"
+          sql_master -d KhatoonDisposableUpgradeCi -I -i /dev/stdin < "$RUNNER_TEMP/stock-0-11.sql"
+          sql_master -d KhatoonDisposableUpgradeCi -Q "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory)<>11 THROW 51181,'Not schema11',1;"
+          sql_master -d KhatoonDisposableUpgradeCi -I -i /dev/stdin < "$RUNNER_TEMP/stock-11-25.sql"
+          sql_master -d KhatoonDisposableUpgradeCi -Q "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory)<>25 OR OBJECT_ID(N'dbo.PostStockPurchaseReceipt',N'P') IS NULL THROW 51181,'Invalid 11-to-25 migration',1; DBCC CHECKDB(N'KhatoonDisposableUpgradeCi') WITH NO_INFOMSGS, ALL_ERRORMSGS;"
+          echo 'PASS: actual 11-to-25 full migration and CHECKDB.'
+          # Run the proven disposable SQL regressions against the installed schema25.
+          sed 's/History)<>24/History)<>25/g;s/schema24 history/schema25 history/g' prototypes/stock-invoices-032/02-disposable-regression.sql | sql -i /dev/stdin
           STOCK_INVOICE_CI_PASSWORD="$password" STOCK_INVOICE_CI_RUN=disposable-only bash prototypes/stock-invoices-032/03-concurrency.sh
-          sql -Q "DBCC CHECKDB(N'KhatoonDisposableCi') WITH NO_INFOMSGS, ALL_ERRORMSGS;"
+          export Catalog__SeedDemoData=false
+          export Database__ApplyPendingMigrations=false
+          export KHATOON_INTEGRATION_TEST=disposable-ci
+          (cd Store; exec dotnet bin/Release/net10.0/Store.dll --urls http://127.0.0.1:5192) >"$RUNNER_TEMP/khatoon-stock-schema25.log" 2>&1 & pid=$!
+          ready=0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5192/ >/dev/null; then ready=1; break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          [[ $ready == 1 ]] || { cat "$RUNNER_TEMP/khatoon-stock-schema25.log"; exit 1; }
+          node checks/stock-purchase-032.mjs
+          sql -Q "IF (SELECT COUNT(*) FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier')<>1 OR NOT EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier' AND TotalCostIrr=74000 AND LineCount=1) THROW 51181,'Unexpected HTTP receipt result',1; DBCC CHECKDB(N'KhatoonDisposableCi') WITH NO_INFOMSGS, ALL_ERRORMSGS;"

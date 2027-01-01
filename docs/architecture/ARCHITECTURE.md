@@ -125,3 +125,7 @@ Database price changes are not automatically trusted; check the same serializabl
 that reads cart pricing. The additional immutable order and receipt seals and server-side
 least-privilege deployment are release gates, not optional substitutes. See
 [phase 017](../phases/017-PAYMENT-INTEGRITY.md).
+
+## 032 stock purchase receipts (isolated migration 25; not yet released)
+
+One administrator-scoped invoice records actual supplier, optional reference, purchase date, immutable line display snapshots and integer IRR unit costs. Every line connects uniquely to one existing positive physical inventory movement. The SQL Server posting procedure revalidates administrator role, bounds and resolves each pair, takes the existing order lock then sorted pair locks, checks expected rowversions and holds, and commits balance increments, header, lines and movements together. Exact operation-ID replay returns the receipt; a changed commercial input never overwrites it. EF exposes read-only receipt entities (tracked writes are blocked); the admin Razor page invokes the procedure with a typed table-valued parameter. No customer-facing costs, stock reductions, payment, fulfillment, historical backfill or supplier settlement. Corrections and accounting require separately audited future documents. The schema25 deployment/backup guard and combined release still require review; no downgrade may erase receipt evidence.

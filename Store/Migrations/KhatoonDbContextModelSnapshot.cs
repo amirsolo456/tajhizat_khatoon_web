@@ -2106,6 +2106,44 @@ namespace Store.Migrations
                     b.ToTable("Warehouses", "dbo");
                 });
 
+
+            modelBuilder.Entity("Store.Data.StockPurchaseReceipt", b =>
+                {
+                    b.Property<Guid>("OperationId").HasColumnType("uniqueidentifier");
+                    b.Property<long>("AdministratorId").HasColumnType("bigint");
+                    b.Property<DateTime>("CreatedUtc").HasColumnType("datetime2");
+                    b.Property<int>("LineCount").HasColumnType("int");
+                    b.Property<DateOnly>("PurchaseDate").HasColumnType("date");
+                    b.Property<string>("SupplierInvoiceNumber").HasMaxLength(100).HasColumnType("nvarchar(100)");
+                    b.Property<string>("SupplierName").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<long>("TotalCostIrr").HasColumnType("bigint");
+                    b.HasKey("OperationId");
+                    b.HasIndex("AdministratorId");
+                    b.HasIndex("PurchaseDate", "OperationId").IsDescending(true, false).HasDatabaseName("IX_StockPurchaseReceipts_PurchaseDate");
+                    b.ToTable("StockPurchaseReceipts", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockPurchaseReceipts_Amounts", "LineCount BETWEEN 1 AND 50 AND TotalCostIrr > 0");
+                            t.HasCheckConstraint("CK_StockPurchaseReceipts_Supplier", "LEN(SupplierName) BETWEEN 1 AND 200 AND (SupplierInvoiceNumber IS NULL OR LEN(SupplierInvoiceNumber) BETWEEN 1 AND 100)");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.StockPurchaseReceiptLine", b =>
+                {
+                    b.Property<Guid>("OperationId").HasColumnType("uniqueidentifier");
+                    b.Property<byte>("LineNumber").HasColumnType("tinyint");
+                    b.Property<long>("MovementId").HasColumnType("bigint");
+                    b.Property<string>("ProductName").IsRequired().HasMaxLength(400).HasColumnType("nvarchar(400)");
+                    b.Property<string>("Sku").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<long>("UnitCostIrr").HasColumnType("bigint");
+                    b.Property<string>("WarehouseName").IsRequired().HasMaxLength(400).HasColumnType("nvarchar(400)");
+                    b.HasKey("OperationId", "LineNumber");
+                    b.HasIndex("MovementId").IsUnique().HasDatabaseName("UQ_StockPurchaseReceiptLines_Movement");
+                    b.ToTable("StockPurchaseReceiptLines", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockPurchaseReceiptLines_Values", "LineNumber BETWEEN 1 AND 50 AND UnitCostIrr > 0 AND LEN(ProductName)>0 AND LEN(Sku)>0 AND LEN(WarehouseName)>0");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<long>", b =>
                 {
                     b.HasOne("Store.Data.AdminRole", null)
@@ -2688,6 +2726,41 @@ namespace Store.Migrations
 
                     b.Navigation("Transactions");
                 });
+
+            modelBuilder.Entity("Store.Data.StockPurchaseReceipt", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", "Administrator")
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockPurchaseReceipts_AdminUsers");
+                    b.Navigation("Administrator");
+                });
+
+            modelBuilder.Entity("Store.Data.StockPurchaseReceiptLine", b =>
+                {
+                    b.HasOne("Store.Data.InventoryTransaction", "Movement")
+                        .WithMany()
+                        .HasForeignKey("MovementId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockPurchaseReceiptLines_InventoryTransactions");
+                    b.HasOne("Store.Data.StockPurchaseReceipt", "Receipt")
+                        .WithMany("Lines")
+                        .HasForeignKey("OperationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_StockPurchaseReceiptLines_Receipts");
+                    b.Navigation("Movement");
+                    b.Navigation("Receipt");
+                });
+
+            modelBuilder.Entity("Store.Data.StockPurchaseReceipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
 #pragma warning restore 612, 618
         }
     }
