@@ -73,7 +73,11 @@ assert.equal(disabledCallback.status,404,'public callback disabled by default');
 assert.ok(!(await disabledCallback.text()).includes('A'+('a'.repeat(35))),'disabled callback never echoes authority');
 assert.equal((await customer.request('/payments/zarinpal/start',{Number:'KH-'+('A'.repeat(32)),__RequestVerificationToken:token(customerProfile)})).status,404,'authenticated start disabled');
 assert.equal((await customer.request('/cart/checkout?handler=PlaceLive',{approval:'forged',__RequestVerificationToken:token(customerProfile)})).status,404,'real checkout placement disabled in rehearsal app');
-console.log('PASS: actual Store payment routes fail closed, no authority echo, role-protected empty review UI; rehearsal remains separate');
+const adminCsrf=token(await page(admin,path));
+const dormantEvidence={attemptId:'12345678-1234-4321-8765-123456789abc',operation:'22345678-1234-4321-8765-123456789abc',__RequestVerificationToken:adminCsrf};
+assert.equal((await admin.request(reviewUrl+'?handler=Observe',dormantEvidence)).status,404,'even authenticated admin cannot inquire with reconciliation disabled');
+assert.equal((await admin.request(reviewUrl+'?handler=Release',{...dormantEvidence,evidenceId:'32345678-1234-4321-8765-123456789abc',confirmed:'true'})).status,404,'even authenticated admin cannot release with reconciliation disabled');
+console.log('PASS: actual Store payment routes fail closed, no authority echo, role-protected empty review UI and disabled inquiry/release; rehearsal remains separate');
 assert.ok([302,400,401,403].includes((await customer.request(path+'?handler=Save',{'Input.Name':'forged customer',__RequestVerificationToken:token(customerProfile)})).status),'customer cannot mutate');
 assert.ok([302,400,401,403].includes((await customer.request(path+'?handler=Preview',{'Preview.Province':'زنجان','Preview.City':'زنجان','Preview.GoodsToman':'1000',__RequestVerificationToken:token(customerProfile)})).status),'customer cannot access quote preview');
 async function list(){

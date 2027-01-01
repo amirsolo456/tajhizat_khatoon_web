@@ -104,9 +104,12 @@ internal static class B3b2Checks
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync();
             db.ChangeTracker.Clear();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==19&&
-                await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0,"additive review schema preserves all frozen payable rows");
-            var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0;
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==20&&
+                await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0,"additive review schema preserves all frozen payable rows");
+            var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0,inquiryCalls=0;
+            var inquiryEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var inquiryRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool contradictory=false;
             var entered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             string Authority(int i)=>"A"+new string((char)('a'+i),35);
@@ -139,19 +142,31 @@ internal static class B3b2Checks
                     _=>new(ZarinpalVerifyState.Verified,100,990+index,amount)
                 };
             }
-            var old=new OfflinePaymentTransport(v1,Request,Verify);
+            async Task<ZarinpalInquiryResult> Inquiry(string? authority,CancellationToken cancel)
+            {
+                Interlocked.Increment(ref inquiryCalls);var index=AuthorityIndex(authority);
+                await using var seen=Open();
+                var p=await seen.PaymentAttempts.SingleAsync(x=>x.OrderId==orders[index].Id,cancel);
+                var pending=await seen.PaymentInquiryEvidence.SingleAsync(x=>x.PaymentAttemptId==p.Id&&x.State==PaymentInquiryState.Pending,cancel);
+                Check(pending.MerchantVersion==v1&&p.Authority==authority,"inquiry exact historical version and authority claimed before I/O");
+                if(index==5){inquiryEntered.TrySetResult();await inquiryRelease.Task.WaitAsync(cancel);}
+                return new(index switch{1=>ZarinpalInquiryStatus.Verified,3=>ZarinpalInquiryStatus.Failed,
+                    6 when contradictory=>ZarinpalInquiryStatus.Paid,_=>ZarinpalInquiryStatus.Reversed},100);
+            }
+            var old=new OfflinePaymentTransport(v1,Request,Verify,Inquiry);
             var current=new OfflinePaymentTransport(v2,(_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate));},
                 (_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate));});
             using(var disabledRuntime=PaymentRuntime.Read(new ConfigurationBuilder().Build(),new Env{EnvironmentName=Environments.Production}))
                 Check(!disabledRuntime.Initiation&&!disabledRuntime.Reconciliation&&!disabledRuntime.Configured,"normal application runtime disabled with no merchant transport");
+            var runtimeVersion=MerchantVersionIdentity.Derive("12345678-1234-4321-8765-123456789abc");
             var testConfig=new Dictionary<string,string?>
             {
                 ["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
                 ["Payments:ActivationConfirmed"]="true",["Payments:CallbackLoggingReviewed"]="true",
                 ["ConnectionStrings:KhatoonEquipmentDb"]="Server=fixture-invalid;Database=KhatoonEquipmentDb;Integrated Security=True",
                 ["Payments:Zarinpal:Mode"]="Live",["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com",
-                ["Payments:Zarinpal:CurrentVersion"]=v1.ToString("D"),
-                ["Payments:Zarinpal:Merchants:"+v1.ToString("D")+":MerchantId"]="12345678-1234-4321-8765-123456789abc"
+                ["Payments:Zarinpal:CurrentVersion"]=runtimeVersion.ToString("D"),
+                ["Payments:Zarinpal:Merchants:"+runtimeVersion.ToString("D")+":MerchantId"]="12345678-1234-4321-8765-123456789abc"
             };
             IConfiguration RuntimeConfig()=>new ConfigurationBuilder().AddInMemoryCollection(testConfig).Build();
             bool BadConfig(Env env)
@@ -165,16 +180,20 @@ internal static class B3b2Checks
             testConfig["Payments:CallbackLoggingReviewed"]="true";testConfig["Payments:Zarinpal:CallbackOrigin"]="https://example.invalid";Check(BadConfig(prod),"canonical origin required");
             testConfig["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com";testConfig["Payments:Zarinpal:CurrentVersion"]=Guid.NewGuid().ToString();
             Check(BadConfig(prod),"unknown current merchant version rejected");
-            testConfig["Payments:Zarinpal:CurrentVersion"]=v1.ToString("D");
+            testConfig["Payments:Zarinpal:CurrentVersion"]=runtimeVersion.ToString("D");
+            testConfig["Payments:Zarinpal:Merchants:"+runtimeVersion.ToString("D")+":MerchantId"]="22345678-1234-4321-8765-123456789abc";
+            Check(BadConfig(prod),"merchant identity cannot be replaced under an existing version");
+            testConfig["Payments:Zarinpal:Merchants:"+runtimeVersion.ToString("D")+":MerchantId"]="12345678-1234-4321-8765-123456789abc";
             // Construct a transport but never invoke it; fixture host is deliberately
             // invalid and real API traffic is forbidden by this test harness.
             using(var active=PaymentRuntime.Read(RuntimeConfig(),prod))
             {
                 Check(active.Initiation&&active.Reconciliation&&active.Configured&&
-                    ((ILivePaymentAccess)active).Find(v1) is not null&&!((ILivePaymentAccess)active).Allows(db),
+                    ((ILivePaymentAccess)active).Find(runtimeVersion) is not null&&!((ILivePaymentAccess)active).Allows(db),
                     "validated configuration binds exact version but production runtime refuses disposable LocalDB");
             }
             var registry=new OfflineMerchantRegistry(v1,new[]{old});
+            var evidenceService=new PaymentReconciliationEvidenceService(Open,new FixturePaymentAccess(registry,new(false,true),new Env()),time);
             var coord=new DormantLivePaymentCoordinator(Open,registry,new(true,true),new Env(),time);
             var off=new DormantLivePaymentCoordinator(Open,registry,new(),new Env(),time);
             Check((await off.StartAsync(user.Id,orders[0].Number)).Outcome==CoordinatorOutcome.Forbidden&&
@@ -290,6 +309,11 @@ internal static class B3b2Checks
             Check((await missing.ReconcileAsync(Authority(9))).Outcome==CoordinatorOutcome.Review&&newCalls==0,"missing historical merchant never switches to current");
             Check((await coord.StartAsync(user.Id,orders[10].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"concurrency fixture ready");
             var task=coord.ReconcileAsync(Authority(10));await entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await using(var c=Open())
+            {
+                var pendingAttempt=await c.PaymentAttempts.SingleAsync(x=>x.OrderId==orders[10].Id);
+                Check(!await evidenceService.ObserveAsync(admin.Id,pendingAttempt.Id,Guid.NewGuid())&&!await evidenceService.ReleaseReversedAsync(admin.Id,pendingAttempt.Id,Guid.NewGuid(),Guid.NewGuid(),true),"release/inquiry racing verification denied while lease active");
+            }
             Check((await coord.ReconcileAsync(Authority(10))).Outcome==CoordinatorOutcome.Busy,"concurrent verify fenced");
             release.TrySetResult();Check((await task).Outcome==CoordinatorOutcome.Applied,"single concurrent verified receipt applied");
             Check((await coord.StartAsync(user.Id,orders[11].Number)).Outcome==CoordinatorOutcome.AuthorityReady,"amount mismatch fixture ready");
@@ -311,7 +335,66 @@ internal static class B3b2Checks
             db.ChangeTracker.Clear();Check(blocked,"review audit immutable");
             Check(await db.Orders.CountAsync(x=>x.Status==OrderStatus.Paid)==3&&await db.OrderStatusHistory.CountAsync(x=>x.Actor==OrderHistoryActor.VerifiedGateway)==3&&
                 (await db.InventoryBalances.SingleAsync()).OnHandQuantity==34,"only three verified receipts consume stock, once each");
+            var physicalBefore=(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity;
+            var reservedBefore=(await db.InventoryBalances.AsNoTracking().SingleAsync()).ReservedQuantity;
+            async Task<Guid> AttemptId(int i){await using var c=Open();return await c.PaymentAttempts.Where(x=>x.OrderId==orders[i].Id).Select(x=>x.Id).SingleAsync();}
+            async Task<PaymentInquiryEvidence> Latest(Guid attempt)
+            {await using var c=Open();return await c.PaymentInquiryEvidence.AsNoTracking().Where(x=>x.PaymentAttemptId==attempt).OrderByDescending(x=>x.RequestedUtc).ThenByDescending(x=>x.Id).FirstAsync();}
+            Guid a1=await AttemptId(1),a2=await AttemptId(2),a3=await AttemptId(3),a4=await AttemptId(4),a5=await AttemptId(5),a6=await AttemptId(6),a9=await AttemptId(9),a11=await AttemptId(11);
+            Check(!await evidenceService.ObserveAsync(nonAdmin.Id,a1,Guid.NewGuid())&&!await evidenceService.ObserveAsync(admin.Id,a4,Guid.NewGuid()),"nonadmin and unknown request without authority cannot inquire");
+            var unavailableEvidence=new PaymentReconciliationEvidenceService(Open,new FixturePaymentAccess(new OfflineMerchantRegistry(v2,new[]{current}),new(false,true),new Env()),time);
+            Check(!await unavailableEvidence.ObserveAsync(admin.Id,a9,Guid.NewGuid()),"missing historical merchant blocks inquiry, no substitution");
+            var observeId=Guid.NewGuid();var calls=inquiryCalls;
+            Check(await evidenceService.ObserveAsync(admin.Id,a1,observeId)&&await evidenceService.ObserveAsync(admin.Id,a1,observeId)&&inquiryCalls==calls+1,"duplicate inquiry operation idempotent");
+            var verifiedStatus=await Latest(a1);
+            Check(verifiedStatus.Status==ZarinpalInquiryStatus.Verified&&!await evidenceService.ReleaseReversedAsync(admin.Id,a1,verifiedStatus.Id,Guid.NewGuid(),true),"VERIFIED inquiry not payment proof or release proof");
+            Check(await evidenceService.ObserveAsync(admin.Id,a3,Guid.NewGuid()),"FAILED status observed");
+            var failed=await Latest(a3);
+            Check(failed.Status==ZarinpalInquiryStatus.Failed&&!await evidenceService.ReleaseReversedAsync(admin.Id,a3,failed.Id,Guid.NewGuid(),true),"FAILED status alone does not release");
+            Check(await evidenceService.ObserveAsync(admin.Id,a2,Guid.NewGuid()),"REVERSED status observed");
+            var reverse=await Latest(a2);
+            Check(!await evidenceService.ReleaseReversedAsync(admin.Id,a2,verifiedStatus.Id,Guid.NewGuid(),true)&&
+                !await evidenceService.ReleaseReversedAsync(nonAdmin.Id,a2,reverse.Id,Guid.NewGuid(),true)&&
+                !await evidenceService.ReleaseReversedAsync(admin.Id,a2,reverse.Id,Guid.NewGuid(),false),"wrong evidence, nonadmin, unconfirmed release refused");
+            var resolution=Guid.NewGuid();
+            var released=await Task.WhenAll(evidenceService.ReleaseReversedAsync(admin.Id,a2,reverse.Id,resolution,true),evidenceService.ReleaseReversedAsync(admin.Id,a2,reverse.Id,resolution,true));
+            Check(released.All(x=>x)&&!await evidenceService.ReleaseReversedAsync(admin.Id,a2,reverse.Id,Guid.NewGuid(),true),"concurrent duplicate release idempotent; another operation cannot release twice");
+            db.ChangeTracker.Clear();
+            Check((await db.Orders.SingleAsync(x=>x.Id==orders[2].Id)).Status==OrderStatus.Cancelled&&
+                (await db.OrderReservations.SingleAsync(x=>x.OrderId==orders[2].Id)).Status==OrderReservationStatus.Released&&
+                await db.PaymentReviewResolutions.CountAsync()==1&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity==physicalBefore&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync()).ReservedQuantity==reservedBefore-2,
+                "resolution evidence, cancellation, history and stock release atomic; no physical deduction or refund");
+            var observationTask=evidenceService.ObserveAsync(admin.Id,a5,Guid.NewGuid());
+            await inquiryEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));var pending=await Latest(a5);
+            Check(!await evidenceService.ReleaseReversedAsync(admin.Id,a5,pending.Id,Guid.NewGuid(),true)&&
+                !await evidenceService.ObserveAsync(admin.Id,a5,Guid.NewGuid()),"in-flight inquiry cannot release or duplicate I/O");
+            inquiryRelease.TrySetResult();Check(await observationTask,"inquiry completes durable status");
+            var stale=await Latest(a5);
+            Check(await evidenceService.ObserveAsync(admin.Id,a6,Guid.NewGuid()),"first matching status observed");
+            var earlier=await Latest(a6);
+            time.Advance(TimeSpan.FromSeconds(31));contradictory=true;
+            Check(await evidenceService.ObserveAsync(admin.Id,a6,Guid.NewGuid()),"new contradictory status observed");
+            var latest=await Latest(a6);
+            Check(latest.Status==ZarinpalInquiryStatus.Paid&&!await evidenceService.ReleaseReversedAsync(admin.Id,a6,earlier.Id,Guid.NewGuid(),true)&&
+                !await evidenceService.ReleaseReversedAsync(admin.Id,a6,latest.Id,Guid.NewGuid(),true),"older reversed evidence superseded by later contradictory status");
+            Check(await evidenceService.ObserveAsync(admin.Id,a11,Guid.NewGuid()),"mismatch fixture inquiry observed");
+            var mismatch=await Latest(a11);
+            Check(!await evidenceService.ReleaseReversedAsync(admin.Id,a11,mismatch.Id,Guid.NewGuid(),true),"frozen payable mismatch prevents release");
+            time.Advance(TimeSpan.FromMinutes(6));
+            Check(!await evidenceService.ReleaseReversedAsync(admin.Id,a5,stale.Id,Guid.NewGuid(),true),"stale reversal observation holds stock");
+            time.Advance(TimeSpan.FromMinutes(30));
+            Check(!await evidenceService.ObserveAsync(admin.Id,a6,Guid.NewGuid()),"outside documented inquiry window no provider request");
+            var resolutionRow=await db.PaymentReviewResolutions.SingleAsync();bool immutable=false;
+            try{db.PaymentReviewResolutions.Remove(resolutionRow);await db.SaveChangesAsync();}catch(InvalidOperationException){immutable=true;}
+            db.ChangeTracker.Clear();Check(immutable,"resolution audit immutable");
+            var inquiryRow=await db.PaymentInquiryEvidence.SingleAsync(x=>x.Id==reverse.Id);immutable=false;
+            try{db.PaymentInquiryEvidence.Remove(inquiryRow);await db.SaveChangesAsync();}catch(InvalidOperationException){immutable=true;}
+            db.ChangeTracker.Clear();Check(immutable,"inquiry evidence immutable");
+            Check(await db.Orders.CountAsync(x=>x.Status==OrderStatus.Paid)==3&&await db.PaymentReviewResolutions.CountAsync()==1,"only verified receipts paid; only matching fresh reversal released");
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
+
         }
         finally{await db.Database.EnsureDeletedAsync();}
     }

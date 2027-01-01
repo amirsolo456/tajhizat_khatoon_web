@@ -61,6 +61,7 @@
                 else if(!o.IsRehearsal){<div><dt>هزینه ارسال و مبلغ نهایی</dt><dd>نیازمند بررسی</dd></div>}
             </dl>
             @if(payment?.Verified==true){<p data-live-verified role="status">رسید سروری پرداخت ثبت شده است.</p>}
+            else if(payment?.ReversedRelease==true){<p role="status">رزرو پس از مشاهده وضعیت برگشت تراکنش در پذیرنده آزاد شد. سامانه درخواست بازپرداختی ارسال نکرد.</p>}
             else if(payment?.ReviewRequired==true){<p role="status">نتیجه پرداخت نیاز به بررسی دارد؛ پرداخت مجدد انجام ندهید.</p>}
             else if(payment?.AwaitingReconciliation==true){<p role="status">نتیجه پرداخت هنوز قطعی نیست؛ وضعیت را دوباره بررسی کنید.</p>}
             @if(Model.PaymentInitiation&&payment?.CanStart==true)

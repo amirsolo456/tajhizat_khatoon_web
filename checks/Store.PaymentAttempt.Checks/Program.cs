@@ -32,9 +32,9 @@ try
     // Populate predecessor schema first: the new table must be additive.
     var migrator=setup.GetService<IMigrator>();
     var migrations=setup.Database.GetMigrations().ToArray();
-    Check(migrations.TakeLast(7).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages"}),"exact review, payment foundation, and additive delivery migration chain");
+    Check(migrations.TakeLast(8).SequenceEqual(new[]{"20270101020000_AddProductReviews","20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence"}),"exact review, payment foundation, and additive delivery migration chain");
     await migrator.MigrateAsync("20270101020000_AddProductReviews");
-    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages"}),"predecessor schema has only intended payment and delivery migrations pending");
+    Check((await setup.Database.GetPendingMigrationsAsync()).SequenceEqual(new[]{"20270101030000_AddPaymentAttempts","20270101040000_AddPaymentApplicationEvidence","20270101050000_AddDeliveryMethods","20270101060000_AddOrderDeliverySnapshots","20270101070000_AddLivePaymentReviewEvidence","20270101100000_AddPublicInformationPages","20270101110000_AddPaymentInquiryEvidence"}),"predecessor schema has only intended payment and delivery migrations pending");
     var customer=new Customer {Phone="+989120000001",Name="Private Fixture",DisplayName="Public Fixture",DisplayNameConsentUtc=now,DisplayNameDecisionUtc=now};
     var product=new Product {PersianName="fixture",Slug="payment-upgrade-review",IsPublished=true};
     setup.Products.Add(product);
@@ -63,6 +63,7 @@ try
     Check(!await setup.DeliveryMethods.AnyAsync()&&!await setup.DeliveryCoverages.AnyAsync(),"delivery settings start empty, no fictional rates");
     Check(!await setup.PublicInformationPages.AnyAsync(),"public information starts empty; no publication claims seeded");
     Check(!await setup.PaymentReviewEvents.AnyAsync(),"payment review audit starts empty");
+    Check(!await setup.PaymentInquiryEvidence.AnyAsync()&&!await setup.PaymentReviewResolutions.AnyAsync(),"inquiry and resolution evidence start empty");
     Check((await setup.Database.GetAppliedMigrationsAsync()).Take(oldHistory.Length).SequenceEqual(oldHistory),"existing migration history preserved");
     Check(await setup.Orders.CountAsync()==orders.Length && await setup.Customers.CountAsync()==1 &&
         await setup.Carts.CountAsync()==1 && await setup.PaymentAttempts.CountAsync()==0,"existing business rows preserved and attempts initially empty");

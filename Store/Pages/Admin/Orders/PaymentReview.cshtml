@@ -12,15 +12,29 @@
 @if(Model.Rows.Count==0){<p data-payment-review-empty>پرداخت نیازمند بررسی وجود ندارد.</p>}
 else
 {
-    <table admin-table="صف بررسی پرداخت"><thead><tr><th>سفارش</th><th>مبلغ ثابت</th><th>علت</th><th>تعداد اقدامات</th><th>ثبت اقدام</th></tr></thead><tbody>
+    <table admin-table="صف بررسی پرداخت"><thead><tr><th>سفارش</th><th>مبلغ ثابت</th><th>علت</th><th>تعداد اقدامات</th><th>آخرین استعلام</th><th>ثبت اقدام</th></tr></thead><tbody>
     @foreach(var row in Model.Rows)
     {
         <tr><td><a href="/admin/orders/@row.OrderId"><bdi>@row.Number</bdi></a></td><td><partial name="_PriceDisplay" model="row.AmountIrr"/></td><td>@PaymentReviewAdminService.Reason(row.Reason)</td><td>@row.AuditCount</td>
+        <td>@(row.InquiryStatus?.ToString()??row.InquiryState?.ToString()??"—") @if(row.ObservedUtc is DateTime observed){<small><bdi>@observed.ToString("yyyy-MM-dd HH:mm:ss")</bdi> UTC</small>}</td>
         <td><form method="post" asp-page-handler="Record" asp-antiforgery="true">
             <input type="hidden" name="attemptId" value="@row.AttemptId"/><input type="hidden" name="operation" value="@Guid.NewGuid()"/>
             <select name="action" aria-label="اقدام بررسی"><option value="@PaymentReviewAction.Acknowledged">مشاهده شد</option><option value="@PaymentReviewAction.ProviderInvestigationRequested">پیگیری پذیرنده</option><option value="@PaymentReviewAction.Escalated">ارجاع برای بررسی</option></select>
             <button type="submit" class="admin-button">ثبت اقدام</button>
-        </form></td></tr>
+        </form>
+        @if(Model.EvidenceEnabled&&row.CanInquire){<form method="post" asp-page-handler="Observe" asp-antiforgery="true"><input type="hidden" name="attemptId" value="@row.AttemptId"/><input type="hidden" name="operation" value="@Guid.NewGuid()"/><button class="admin-button" type="submit">استعلام وضعیت پذیرنده</button></form>}
+        @if(Model.EvidenceEnabled&&row.CanRelease&&row.InquiryId is Guid inquiry){<form method="post" asp-page-handler="Release" asp-antiforgery="true"><input type="hidden" name="attemptId" value="@row.AttemptId"/><input type="hidden" name="evidenceId" value="@inquiry"/><input type="hidden" name="operation" value="@Guid.NewGuid()"/><label><input type="checkbox" name="confirmed" value="true" required/>تأیید آزادسازی رزرو بعد از مشاهده مدرک تازه REVERSED (نه درخواست بازپرداخت)</label><button class="admin-button" type="submit">لغو و آزادسازی رزرو</button></form>}
+        </td></tr>
     }
     </tbody></table>
 }
+
+<section class="admin-order-section"><h2>آزادسازی‌های مستند گذشته</h2>
+@if(Model.Resolutions.Count==0){<p>هنوز آزادسازی مستندی وجود ندارد.</p>}
+else
+{
+<table admin-table="آزادسازی مستند"><thead><tr><th>سفارش</th><th>مبلغ ثابت</th><th>زمان (UTC)</th></tr></thead><tbody>
+@foreach(var row in Model.Resolutions){<tr><td><a href="/admin/orders/@row.OrderId"><bdi>@row.Number</bdi></a></td><td><partial name="_PriceDisplay" model="row.PayableIrr"/></td><td><bdi>@row.RecordedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></td></tr>}
+</tbody></table>
+}
+</section>

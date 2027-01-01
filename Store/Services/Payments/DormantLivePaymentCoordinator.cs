@@ -293,7 +293,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             if(!await IsAdmin(db,administratorId,ct))return [];
             return await (from p in db.PaymentAttempts.AsNoTracking()
                 join o in db.Orders.AsNoTracking() on p.OrderId equals o.Id
-                where !o.IsRehearsal&&p.Mode==(byte)ZarinpalMode.Live&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview
+                where !o.IsRehearsal&&p.Mode==(byte)ZarinpalMode.Live&&p.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!db.PaymentReviewResolutions.Any(x=>x.PaymentAttemptId==p.Id)
                 orderby p.UpdatedUtc,p.Id select new ReviewQueueEntry(p.Id,o.Number,p.ReviewReason,p.UpdatedUtc)).Take(100).ToListAsync(ct);
         },ct);
     internal Task<bool> RecordReviewAsync(long administratorId,Guid attemptId,Guid eventId,PaymentReviewAction action,CancellationToken ct=default)
@@ -302,7 +302,8 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             if(!Enum.IsDefined(action)||attemptId==Guid.Empty||eventId==Guid.Empty||!await IsAdmin(db,administratorId,ct))return false;
             var prior=await db.PaymentReviewEvents.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==eventId,ct);
             if(prior is not null)return prior.AdministratorId==administratorId&&prior.PaymentAttemptId==attemptId&&prior.Action==action;
-            if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&x.Mode==(byte)ZarinpalMode.Live&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct))return false;
+            if(!await db.PaymentAttempts.AnyAsync(x=>x.Id==attemptId&&x.Mode==(byte)ZarinpalMode.Live&&x.ApplicationOutcome==PaymentApplicationOutcome.ManualReview,ct)||
+                await db.PaymentReviewResolutions.AnyAsync(x=>x.PaymentAttemptId==attemptId,ct))return false;
             db.PaymentReviewEvents.Add(PaymentReviewEvent.Create(eventId,attemptId,administratorId,action,Now()));return true;
         },ct);
 }

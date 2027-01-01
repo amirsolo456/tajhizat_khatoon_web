@@ -288,6 +288,37 @@ using (var gateway = Use(live, timeoutHandler))
     Check(propagated, "caller cancellation is not misclassified as rejection or payment");
 }
 
+var inquiryHandler=new MockHandler(async (message,ct)=>
+{
+    Check(message.Method==HttpMethod.Post&&message.RequestUri!.AbsoluteUri=="https://payment.zarinpal.com/pg/v4/payment/inquiry.json","inquiry uses only documented fixed HTTPS endpoint");
+    using var body=JsonDocument.Parse(await message.Content!.ReadAsStringAsync(ct));
+    Check(body.RootElement.EnumerateObject().Count()==2&&body.RootElement.GetProperty("merchant_id").GetString()==merchant&&
+        body.RootElement.GetProperty("authority").GetString()==authority,"inquiry sends exact historical merchant and stored authority only");
+    return Reply("""{"data":{"status":"REVERSED","code":100,"message":"Success"},"errors":[]}""");
+});
+using(var inquiry=Use(live,inquiryHandler))
+    Check((await inquiry.InquiryAsync(authority)).Status==ZarinpalInquiryStatus.Reversed&&inquiryHandler.Calls==1,"documented REVERSED status parsed, no refund or verify request");
+foreach(var status in new[]{"VERIFIED","PAID","IN_BANK","FAILED"})
+{
+    using var inquiry=Use(live,new MockHandler((_,_)=>Task.FromResult(Reply(JsonSerializer.Serialize(new{data=new{status,code=100},errors=Array.Empty<object>()})))));
+    Check((await inquiry.InquiryAsync(authority)).Status is not null,"known inquiry status is status-only evidence");
+}
+foreach(var json in new[]{
+    """{"data":{"status":"REVERSED","code":101},"errors":[]}""",
+    """{"data":{"status":"REVERSED","code":100},"errors":{"code":-54}}""",
+    """{"data":{"status":"reversed","code":100},"errors":[]}""",
+    """{"data":{"status":"REVERSED","status":"PAID","code":100},"errors":[]}""",
+    """{"data":{"status":"UNKNOWN","code":100},"errors":[]}""",
+    """{"data":{"status":"REVERSED","code":100,"amount":1},"errors":[]}"""})
+{
+    using var inquiry=Use(live,new MockHandler((_,_)=>Task.FromResult(Reply(json))));
+    Check((await inquiry.InquiryAsync(authority)).Status is null,"malformed or unsupported inquiry has no evidence");
+}
+using(var inquiry=Use(live,new MockHandler((_,_)=>Task.FromResult(Reply(JsonSerializer.Serialize(new{data=new{status="REVERSED",code=100,authority="A"+new string('z',35)},errors=Array.Empty<object>()}))))))
+    Check((await inquiry.InquiryAsync(authority)).Status is null,"inquiry mismatched authority echo rejected");
+var noInquiry=new MockHandler((_,_)=>throw new Exception("Inquiry must not call network"));
+using(var inquiry=Use(disabled,noInquiry))Check((await inquiry.InquiryAsync(authority)).Status is null&&noInquiry.Calls==0,"disabled inquiry never calls transport");
+using(var inquiry=Use(sandbox,noInquiry))Check((await inquiry.InquiryAsync(sandboxAuthority)).Status is null&&noInquiry.Calls==0,"sandbox inquiry not substituted");
 Console.WriteLine("All 011-A gateway checks passed (offline synthetic handlers only).");
 
 sealed class MockHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler

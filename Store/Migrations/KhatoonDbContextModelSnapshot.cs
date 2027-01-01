@@ -1341,6 +1341,63 @@ namespace Store.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Store.Data.PaymentInquiryEvidence", b =>
+                {
+                    b.Property<long>("AdministratorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("CompletedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DeadlineUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MerchantVersion")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RequestedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<byte>("State")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "PaymentAttemptId");
+
+                    b.HasIndex("AdministratorId");
+
+                    b.HasIndex("PaymentAttemptId")
+                        .IsUnique()
+                        .HasFilter("[State] = 1");
+
+                    b.HasIndex("PaymentAttemptId", "RequestedUtc");
+
+                    b.ToTable("PaymentInquiryEvidence", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentInquiryEvidence_State", "(([State] = 1 AND [CompletedUtc] IS NULL AND [Status] IS NULL) OR ([State] = 2 AND [CompletedUtc] IS NOT NULL AND [CompletedUtc] < [DeadlineUtc] AND [Status] IS NOT NULL AND [Status] BETWEEN 1 AND 5) OR ([State] = 3 AND [CompletedUtc] IS NOT NULL AND [Status] IS NULL))");
+
+                            t.HasCheckConstraint("CK_PaymentInquiryEvidence_Dates", "[DeadlineUtc] > [RequestedUtc] AND DATEDIFF_BIG(millisecond,[RequestedUtc],[DeadlineUtc]) <= 120000 AND ([CompletedUtc] IS NULL OR [CompletedUtc] >= [RequestedUtc])");
+
+                            t.HasCheckConstraint("CK_PaymentInquiryEvidence_Identity", "[AdministratorId] > 0 AND [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.PaymentReviewEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1367,6 +1424,41 @@ namespace Store.Migrations
                     b.ToTable("PaymentReviewEvents", "dbo", t =>
                         {
                             t.HasCheckConstraint("CK_PaymentReviewEvents_Action", "[AdministratorId] > 0 AND [Action] IN (1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("Store.Data.PaymentReviewResolution", b =>
+                {
+                    b.Property<long>("AdministratorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InquiryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("PayableIrr")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PaymentAttemptId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AdministratorId");
+
+                    b.HasIndex("PaymentAttemptId")
+                        .IsUnique();
+
+                    b.HasIndex("InquiryId", "PaymentAttemptId");
+
+                    b.ToTable("PaymentReviewResolutions", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentReviewResolutions_Amount", "[AdministratorId] > 0 AND [PayableIrr] BETWEEN 1 AND 1000000000");
                         });
                 });
 
@@ -2223,6 +2315,23 @@ namespace Store.Migrations
                         .HasConstraintName("FK_PaymentAttempts_Orders");
                 });
 
+            modelBuilder.Entity("Store.Data.PaymentInquiryEvidence", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentInquiryEvidence_AdminUsers");
+
+                    b.HasOne("Store.Data.PaymentAttempt", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentAttemptId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentInquiryEvidence_PaymentAttempts");
+                });
+
             modelBuilder.Entity("Store.Data.PaymentReviewEvent", b =>
                 {
                     b.HasOne("Store.Data.AdminUser", null)
@@ -2238,6 +2347,24 @@ namespace Store.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_PaymentReviewEvents_PaymentAttempts");
+                });
+
+            modelBuilder.Entity("Store.Data.PaymentReviewResolution", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentReviewResolutions_AdminUsers");
+
+                    b.HasOne("Store.Data.PaymentInquiryEvidence", null)
+                        .WithMany()
+                        .HasForeignKey("InquiryId", "PaymentAttemptId")
+                        .HasPrincipalKey("Id", "PaymentAttemptId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_PaymentReviewResolutions_Inquiry");
                 });
 
             modelBuilder.Entity("Store.Data.PriceTier", b =>

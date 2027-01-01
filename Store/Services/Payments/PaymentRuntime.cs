@@ -1,8 +1,20 @@
 using Microsoft.Data.SqlClient;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
 
 namespace Store.Services.Payments;
+
+internal static class MerchantVersionIdentity
+{
+    internal static Guid Derive(string merchantId)
+    {
+        var canonical=Guid.ParseExact(merchantId,"D").ToString("D");
+        var digest=SHA256.HashData(Encoding.UTF8.GetBytes("Khatoon.Zarinpal.Live.Merchant.v1|"+canonical));
+        return new Guid(digest.AsSpan(0,16));
+    }
+}
 
 internal interface ILivePaymentAccess
 {
@@ -76,8 +88,9 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
                 if(runtime.merchants.Count>=16||!Guid.TryParseExact(child.Key,"D",out var version)||version==Guid.Empty)
                     throw new InvalidOperationException("Invalid payment merchant version mapping.");
                 var settings=ZarinpalGatewaySettings.Parse("Live",child["MerchantId"],section["CallbackOrigin"],false,true);
+                if(MerchantVersionIdentity.Derive(settings.MerchantId!)!=version)throw new InvalidOperationException("Merchant version identity does not match configured merchant.");
                 var gateway=new ZarinpalGateway(settings);
-                if(!runtime.merchants.TryAdd(version,(gateway,new OfflinePaymentTransport(version,gateway.RequestAsync,gateway.VerifyAsync))))
+                if(!runtime.merchants.TryAdd(version,(gateway,new OfflinePaymentTransport(version,gateway.RequestAsync,gateway.VerifyAsync,gateway.InquiryAsync))))
                 {gateway.Dispose();throw new InvalidOperationException("Duplicate payment merchant version.");}
             }
             if(runtime.merchants.Count==0)throw new InvalidOperationException("No reviewed merchant versions configured.");

@@ -27,7 +27,8 @@
             @if(d.Payment?.DeliveryIrr is long fee&&d.Payment.PayableIrr is long payable)
             {<div><dt>هزینه ارسال (@d.Payment.MethodTitle)</dt><dd><partial name="_PriceDisplay" model="fee"/></dd></div><div><dt>مبلغ ثابت قابل پرداخت</dt><dd><partial name="_PriceDisplay" model="payable"/></dd></div>}
             else{<div><dt>ارسال</dt><dd>هنوز محاسبه و فعال نشده</dd></div>}
-            @if(d.Payment?.ReviewRequired==true){<div><dt>بررسی پرداخت</dt><dd><a href="/admin/orders/payment-review">صف بررسی معتبر</a></dd></div>}
+            @if(d.Payment?.ReversedRelease==true){<div><dt>آزادسازی مستند</dt><dd>وضعیت REVERSED مشاهده شد؛ هیچ بازپرداختی از این سامانه درخواست نشد.</dd></div>}
+            else if(d.Payment?.ReviewRequired==true){<div><dt>بررسی پرداخت</dt><dd><a href="/admin/orders/payment-review">صف بررسی معتبر</a></dd></div>}
         </dl>
     </section>
     <section class="admin-order-panel" aria-labelledby="order-address">

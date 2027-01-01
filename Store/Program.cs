@@ -97,6 +97,7 @@ builder.Services.AddScoped<LiveCheckoutService>();
 builder.Services.AddScoped<LivePaymentOperations>();
 builder.Services.AddScoped<LivePaymentCustomerActions>();
 builder.Services.AddScoped<PaymentReviewAdminService>();
+builder.Services.AddScoped<LivePaymentReviewOperations>();
 builder.Services.AddHostedService<LivePaymentWorker>();
 builder.Services.AddScoped<OrderRehearsalPolicy>();
 builder.Services.AddScoped<OrderCheckoutToken>();

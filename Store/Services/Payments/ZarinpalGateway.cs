@@ -10,6 +10,8 @@ public enum ZarinpalMode { Disabled, Sandbox, Live }
 public enum ZarinpalRequestState { Disabled, InvalidInput, Rejected, Indeterminate, ReadyToRedirect }
 public enum ZarinpalVerifyState { Disabled, InvalidInput, Rejected, Indeterminate, Verified, AlreadyVerified }
 public enum ZarinpalCallbackHint { Invalid, NotSuccessful, VerifyRequired }
+public enum ZarinpalInquiryStatus : byte { Verified=1, Paid=2, InBank=3, Failed=4, Reversed=5 }
+public sealed record ZarinpalInquiryResult(ZarinpalInquiryStatus? Status=null,int? ProviderCode=null);
 
 public sealed record ZarinpalRequestResult(
     ZarinpalRequestState State, int? ProviderCode = null, string? Authority = null, Uri? Redirect = null);
@@ -202,8 +204,27 @@ public sealed class ZarinpalGateway : IDisposable
         return new(ZarinpalVerifyState.Indeterminate, reply.Code);
     }
 
+    // Official inquiry is status-only, never authorization to mark paid.
+    // No reversal/refund endpoint is implemented.
+    public async Task<ZarinpalInquiryResult> InquiryAsync(string? storedAuthority,CancellationToken cancellationToken=default)
+    {
+        if(!Active||settings.Mode!=ZarinpalMode.Live||!ValidAuthority(settings.Mode,storedAuthority))return new();
+        var reply=await SendAsync("pg/v4/payment/inquiry.json",new{merchant_id=settings.MerchantId,authority=storedAuthority},cancellationToken);
+        if(reply is null||reply.Code!=100||reply.ReportedAmountIrr is not null||reply.ReportedCurrency is not null||reply.Reference is not null||(reply.Authority is not null&&!string.Equals(reply.Authority,storedAuthority,StringComparison.Ordinal)))return new();
+        var status=reply.TransactionStatus switch
+        {
+            "VERIFIED" => ZarinpalInquiryStatus.Verified,
+            "PAID" => ZarinpalInquiryStatus.Paid,
+            "IN_BANK" => ZarinpalInquiryStatus.InBank,
+            "FAILED" => ZarinpalInquiryStatus.Failed,
+            "REVERSED" => ZarinpalInquiryStatus.Reversed,
+            _ => (ZarinpalInquiryStatus?)null
+        };
+        return status is null?new():new(status,100);
+    }
+
     private sealed record ProviderReply(int Code, string? Authority, long? Reference,
-        long? ReportedAmountIrr = null, string? ReportedCurrency = null);
+        long? ReportedAmountIrr = null, string? ReportedCurrency = null,string? TransactionStatus=null);
 
     private static bool MatchesEcho(ProviderReply reply, long expectedAmountIrr) =>
         (reply.ReportedAmountIrr is null || reply.ReportedAmountIrr == expectedAmountIrr) &&
@@ -309,7 +330,13 @@ public sealed class ZarinpalGateway : IDisposable
             ? value : null;
 
         // Never expose or persist provider message/card_pan/card_hash or raw body.
-        return new(code.Value, authority, reference, reportedAmount, reportedCurrency);
+        string? status=null;
+        if(data.TryGetProperty("status",out var statusValue))
+        {
+            if(statusValue.ValueKind!=JsonValueKind.String)return null;
+            status=statusValue.GetString();
+        }
+        return new(code.Value, authority, reference, reportedAmount, reportedCurrency,status);
     }
 
     public void Dispose() => http.Dispose();

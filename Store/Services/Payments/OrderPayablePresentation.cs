@@ -4,7 +4,7 @@ using Store.Data;
 namespace Store.Services.Payments;
 
 public sealed record OrderPaymentView(string? MethodTitle,long GoodsIrr,long? DeliveryIrr,long? PayableIrr,bool Verified,
-    bool CanStart,bool CanCancel,bool ReviewRequired,bool AwaitingReconciliation);
+    bool CanStart,bool CanCancel,bool ReviewRequired,bool AwaitingReconciliation,bool ReversedRelease=false);
 
 internal static class OrderPayablePresentation
 {
@@ -20,13 +20,15 @@ internal static class OrderPayablePresentation
             attempt.ApplicationOutcome==PaymentApplicationOutcome.Applied&&attempt.State==PaymentAttemptState.ReceiptVerified&&attempt.MerchantVersion is not null&&
             attempt.Reference is long reference&&order.PaymentReference=="ZP-LIVE|"+reference.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var active=order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow&&order.PaymentReference is null;
-        bool review=attempt?.ApplicationOutcome==PaymentApplicationOutcome.ManualReview||attempt is not null&&!live||
+        var resolution=attempt is null?null:await db.PaymentReviewResolutions.AsNoTracking().SingleOrDefaultAsync(x=>x.PaymentAttemptId==attempt.Id,ct);
+        bool reversed=resolution is not null&&order.Status==OrderStatus.Cancelled&&amount==resolution.PayableIrr&&live&&attempt!.ApplicationOutcome==PaymentApplicationOutcome.ManualReview;
+        bool review=attempt?.ApplicationOutcome==PaymentApplicationOutcome.ManualReview&&!reversed||attempt is not null&&!live||
             order.Status==OrderStatus.Paid&&!verified||amount is null;
         bool start=active&&amount is not null&&!review&&(attempt is null||live&&attempt.ApplicationOutcome is null&&
             attempt.AmountIrr==amount&&attempt.State is PaymentAttemptState.Created or PaymentAttemptState.AuthorityReady);
         bool cancel=active&&!review&&(attempt is null||live&&attempt.ApplicationOutcome is null&&
             attempt.State is PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
-        bool pending=attempt is not null&&!verified&&!review&&attempt.State is not (PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
-        return new(snapshot?.MethodTitle,order.TotalIrr,amount is null?null:snapshot?.DeliveryFeeIrr,amount,verified,start,cancel,review,pending);
+        bool pending=attempt is not null&&!verified&&!review&&!reversed&&attempt.State is not (PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
+        return new(snapshot?.MethodTitle,order.TotalIrr,amount is null?null:snapshot?.DeliveryFeeIrr,amount,verified,start,cancel,review,pending,reversed);
     }
 }

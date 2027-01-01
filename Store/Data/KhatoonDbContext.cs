@@ -23,6 +23,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderDeliverySnapshot> OrderDeliverySnapshots => Set<OrderDeliverySnapshot>();
+    public DbSet<PaymentInquiryEvidence> PaymentInquiryEvidence => Set<PaymentInquiryEvidence>();
+    public DbSet<PaymentReviewResolution> PaymentReviewResolutions => Set<PaymentReviewResolution>();
     public DbSet<PaymentReviewEvent> PaymentReviewEvents => Set<PaymentReviewEvent>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
@@ -223,6 +225,36 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.HasIndex(x=>new {x.Mode,x.Reference}).IsUnique().HasFilter("[Reference] IS NOT NULL");
             e.HasOne<Order>().WithMany().HasForeignKey(x=>x.OrderId)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentAttempts_Orders");
+        });
+        b.Entity<PaymentInquiryEvidence>(e =>
+        {
+            e.ToTable("PaymentInquiryEvidence",t=>
+            {
+                t.HasCheckConstraint("CK_PaymentInquiryEvidence_State","(([State] = 1 AND [CompletedUtc] IS NULL AND [Status] IS NULL) OR ([State] = 2 AND [CompletedUtc] IS NOT NULL AND [CompletedUtc] < [DeadlineUtc] AND [Status] IS NOT NULL AND [Status] BETWEEN 1 AND 5) OR ([State] = 3 AND [CompletedUtc] IS NOT NULL AND [Status] IS NULL))");
+                t.HasCheckConstraint("CK_PaymentInquiryEvidence_Dates","[DeadlineUtc] > [RequestedUtc] AND DATEDIFF_BIG(millisecond,[RequestedUtc],[DeadlineUtc]) <= 120000 AND ([CompletedUtc] IS NULL OR [CompletedUtc] >= [RequestedUtc])");
+                t.HasCheckConstraint("CK_PaymentInquiryEvidence_Identity","[AdministratorId] > 0 AND [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");
+            });
+            e.HasKey(x=>x.Id);
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.HasAlternateKey(x=>new{x.Id,x.PaymentAttemptId});
+            e.Property(x=>x.RowVersion).IsRowVersion();
+            e.HasIndex(x=>x.PaymentAttemptId).IsUnique().HasFilter("[State] = 1");
+            e.HasIndex(x=>new{x.PaymentAttemptId,x.RequestedUtc});
+            e.HasOne<PaymentAttempt>().WithMany().HasForeignKey(x=>x.PaymentAttemptId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentInquiryEvidence_PaymentAttempts");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x=>x.AdministratorId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentInquiryEvidence_AdminUsers");
+        });
+        b.Entity<PaymentReviewResolution>(e =>
+        {
+            e.ToTable("PaymentReviewResolutions",t=>t.HasCheckConstraint("CK_PaymentReviewResolutions_Amount","[AdministratorId] > 0 AND [PayableIrr] BETWEEN 1 AND 1000000000"));
+            e.HasKey(x=>x.Id);
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.HasIndex(x=>x.PaymentAttemptId).IsUnique();
+            e.HasOne<PaymentInquiryEvidence>().WithMany().HasForeignKey(x=>new{x.InquiryId,x.PaymentAttemptId})
+                .HasPrincipalKey(x=>new{x.Id,x.PaymentAttemptId}).OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentReviewResolutions_Inquiry");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x=>x.AdministratorId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_PaymentReviewResolutions_AdminUsers");
         });
         b.Entity<PaymentReviewEvent>(e =>
         {
@@ -512,6 +544,18 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
         if (ChangeTracker.Entries<OrderDeliverySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Frozen delivery evidence is immutable.");
+        if (ChangeTracker.Entries<PaymentReviewResolution>().Any(x=>x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Payment review resolution is immutable.");
+        foreach(var observation in ChangeTracker.Entries<PaymentInquiryEvidence>())
+        {
+            if(observation.State==EntityState.Deleted||
+               observation.State==EntityState.Modified&&(
+                observation.Property(x=>x.State).OriginalValue!=PaymentInquiryState.Pending||
+                observation.Property(x=>x.PaymentAttemptId).IsModified||observation.Property(x=>x.MerchantVersion).IsModified||
+                observation.Property(x=>x.AdministratorId).IsModified||observation.Property(x=>x.RequestedUtc).IsModified||
+                observation.Property(x=>x.DeadlineUtc).IsModified||observation.Property(x=>x.RowVersion).IsModified))
+                throw new InvalidOperationException("Payment inquiry evidence is immutable.");
+        }
         if (ChangeTracker.Entries<PaymentReviewEvent>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Payment review audit is immutable.");
         foreach (var attempt in ChangeTracker.Entries<PaymentAttempt>())

@@ -13,7 +13,8 @@ internal sealed record CoordinatorResult(CoordinatorOutcome Outcome, Guid? Attem
 // The version is an identity of the exact transport+merchant configuration, not a secret.
 internal sealed record OfflinePaymentTransport(Guid MerchantVersion,
     Func<long,string,CancellationToken,Task<ZarinpalRequestResult>> Request,
-    Func<long,string?,CancellationToken,Task<ZarinpalVerifyResult>> Verify);
+    Func<long,string?,CancellationToken,Task<ZarinpalVerifyResult>> Verify,
+    Func<string?,CancellationToken,Task<ZarinpalInquiryResult>>? Inquiry=null);
 
 // B2 rehearsal-only coordinator. Enforced on each database session before any write.
 // No route or public checkout invokes this. Only named, disposable LocalDB is accepted.
