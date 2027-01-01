@@ -284,6 +284,42 @@ try{
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Deploy-KhatoonSchemaUpgrade25.ps1'),[ref]$tokens,[ref]$errors)
     if($errors.Count -ne 0){throw 'Schema25 upgrade wrapper parser failed.'}
     Write-Host 'PASS: exact 24-to-25 boundary, independent prior commit, no old binary after an SQL attempt, immutable prior rows/media/policy and empty receipt shape.'
+    # PS 5.1 Get-Content decorates strings with provider metadata. Exercise the
+    # actual evidence writer and compatibility reader on a disposable release.
+    $evidenceRoot=Join-Path $root 'EvidenceFixture'
+    $oldKhatoonRoot=$script:KhatoonRoot
+    try {
+        $script:KhatoonRoot=$evidenceRoot
+        foreach($fixtureHistory in @(@{Rows=$historical24;Count=24},@{Rows=$schema25History;Count=25})){
+            $count=$fixtureHistory.Count
+            $fixtureCommit=if($count -eq 24){'c'*40}else{'d'*40}
+            $fixtureRelease=Join-Path (Join-Path $evidenceRoot 'Releases') $fixtureCommit
+            $fixtureApp=Join-Path $fixtureRelease 'app'
+            $null=New-Item -ItemType Directory -Path $fixtureApp -Force
+            foreach($f in @('Store.dll','Store.deps.json','Store.runtimeconfig.json','web.config','appsettings.json')){
+                WriteUtf8 (Join-Path $fixtureApp $f) ('synthetic '+$f)
+            }
+            WriteUtf8 (Join-Path $fixtureRelease 'BUILD_COMMIT.txt') $fixtureCommit
+            WriteUtf8 (Join-Path $fixtureRelease 'MIGRATION_HISTORY.txt') ($fixtureHistory.Rows -join [char]10)
+            $decorated=@(Get-Content -LiteralPath (Join-Path $fixtureRelease 'MIGRATION_HISTORY.txt'))
+            if($decorated.Count -ne $count){throw 'Wrong disposable history fixture length.'}
+            $decorated[0]=Add-Member -InputObject $decorated[0] -MemberType NoteProperty -Name SyntheticLargeMetadata -Value ('x'*100000) -PassThru
+            if($count -eq 25){
+                $old=@{MigrationHistory=@($decorated[0])}|ConvertTo-Json -Depth 6
+                if([Text.Encoding]::UTF8.GetByteCount($old) -le 65536){throw 'Expected legacy serializer to retain extended metadata.'}
+            }
+            Write-KhatoonReleaseEvidence $fixtureRelease $fixtureCommit $decorated ('A'*64) '123456'
+            $marker=Join-Path $fixtureRelease 'DEPLOYMENT-VERIFIED.json'
+            $size=(Get-Item -LiteralPath $marker).Length
+            if($size -gt 65536 -or $size -lt 100){throw 'Corrected marker size invalid.'}
+            $parsed=Get-Content -LiteralPath $marker -Raw -Encoding UTF8|ConvertFrom-Json
+            if(@($parsed.MigrationHistory).Count -ne $count -or @($parsed.MigrationHistory|Where-Object {$_ -isnot [string]}).Count -ne 0){throw 'Marker history nonprimitive.'}
+            if(!(Test-KhatoonPreviousCompatibility $fixtureApp $fixtureHistory.Rows)){throw 'Actual compatibility helper rejected corrected marker.'}
+            Add-Content -LiteralPath (Join-Path $fixtureApp 'Store.dll') -Value 'tampered'
+            if(Test-KhatoonPreviousCompatibility $fixtureApp $fixtureHistory.Rows){throw 'Tampered file accepted.'}
+            Write-Host ('PASS: decorated '+$count+'-migration compact evidence ('+$size+' bytes), corrupt executable rejected.')
+        }
+    }finally{$script:KhatoonRoot=$oldKhatoonRoot}
     Write-Host 'PASS: disposable application ZIP/CI digest/history, unsafe ZIP members, matching fresh backup completion/identity/history, missing verification, stale backup and tampered media guards. No IIS, SQL, provider or production filesystem touched.'
 }finally{
     if((Split-Path -Leaf $root) -match '^KhatoonReleaseGuards_[0-9a-f]{32}$' -and (Test-Path -LiteralPath $root)){

@@ -835,16 +835,39 @@ function Test-KhatoonHttps([string]$HealthIp,[switch]$RequireReady) {
     return $false
 }
 function Write-KhatoonReleaseEvidence([string]$ReleaseRoot,[string]$Commit,$History,[string]$ArchiveSha256,[string]$CiRunId) {
+    # Windows PowerShell 5.1 can attach extended provider metadata to strings
+    # returned by Get-Content. Never serialize decorated pipeline objects into
+    # durable evidence. Construct fresh CLR strings and verify the bounded JSON
+    # before opening an evidence path.
     $app=Join-Path $ReleaseRoot 'app'
     $files=@('Store.dll','Store.deps.json','Store.runtimeconfig.json','web.config','appsettings.json')
     $hashes=[ordered]@{}
-    foreach($f in $files){$hashes[$f]=Get-KhatoonHash (Join-Path $app $f)}
+    foreach($f in $files){$hashes[$f]=[string]::new(([string](Get-KhatoonHash (Join-Path $app $f))).ToCharArray())}
+    $cleanHistory=@(foreach($row in @($History)){[string]::new(([string]$row).ToCharArray())})
+    Assert-KhatoonHistory $cleanHistory $History
+    $cleanCommit=[string]::new($Commit.ToCharArray())
+    $cleanSha=[string]::new($ArchiveSha256.ToCharArray())
+    $cleanRun=[string]::new($CiRunId.ToCharArray())
     $evidence=[ordered]@{
-        SchemaVersion=1;Status='VerifiedHealthy';Commit=$Commit;ArchiveSha256=$ArchiveSha256;CiRunId=$CiRunId
-        CheckedUtc=[DateTime]::UtcNow.ToString('o');MigrationHistory=@($History);AppFileHashes=$hashes
+        SchemaVersion=1;Status='VerifiedHealthy';Commit=$cleanCommit;ArchiveSha256=$cleanSha;CiRunId=$cleanRun
+        CheckedUtc=[DateTime]::UtcNow.ToString('o');MigrationHistory=$cleanHistory;AppFileHashes=$hashes
+    }
+    $json=$evidence | ConvertTo-Json -Depth 6
+    if([Text.Encoding]::UTF8.GetByteCount($json) -gt 65536){Stop-KhatoonSafety 'Release evidence exceeds bounded metadata size.'}
+    $check=$json | ConvertFrom-Json -ErrorAction Stop
+    if($check.SchemaVersion -ne 1 -or $check.Status -cne 'VerifiedHealthy' -or
+       $check.Commit -isnot [string] -or $check.Commit -cne $cleanCommit -or
+       $check.ArchiveSha256 -isnot [string] -or $check.ArchiveSha256 -cne $cleanSha -or
+       $check.CiRunId -isnot [string] -or $check.CiRunId -cne $cleanRun -or
+       @($check.MigrationHistory | Where-Object {$_ -isnot [string]}).Count -ne 0){
+        Stop-KhatoonSafety 'Release evidence serialization is not a primitive metadata record.'
+    }
+    Assert-KhatoonHistory $check.MigrationHistory $cleanHistory
+    foreach($f in $files){
+        $value=$check.AppFileHashes.PSObject.Properties[$f].Value
+        if($value -isnot [string] -or $value -cne $hashes[$f]){Stop-KhatoonSafety 'Release evidence hash serialization mismatch.'}
     }
     $path=Join-Path $ReleaseRoot 'DEPLOYMENT-VERIFIED.json'
-    $json=$evidence | ConvertTo-Json -Depth 6
     $file=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
     try{
         $writer=[IO.StreamWriter]::new($file,[Text.UTF8Encoding]::new($false),1024,$true)
