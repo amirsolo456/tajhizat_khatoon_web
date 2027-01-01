@@ -77,3 +77,5 @@ try {
  if($null -ne $process){try{if(!$process.HasExited){$process.Kill();$process.WaitForExit()}}catch{};try{$process.Dispose()}catch{}}
  if($root.StartsWith($env:RUNNER_TEMP+'\KhatoonOffsiteCI-',[StringComparison]::OrdinalIgnoreCase)){Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue}
 }
+
+exit 0
