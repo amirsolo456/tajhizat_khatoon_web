@@ -19,6 +19,7 @@ internal static class MerchantVersionIdentity
 
 internal interface ILivePaymentAccess
 {
+    PaymentIntegrity? Integrity {get;}
     bool Initiation {get;}
     bool Reconciliation {get;}
     bool Allows(KhatoonDbContext db);
@@ -26,8 +27,9 @@ internal interface ILivePaymentAccess
     OfflinePaymentTransport? Find(Guid? version);
 }
 
-internal sealed class FixturePaymentAccess(OfflineMerchantRegistry merchants,DormantPaymentGate gate,IWebHostEnvironment environment):ILivePaymentAccess
+internal sealed class FixturePaymentAccess(OfflineMerchantRegistry merchants,DormantPaymentGate gate,IWebHostEnvironment environment,PaymentIntegrity? integrity=null):ILivePaymentAccess
 {
+    public PaymentIntegrity? Integrity=>integrity; // isolated disposable LocalDB only
     public bool Initiation=>gate.Initiation;
     public bool Reconciliation=>gate.Reconciliation;
     public OfflinePaymentTransport? Current=>merchants.Current;
@@ -55,6 +57,8 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
     private readonly Dictionary<Guid,(IDisposable Gateway,OfflinePaymentTransport Binding)> merchants=[];
     private Guid? current;
     internal string? ApprovedPricingDigest {get;private set;}
+    internal PaymentIntegrity? Integrity {get;private set;}
+    PaymentIntegrity? ILivePaymentAccess.Integrity=>Integrity;
     public bool Initiation {get;private set;}
     public bool Reconciliation {get;private set;}
     public bool Configured=>merchants.Count>0;
@@ -72,12 +76,12 @@ public sealed class PaymentRuntime:IDisposable,ILivePaymentAccess
     }
     public static PaymentRuntime Read(IConfiguration config,IWebHostEnvironment environment)
     {
-        var runtime=new PaymentRuntime();
+        var runtime=new PaymentRuntime { Integrity=PaymentIntegrity.FromConfiguration(config) };
         var initiation=config.GetValue<bool>("Payments:EnableNewCheckout");
         var reconcile=config.GetValue<bool>("Payments:EnableReconciliation");
         // No merchant values are read or transport constructed when disabled.
         if(!initiation&&!reconcile)return runtime;
-        if(!environment.IsProduction()||!reconcile||!config.GetValue<bool>("Payments:ActivationConfirmed")||
+        if(runtime.Integrity is null||!environment.IsProduction()||!reconcile||!config.GetValue<bool>("Payments:ActivationConfirmed")||
             !config.GetValue<bool>("Payments:CallbackLoggingReviewed")||!ProductionDb(config.GetConnectionString("KhatoonEquipmentDb")))
             throw new InvalidOperationException("Live payment activation prerequisites are not satisfied.");
         var expected=config["Payments:Integrity:ApprovedPricingDigest"];

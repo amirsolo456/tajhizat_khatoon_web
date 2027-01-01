@@ -61,7 +61,7 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 if(o is null)return new Work(new(CoordinatorOutcome.NotFound));
                 var p=await Attempt(db,o.Id,ct);var now=Now();
                 var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
-                var amount=FrozenOrderPayable.Resolve(o,snapshot);
+                var amount=await FrozenOrderPayable.VerifiedAmountAsync(db,o,snapshot,ct,access.Integrity);
                 var merchant=p is null?access.Current:access.Find(p.MerchantVersion);
                 if(p is null)
                 {
@@ -72,10 +72,15 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 }
                 else
                 {
-                    if(p.ApplicationOutcome is not null)return new Work(Status(p));
+                    if(p.ApplicationOutcome is not null)
+                        return new Work(p.ApplicationOutcome==PaymentApplicationOutcome.Applied&&access.Integrity is {} settled&&
+                            (amount!=p.AmountIrr||snapshot is null||!settled.VerifyReceipt(p,snapshot.ApprovalDigest))?
+                            new(CoordinatorOutcome.Review,p.Id):Status(p));
                     p.RecoverExpiredLease(now);
                     if(merchant is null||(byte)merchant.Mode!=p.Mode)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now));
                     if(amount!=p.AmountIrr)return new Work(Quarantine(p,PaymentReviewReason.AmountMismatch,now));
+                    if(access.Integrity is {} integrity&&p.Authority is not null&&(snapshot is null||!integrity.VerifyRequest(p,snapshot.ApprovalDigest)))
+                        return new Work(Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now));
                     if(p.State==PaymentAttemptState.RequestUnknown)return new Work(Quarantine(p,PaymentReviewReason.RequestUncertain,now));
                     if(!Open(o,now)&&p.State!=PaymentAttemptState.ReceiptVerified)return new Work(Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now));
                     if(p.State is PaymentAttemptState.Created or PaymentAttemptState.AuthorityReady)
@@ -106,7 +111,14 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                     if(p.State==PaymentAttemptState.AuthorityReady)
                     {
                         if(!o.Customer.IsActive||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
-                        if(await FrozenOrderPayable.ReadAsync(db,o,CancellationToken.None)!=p.AmountIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+                        var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,CancellationToken.None);
+                        if(await FrozenOrderPayable.VerifiedAmountAsync(db,o,snapshot,CancellationToken.None,access.Integrity)!=p.AmountIrr||p.AmountIrr!=work.Amount)
+                            return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+                        if(access.Integrity is {} integrity)
+                        {
+                            if(snapshot is null)return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
+                            p.SealRequest(integrity,snapshot.ApprovalDigest,reply);
+                        }
                     }
                     return Status(p);
                 }
@@ -130,11 +142,23 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                 var p=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Mode==(byte)mode&&x.Authority==authority,ct);
                 if(p is null||!string.Equals(p.Authority,authority,StringComparison.Ordinal))return new Work(new(CoordinatorOutcome.NotFound));
                 var o=await db.Orders.SingleAsync(x=>x.Id==p.OrderId,ct);var now=Now();
-                if(p.ApplicationOutcome is not null)return new Work(Status(p),o.Id);
+                if(p.ApplicationOutcome is not null)
+                {
+                    if(p.ApplicationOutcome==PaymentApplicationOutcome.Applied&&access.Integrity is {} settled)
+                    {
+                        var frozen=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
+                        if(frozen is null||await FrozenOrderPayable.VerifiedAmountAsync(db,o,frozen,ct,settled)!=p.AmountIrr||
+                            !settled.VerifyReceipt(p,frozen.ApprovalDigest))return new Work(new(CoordinatorOutcome.Review,p.Id),o.Id);
+                    }
+                    return new Work(Status(p),o.Id);
+                }
                 p.RecoverExpiredLease(now);
                 var merchant=access.Find(p.MerchantVersion);
                 if(merchant is null||(byte)merchant.Mode!=p.Mode)return new Work(Quarantine(p,PaymentReviewReason.MerchantBinding,now),o.Id);
-                if(await FrozenOrderPayable.ReadAsync(db,o,ct)!=p.AmountIrr)return new Work(Quarantine(p,PaymentReviewReason.AmountMismatch,now),o.Id);
+                var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
+                if(await FrozenOrderPayable.VerifiedAmountAsync(db,o,snapshot,ct,access.Integrity)!=p.AmountIrr)return new Work(Quarantine(p,PaymentReviewReason.AmountMismatch,now),o.Id);
+                if(access.Integrity is {} integrity&&(snapshot is null||!integrity.VerifyRequest(p,snapshot.ApprovalDigest)))
+                    return new Work(Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now),o.Id);
                 if(p.State==PaymentAttemptState.ReconciliationRequired)return new Work(Quarantine(p,PaymentReviewReason.AlreadyVerified,now),o.Id);
                 if(p.State==PaymentAttemptState.ReceiptVerified||p.State is not (PaymentAttemptState.AuthorityReady or PaymentAttemptState.VerifyUnknown))
                     return new Work(Status(p),o.Id);
@@ -162,6 +186,15 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
                     }
                     else if(p.CompleteVerify(lease,authority!,reply,now))
                     {
+                        if(p.State==PaymentAttemptState.ReceiptVerified&&access.Integrity is {} integrity)
+                        {
+                            var order=await db.Orders.AsNoTracking().SingleAsync(x=>x.Id==work.OrderId,CancellationToken.None);
+                            var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,CancellationToken.None);
+                            if(snapshot is null||await FrozenOrderPayable.VerifiedAmountAsync(db,order,snapshot,CancellationToken.None,integrity)!=p.AmountIrr||
+                               work.Amount!=p.AmountIrr||!integrity.VerifyRequest(p,snapshot.ApprovalDigest))
+                                return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+                            p.SealVerifiedReceipt(integrity,snapshot.ApprovalDigest,reply);
+                        }
                         if(p.State==PaymentAttemptState.ReconciliationRequired)return Quarantine(p,PaymentReviewReason.AlreadyVerified,now);
                         if(p.State==PaymentAttemptState.VerifyUnknown&&(reply.ProviderCode==100||reply.ProviderCode==(p.Mode==3?201:101)))return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
                         if(p.State==PaymentAttemptState.VerifyUnknown&&p.VerificationClaims>=PaymentAttempt.MaximumLiveVerificationClaims)
@@ -186,11 +219,23 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             var o=await db.Orders.Include(x=>x.Items).Include(x=>x.Customer).SingleOrDefaultAsync(x=>x.Id==orderId&&!x.IsRehearsal,ct);
             var p=await Attempt(db,orderId,ct);var now=Now();
             if(o is null||p is null||p.Id!=attemptId||!string.Equals(p.Authority,authority,StringComparison.Ordinal))return new CoordinatorResult(CoordinatorOutcome.NotFound);
-            if(p.ApplicationOutcome is not null)return Status(p);
+            if(p.ApplicationOutcome is not null)
+            {
+                if(p.ApplicationOutcome==PaymentApplicationOutcome.Applied&&access.Integrity is {} settled)
+                {
+                    var frozen=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
+                    if(frozen is null||await FrozenOrderPayable.VerifiedAmountAsync(db,o,frozen,ct,settled)!=p.AmountIrr||
+                        !settled.VerifyReceipt(p,frozen.ApprovalDigest))return new(CoordinatorOutcome.Review,p.Id);
+                }
+                return Status(p);
+            }
             if(access.Find(p.MerchantVersion) is not {} binding||(byte)binding.Mode!=p.Mode)return Quarantine(p,PaymentReviewReason.MerchantBinding,now);
             if(p.State!=PaymentAttemptState.ReceiptVerified||p.Reference is not long reference)return Status(p);
             if(!o.Customer.IsActive||!Open(o,now))return Quarantine(p,PaymentReviewReason.LateOrInactiveOrder,now);
-            if(await FrozenOrderPayable.ReadAsync(db,o,ct)!=p.AmountIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+            var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
+            if(await FrozenOrderPayable.VerifiedAmountAsync(db,o,snapshot,ct,access.Integrity)!=p.AmountIrr)return Quarantine(p,PaymentReviewReason.AmountMismatch,now);
+            if(access.Integrity is {} integrity&&(snapshot is null||!integrity.VerifyReceipt(p,snapshot.ApprovalDigest)))
+                return Quarantine(p,PaymentReviewReason.InvalidProviderEvidence,now);
             string receipt=(p.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+reference.ToString(CultureInfo.InvariantCulture);
             if(await db.Orders.AnyAsync(x=>x.Id!=o.Id&&x.PaymentReference==receipt,ct))return Quarantine(p,PaymentReviewReason.DuplicateReference,now);
             if(!await new InventoryService(db).CompleteOrderReservationsAsync(o,true,now,ct))return Quarantine(p,PaymentReviewReason.InvalidReservation,now);
@@ -207,10 +252,11 @@ internal sealed class DormantLivePaymentCoordinator(Func<KhatoonDbContext> openD
             var o=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Number==number&&x.CustomerId==customerId&&x.Customer.IsActive&&!x.IsRehearsal,ct);
             if(o is null)return null;
             var s=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==o.Id,ct);
-            if(s is null||FrozenOrderPayable.Resolve(o,s) is not long amount)return null;
+            if(s is null||await FrozenOrderPayable.VerifiedAmountAsync(db,o,s,ct,access.Integrity) is not long amount)return null;
             var p=await Attempt(db,o.Id,ct);
             bool verified=o.Status==OrderStatus.Paid&&p?.ApplicationOutcome==PaymentApplicationOutcome.Applied&&
                 p.State==PaymentAttemptState.ReceiptVerified&&p.AmountIrr==amount&&p.Reference is long reference&&
+                (access.Integrity is null||access.Integrity.VerifyReceipt(p,s.ApprovalDigest))&&
                 o.PaymentReference==(p.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+reference.ToString(CultureInfo.InvariantCulture);
             return new(o.Number,o.Status,s.GoodsIrr,s.DeliveryFeeIrr,amount,verified);
         },ct);

@@ -19,6 +19,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Store.Data;
 using Store.Services;
+using Store.Services.Payments;
 
 static void Check(bool condition,string label)
 {
@@ -47,6 +48,8 @@ static void CopyDirectory(string from,string target)
 CopyDirectory(source,releaseA);CopyDirectory(source,releaseB);
 var database="KhatoonSessionChecks_"+Guid.NewGuid().ToString("N");
 var connection=$@"Server=(localdb)\MSSQLLocalDB;Database={database};Integrated Security=True;TrustServerCertificate=True";
+var fixtureSigningKey=Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+var fixtureIntegrity=PaymentIntegrity.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{["Payments:Integrity:SigningKey"]=fixtureSigningKey}).Build())!;
 var dbOptions=new DbContextOptionsBuilder<KhatoonDbContext>().UseSqlServer(connection).Options;
 await using var setup=new KhatoonDbContext(dbOptions);
 if(await setup.Database.CanConnectAsync())throw new InvalidOperationException("Disposable database already exists.");
@@ -152,6 +155,7 @@ async Task<ChildStore> Start(string release,string path,string name)
         ["Media__StoragePath"]=media,["CustomerAuth__Provider"]="Disabled",["Orders__EnableRehearsal"]="false",
         ["Catalog__SeedDemoData"]="false",["Database__ApplyPendingMigrations"]="false",["Storefront__IndexingEnabled"]="false",
         ["Payments__EnableNewCheckout"]="false",["Payments__EnableReconciliation"]="false",
+        ["Payments__Integrity__SigningKey"]=fixtureSigningKey,
         ["DataProtection__KeyRingPath"]=path,["DataProtection__ApplicationName"]=name,
         ["ASPNETCORE_Kestrel__Certificates__Default__Path"]=pfx,["ASPNETCORE_Kestrel__Certificates__Default__Password"]=pfxPassword
     })psi.Environment[pair.Key]=pair.Value;
@@ -224,7 +228,7 @@ try
     setup.Customers.Add(foreign);await setup.SaveChangesAsync();
     var foreignPrincipal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(CustomerPhoneAuth.CustomerClaim,foreign.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))},CustomerPhoneAuth.Scheme));
     var foreignCookie=MintedValue(await SignIn(host.Services,CustomerPhoneAuth.Scheme,foreignPrincipal,new AuthenticationProperties{IsPersistent=true}));
-    var shipment=await FulfillmentHttpChecks.SeedAsync(setup,customer,adminId);
+    var shipment=await FulfillmentHttpChecks.SeedAsync(setup,customer,adminId,fixtureIntegrity);
     await using(var first=await Start(releaseA,ring,appName))
     {
         await CheckPage(first.Origin,customerCookie,"Khatoon.Customer","/customer/orders",true,"actual first Store process accepts persistent customer cookie");

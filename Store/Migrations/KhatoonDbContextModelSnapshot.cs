@@ -1343,8 +1343,18 @@ namespace Store.Migrations
                     b.Property<long>("OrderId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ReceiptIntegrityMac")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<long?>("Reference")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("RequestIntegrityMac")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
 
                     b.Property<byte?>("ReviewReason")
                         .HasColumnType("tinyint");
@@ -1388,6 +1398,10 @@ namespace Store.Migrations
                             t.HasCheckConstraint("CK_PaymentAttempts_State", "[State] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)");
                             t.HasCheckConstraint("CK_PaymentAttempts_Authority", "(([State] IN (1,2,3,9) AND [Authority] IS NULL) OR ([State] IN (4,5,6,7,8) AND [Authority] IS NOT NULL AND (([Mode] IN (1,2) AND LEN([Authority]) = 36 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9]%' AND LEFT([Authority],1) = CASE [Mode] WHEN 1 THEN 'S' ELSE 'A' END) OR ([Mode] = 3 AND LEN([Authority]) BETWEEN 1 AND 19 AND [Authority] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9]%' AND LEFT([Authority],1) <> '0' AND TRY_CONVERT(bigint,[Authority]) IS NOT NULL AND TRY_CONVERT(bigint,[Authority]) > 0))))");
                             t.HasCheckConstraint("CK_PaymentAttempts_Lease", "(([State] IN (2,5) AND [LeaseToken] IS NOT NULL AND [LeaseUntilUtc] IS NOT NULL AND [LeaseUntilUtc] > [UpdatedUtc]) OR ([State] NOT IN (2,5) AND [LeaseToken] IS NULL AND [LeaseUntilUtc] IS NULL))");
+                            t.HasCheckConstraint("CK_PaymentAttempts_RequestMac", "[RequestIntegrityMac] IS NULL OR ([Mode] IN (2,3) AND [Authority] IS NOT NULL AND LEN([RequestIntegrityMac]) = 64 AND [RequestIntegrityMac] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-F0-9]%')");
+
+                            t.HasCheckConstraint("CK_PaymentAttempts_IntegrityMac", "[ReceiptIntegrityMac] IS NULL OR ([Mode] IN (2,3) AND [State] = 8 AND LEN([ReceiptIntegrityMac]) = 64 AND [ReceiptIntegrityMac] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^A-F0-9]%')");
+
                             t.HasCheckConstraint("CK_PaymentAttempts_Receipt", "(([State] = 8 AND [Reference] IS NOT NULL AND [Reference] > 0 AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] = 7 AND ([Reference] IS NULL OR [Reference] > 0) AND [EvidenceUtc] IS NOT NULL AND [EvidenceUtc] = [UpdatedUtc]) OR ([State] NOT IN (7,8) AND [Reference] IS NULL AND [EvidenceUtc] IS NULL))");
                             t.HasCheckConstraint("CK_PaymentAttempts_Dates", "[UpdatedUtc] >= [CreatedUtc]");
                             t.HasCheckConstraint("CK_PaymentAttempts_MerchantVersion", "[MerchantVersion] IS NULL OR [MerchantVersion] <> '00000000-0000-0000-0000-000000000000'");

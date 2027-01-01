@@ -7,7 +7,7 @@ using Store.Services.Payments;
 namespace Store.Services;
 
 public sealed record CustomerOrderRow(string Number,OrderStatus Status,bool IsRehearsal,long TotalIrr,long Quantity,int ItemCount,
-    string? FirstProductName,DateTime CreatedUtc,DateTime ExpiresUtc);
+    string? FirstProductName,DateTime CreatedUtc,DateTime ExpiresUtc,bool IntegrityReview=false);
 public sealed record CustomerOrderPage(IReadOnlyList<CustomerOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record CustomerOrderEvent(OrderStatus? FromStatus,OrderStatus ToStatus,OrderHistoryActor Actor,DateTime RecordedUtc);
 public sealed record CustomerOrderDetail(Order Order,IReadOnlyList<CustomerOrderEvent> History,bool CanCancel,OrderPaymentView? Payment=null,OrderFulfillmentView? Fulfillment=null);
@@ -42,7 +42,7 @@ public static class CustomerOrderPresentation
 }
 
 /// <summary>Owner-scoped customer reads. Rehearsal data never appears on the original/live site.</summary>
-public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolicy policy,OrderSettingsService settings)
+public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolicy policy,OrderSettingsService settings,PaymentRuntime? runtime=null)
 {
     public const int PageSize=10;
     public static string NormalizeStatus(string? value)=>value is "reserved" or "cancelled" or "expired" or "paid"?value:"";
@@ -66,6 +66,15 @@ public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolic
         var rows=await query.OrderByDescending(o=>o.Id).Skip((page-1)*PageSize).Take(PageSize)
             .Select(o=>new CustomerOrderRow(o.Number,o.Status,o.IsRehearsal,o.TotalIrr,
                 o.Items.Sum(i=>(long)i.Quantity),o.Items.Count,o.Items.OrderBy(i=>i.ProductVariantId).Select(i=>i.ProductName).FirstOrDefault(),o.CreatedUtc,o.ExpiresUtc)).ToListAsync(ct);
+        if(runtime is not null)
+            for(var i=0;i<rows.Count;i++)
+            {
+                var row=rows[i];
+                if(row.IsRehearsal||row.Status!=OrderStatus.Paid)continue;
+                var detail=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Number==row.Number&&x.CustomerId==customerId,ct);
+                if(detail is null||(await OrderPayablePresentation.ReadAsync(db,detail,ct,runtime))?.Verified!=true)
+                    rows[i]=row with {IntegrityReview=true};
+            }
         return new(rows,page,pages,total);
     }
     public async Task<CustomerOrderDetail?> ReadAsync(long customerId,string? number,CancellationToken ct)
@@ -79,8 +88,8 @@ public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolic
         if(order is null)return null;
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==order.Id).OrderBy(h=>h.Id)
             .Select(h=>new CustomerOrderEvent(h.FromStatus,h.ToStatus,h.Actor,h.RecordedUtc)).ToListAsync(ct);
-        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
-        var fulfillment=(await OrderFulfillmentService.ReadAsync(db,order,ct))?.CustomerView;
+        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct,runtime);
+        var fulfillment=(await OrderFulfillmentService.ReadAsync(db,order,ct,runtime))?.CustomerView;
         await tx.CommitAsync(ct);
         return new(order,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment,fulfillment);
     }

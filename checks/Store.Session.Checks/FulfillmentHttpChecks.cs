@@ -3,11 +3,12 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Store.Data;
+using Store.Services.Payments;
 
 internal static class FulfillmentHttpChecks
 {
     internal sealed record Fixture(long OrderId,string Number,string Authority);
-    internal static async Task<Fixture> SeedAsync(KhatoonDbContext db,Customer owner,long adminId)
+    internal static async Task<Fixture> SeedAsync(KhatoonDbContext db,Customer owner,long adminId,PaymentIntegrity integrity)
     {
         // This is a deliberately synthetic receipt in the private session-test
         // database only. Never expose a way to seed it in a running Store.
@@ -52,7 +53,18 @@ internal static class FulfillmentHttpChecks
                 200000,50000,250000,{order.CreatedUtc},{order.CreatedUtc.AddMinutes(15)},{order.CreatedUtc},{new string('A',64)});
             INSERT dbo.PaymentAttempts(Id,OrderId,Mode,AmountIrr,State,Authority,Reference,CreatedUtc,UpdatedUtc,EvidenceUtc,
                 MerchantVersion,ApplicationOutcome,ApplicationUtc,VerificationClaims,NextVerifyUtc)
-            VALUES({attempt},{order.Id},2,250000,8,{authority},123456789,{order.CreatedUtc},{now},{now},{version},1,{now},1,{now.AddSeconds(30)});");
+            VALUES({attempt},{order.Id},2,250000,4,{authority},NULL,{order.CreatedUtc},{now},NULL,{version},NULL,NULL,0,NULL);");
+        var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleAsync(x=>x.OrderId==order.Id);
+        var orderMac=integrity.SignOrder(order,snapshot);
+        var requestRow=await db.PaymentAttempts.AsNoTracking().SingleAsync(x=>x.Id==attempt);
+        var requestMac=integrity.SignRequest(requestRow,orderMac,new(ZarinpalRequestState.ReadyToRedirect,100,authority));
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE dbo.OrderDeliverySnapshots SET ApprovalDigest={orderMac} WHERE OrderId={order.Id};
+            UPDATE dbo.PaymentAttempts SET State=8,Reference=123456789,EvidenceUtc={now},ApplicationOutcome=1,ApplicationUtc={now},
+                VerificationClaims=1,NextVerifyUtc={now.AddSeconds(30)},RequestIntegrityMac={requestMac} WHERE Id={attempt};");
+        var verifiedRow=await db.PaymentAttempts.AsNoTracking().SingleAsync(x=>x.Id==attempt);
+        var receiptMac=integrity.SignReceipt(verifiedRow,orderMac,new(ZarinpalVerifyState.Verified,100,123456789,250000));
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={receiptMac} WHERE Id={attempt}");
         return new(order.Id,number,authority);
     }
 
@@ -87,6 +99,27 @@ internal static class FulfillmentHttpChecks
         using(var response=await other.GetAsync(receiptUrl))Check(response.StatusCode==HttpStatusCode.NotFound,"foreign owner receipt hidden");
         using(var response=await guest.GetAsync(receiptUrl))Check((int)response.StatusCode is >=300 and <400,"anonymous receipt requires login");
         using(var response=await owner.GetAsync(adminUrl))Check((int)response.StatusCode is >=300 and <400,"customer cannot access admin shipment page");
+        // This is a private synthetic database. Change all economic rows
+        // consistently, not just one amount; the outside-SQL keys still reject it.
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE dbo.Orders SET RetailIrr=2000,TotalIrr=2000 WHERE Id={fixture.OrderId};
+            UPDATE dbo.OrderItems SET RetailUnitIrr=1000,UnitIrr=1000,TotalIrr=2000 WHERE OrderId={fixture.OrderId};
+            UPDATE dbo.OrderDeliverySnapshots SET GoodsIrr=2000,PayableIrr=52000 WHERE OrderId={fixture.OrderId};
+            UPDATE dbo.PaymentAttempts SET AmountIrr=52000 WHERE OrderId={fixture.OrderId};");
+        var corrupted=await Page(admin,adminUrl);
+        var corruptedOwner=await Page(owner,receiptUrl);
+        Check(!corrupted.Contains("data-fulfillment-form")&&corrupted.Contains("پرداخت نیازمند بررسی")&&
+            !corruptedOwner.Contains("data-live-verified"),"coordinated database underpricing cannot validate a paid order");
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE dbo.Orders SET RetailIrr=200000,TotalIrr=200000 WHERE Id={fixture.OrderId};
+            UPDATE dbo.OrderItems SET RetailUnitIrr=100000,UnitIrr=100000,TotalIrr=200000 WHERE OrderId={fixture.OrderId};
+            UPDATE dbo.OrderDeliverySnapshots SET GoodsIrr=200000,PayableIrr=250000 WHERE OrderId={fixture.OrderId};
+            UPDATE dbo.PaymentAttempts SET AmountIrr=250000 WHERE OrderId={fixture.OrderId};");
+        var actualMac=await db.PaymentAttempts.AsNoTracking().Where(p=>p.OrderId==fixture.OrderId).Select(p=>p.ReceiptIntegrityMac).SingleAsync();
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={new string('F',64)} WHERE OrderId={fixture.OrderId}");
+        Check(!(await Page(admin,adminUrl)).Contains("data-fulfillment-form")&&
+            !(await Page(owner,receiptUrl)).Contains("data-live-verified"),"forged database receipt MAC is not proof of provider payment");
+        await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={actualMac} WHERE OrderId={fixture.OrderId}");
         var first=await Page(admin,adminUrl);
         Check(first.Contains("data-fulfillment-form")&&first.Contains("ثبت شروع آماده‌سازی")&&!first.Contains(fixture.Authority),"actual administrator sees only eligible first action; no authority");
         var customer=await Page(owner,receiptUrl);

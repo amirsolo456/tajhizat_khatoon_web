@@ -5,7 +5,7 @@ using Store.Services.Payments;
 namespace Store.Services;
 
 public sealed record AdminOrderRow(long Id,string Number,string RecipientName,string RecipientPhone,OrderStatus Status,bool IsRehearsal,
-    long TotalIrr,long Quantity,DateTime CreatedUtc,DateTime ExpiresUtc);
+    long TotalIrr,long Quantity,DateTime CreatedUtc,DateTime ExpiresUtc,bool IntegrityReview=false);
 public sealed record AdminOrderPage(IReadOnlyList<AdminOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record AdminOrderAllocation(string Sku,string Warehouse,string WarehouseCode,int Quantity,OrderReservationStatus Status,
     DateTime CreatedUtc,DateTime? CompletedUtc);
@@ -38,7 +38,7 @@ public static class OrderPresentation
 }
 
 /// <summary>Administrator-only read projection and explicit cancellation, with no arbitrary status writes.</summary>
-public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService lifecycle,OrderRehearsalPolicy policy,OrderSettingsService settings)
+public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService lifecycle,OrderRehearsalPolicy policy,OrderSettingsService settings,PaymentRuntime? runtime=null)
 {
     public const int PageSize=20;
     public static string NormalizeStatus(string? value)=>value is "reserved" or "cancelled" or "expired" or "paid"?value:"";
@@ -73,6 +73,15 @@ public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService 
         var rows=await query.OrderByDescending(o=>o.Id).Skip((page-1)*PageSize).Take(PageSize)
             .Select(o=>new AdminOrderRow(o.Id,o.Number,o.RecipientName,o.RecipientPhone,o.Status,o.IsRehearsal,o.TotalIrr,
                 o.Items.Sum(i=>(long)i.Quantity),o.CreatedUtc,o.ExpiresUtc)).ToListAsync(ct);
+        if(runtime is not null)
+            for(var i=0;i<rows.Count;i++)
+            {
+                var row=rows[i];
+                if(row.IsRehearsal||row.Status!=OrderStatus.Paid)continue;
+                var detail=await db.Orders.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==row.Id,ct);
+                if(detail is null||(await OrderPayablePresentation.ReadAsync(db,detail,ct,runtime))?.Verified!=true)
+                    rows[i]=row with {IntegrityReview=true};
+            }
         return new(rows,page,pages,total);
     }
     public async Task<AdminOrderDetail?> ReadAsync(long id,CancellationToken ct)
@@ -91,8 +100,8 @@ public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService 
             orderby r.ProductVariantId,r.WarehouseId
             select new AdminOrderAllocation(i.Sku,w.Name,w.Code,r.Quantity,r.Status,r.CreatedUtc,r.CompletedUtc)).ToListAsync(ct);
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==id).OrderBy(h=>h.Id).ToListAsync(ct);
-        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
-        var fulfillment=await OrderFulfillmentService.ReadAsync(db,order,ct);
+        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct,runtime);
+        var fulfillment=await OrderFulfillmentService.ReadAsync(db,order,ct,runtime);
         await tx.CommitAsync(ct);
         return new(order,allocations,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment,fulfillment);
     }

@@ -26,6 +26,17 @@ internal static class FrozenOrderPayable
         }
         catch(OverflowException){return null;}
     }
-    internal static async Task<long?> ReadAsync(KhatoonDbContext db,Order order,CancellationToken ct)
-        =>Resolve(order,await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct));
+    internal static async Task<long?> ReadAsync(KhatoonDbContext db,Order order,CancellationToken ct,PaymentIntegrity? integrity=null)
+    {
+        var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
+        return await VerifiedAmountAsync(db,order,snapshot,ct,integrity);
+    }
+
+    internal static async Task<long?> VerifiedAmountAsync(KhatoonDbContext db,Order order,OrderDeliverySnapshot? snapshot,CancellationToken ct,PaymentIntegrity? integrity)
+    {
+        var amount=Resolve(order,snapshot);
+        if(amount is null||integrity is null)return amount;
+        var items=await db.OrderItems.AsNoTracking().Where(i=>i.OrderId==order.Id).ToArrayAsync(ct);
+        return snapshot is not null&&integrity.VerifyOrder(order,snapshot,items)?amount:null;
+    }
 }

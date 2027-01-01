@@ -124,3 +124,12 @@ procedure; no new payment or SMS setting is enabled.
 
 ## Zibal mode 22
 `20270101130000_AddZibalPaymentMode` only changes trusted payment mode/authority constraints; no prior evidence overwritten. Run `scripts/Upgrade-LocalMain016Zibal.ps1` for local rehearsal; explicit apply only after separate approval. No provider is activated by migration. Downgrade refuses existing mode 3 evidence.
+
+### Payment receipt integrity (017)
+`20270101140000_AddPaymentReceiptIntegrity` adds nullable authenticated request
+and receipt MAC fields to existing payment attempts. No historic evidence is
+backfilled or marked paid. Verify 11→23 or exact 22→23 using the reviewed
+maintenance package; local restored-copy wrapper is
+`scripts/Upgrade-LocalMain017Integrity.ps1`. Downgrade refuses existing MAC
+evidence. The signing key and approved pricing digest must be independently
+protected and backed up before payment activation.

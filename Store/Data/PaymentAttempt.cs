@@ -32,6 +32,8 @@ public sealed class PaymentAttempt
     public DateTime CreatedUtc { get; private set; }
     public DateTime UpdatedUtc { get; private set; }
     public DateTime? EvidenceUtc { get; private set; }
+    public string? RequestIntegrityMac { get; private set; }
+    public string? ReceiptIntegrityMac { get; private set; }
     public Guid? LeaseToken { get; private set; }
     public DateTime? LeaseUntilUtc { get; private set; }
     // This is a version identity assigned to the transport configuration, never a merchant secret.
@@ -82,6 +84,18 @@ public sealed class PaymentAttempt
         if(mode==ZarinpalMode.ZibalLive&&!ZibalGateway.ValidAmount(amount))throw new InvalidOperationException("Invalid Zibal amount.");
         return new PaymentAttempt {Id=operationId,OrderId=order.Id,Mode=(byte)mode,AmountIrr=amount,
             State=PaymentAttemptState.Created,CreatedUtc=nowUtc,UpdatedUtc=nowUtc,MerchantVersion=merchantVersion};
+    }
+
+    internal void SealRequest(PaymentIntegrity integrity,string orderMac,ZarinpalRequestResult reply)
+    {
+        if(RequestIntegrityMac is not null)throw new InvalidOperationException("Authority seal already exists.");
+        RequestIntegrityMac=integrity.SignRequest(this,orderMac,reply);
+    }
+
+    internal void SealVerifiedReceipt(PaymentIntegrity integrity,string orderMac,ZarinpalVerifyResult reply)
+    {
+        if(ReceiptIntegrityMac is not null)throw new InvalidOperationException("Receipt seal already exists.");
+        ReceiptIntegrityMac=integrity.SignReceipt(this,orderMac,reply);
     }
 
     internal void RecordApplication(DateTime nowUtc)

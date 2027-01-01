@@ -94,7 +94,7 @@ internal sealed class PaymentReconciliationEvidenceService(Func<KhatoonDbContext
                    now<observed||now>=observed.AddMinutes(5)||now>=p.CreatedUtc.AddMinutes(30))return false;
                 var order=await db.Orders.Include(x=>x.Items).SingleOrDefaultAsync(x=>x.Id==p.OrderId&&!x.IsRehearsal,ct);
                 if(order is null||order.Status!=OrderStatus.Reserved||order.PaymentReference is not null||
-                   await FrozenOrderPayable.ReadAsync(db,order,ct)!=p.AmountIrr)return false;
+                   await FrozenOrderPayable.ReadAsync(db,order,ct,access.Integrity)!=p.AmountIrr)return false;
                 // This is a cancellation of a still-held reserve after a provider-
                 // observed reversal; it does not initiate or attest a refund.
                 if(!await new InventoryService(db).CompleteOrderReservationsAsync(order,false,now,ct))return false;

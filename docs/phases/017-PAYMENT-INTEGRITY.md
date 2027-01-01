@@ -38,3 +38,24 @@ passed its dedicated tests and reviewed production preflight.
 This branch is not approved to activate production payment until all three
 areas have verifiable implementation and operational setup, including key
 rotation/recovery and legitimate admin price edits. This phase keeps payment off.
+
+## Implemented code (review and integration tests required)
+- Current approved pricing digest is checked with fixed-time comparison inside
+  the serializable order transaction. Existing orders are not repriced.
+- Approved snapshots are authenticated with HMAC-SHA256 using the separately
+  provisioned `Payments__Integrity__SigningKey` (32 cryptographically random
+  bytes, base64). Up to three prior version keys can verify historic evidence;
+  keep keys and backup securely separate from database credentials. Do not lose
+  or silently replace a key. Legacy unsigned live orders must go to review.
+- Migration 23 adds nullable request and receipt integrity MACs, with no row
+  rewrite or simulated evidence. Provider authority is sealed after actual
+  request-response and verified receipt only after exact direct verification.
+  Unsealed/mismatched evidence never authorizes redirect, automatic paid
+  application, or shipment; forged paid rows are presented as needing review.
+- Use `scripts/Upgrade-LocalMain017Integrity.ps1` for restored-copy rehearsal
+  then separately explicit local apply. Actual SQL release requires correct
+  history, backup, restored-copy tests, outage approval and fresh target backup.
+- Before a controlled real purchase, add explicit protected test account/variant
+  restrictions and prepare a clearly identified 1,000 Toman (10,000 IRR)
+  test SKU with three units. Never seed the public catalog with a fake test
+  product or enable public checkout for an unreviewed merchant/configuration.

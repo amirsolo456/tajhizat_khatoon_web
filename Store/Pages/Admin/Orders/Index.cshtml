@@ -29,7 +29,7 @@
         <td>@row.RecipientName<br/><small><bdi>@row.RecipientPhone</bdi></small></td>
         <td><partial name="_PriceDisplay" model="row.TotalIrr"/></td>
         <td>@CatalogRules.PersianDigits(row.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture))</td>
-        <td><partial name="_AdminStatusBadge" model='new AdminStatus(OrderPresentation.StatusLabel(row.Status,row.IsRehearsal,row.ExpiresUtc<=now),OrderPresentation.StatusClass(row.Status))'/></td>
+        <td><partial name="_AdminStatusBadge" model='new AdminStatus(row.IntegrityReview?"پرداخت نیازمند بررسی":OrderPresentation.StatusLabel(row.Status,row.IsRehearsal,row.ExpiresUtc<=now),row.IntegrityReview?"inactive":OrderPresentation.StatusClass(row.Status))'/></td>
         <td><bdi>@row.CreatedUtc.ToString("yyyy-MM-dd HH:mm")</bdi></td>
         <td><partial name="_AdminButton" model='new ActionButton("جزئیات",$"/admin/orders/{row.Id}",CssClass:"admin-button")'/></td>
     </tr>

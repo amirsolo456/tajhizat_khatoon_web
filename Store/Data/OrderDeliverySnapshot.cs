@@ -1,4 +1,5 @@
 using Store.Services;
+using Store.Services.Payments;
 
 namespace Store.Data;
 
@@ -24,7 +25,12 @@ public sealed class OrderDeliverySnapshot
     public DateTime CreatedUtc { get; private set; }
     public string ApprovalDigest { get; private set; }="";
 
-    internal static OrderDeliverySnapshot Create(Order order,DeliveryCheckoutApproval approval,DateTime now)
+    internal bool MatchesApproval(DeliveryCheckoutApproval a)=>MethodId==a.MethodId&&AddressId==a.AddressId&&MethodTitle==a.Title&&Kind==a.Kind&&
+        MethodRevision==a.MethodRevision&&AddressRevision==a.AddressRevision&&ProvinceKey==a.ProvinceKey&&CityKey==a.CityKey&&
+        Instructions==a.Instructions&&GoodsIrr==a.GoodsIrr&&DeliveryFeeIrr==a.FeeIrr&&PayableIrr==a.PayableIrr&&
+        QuoteIssuedUtc.Ticks==a.IssuedUtc.Ticks&&QuoteExpiresUtc.Ticks==a.ExpiresUtc.Ticks;
+
+    internal static OrderDeliverySnapshot Create(Order order,DeliveryCheckoutApproval approval,DateTime now,PaymentIntegrity? integrity=null)
     {
         if(order.IsRehearsal||order.Id<=0||order.CustomerId!=approval.CustomerId||order.OperationId!=approval.OperationId||
            order.Status!=OrderStatus.Reserved||order.SourceAddressId!=approval.AddressId||order.TotalIrr!=approval.GoodsIrr||
@@ -40,6 +46,7 @@ public sealed class OrderDeliverySnapshot
         };
         if(FrozenOrderPayable.Resolve(order,snapshot)!=approval.PayableIrr)
             throw new InvalidOperationException("Frozen payable amount is invalid.");
+        if(integrity is not null)snapshot.ApprovalDigest=integrity.SignOrder(order,snapshot);
         return snapshot;
     }
 }

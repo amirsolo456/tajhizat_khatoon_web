@@ -3,12 +3,13 @@ using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
 internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService cart,CartSession session,CartPriceReview prices,
     DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,Func<KhatoonDbContext,bool> allowed,
-    Func<KhatoonDbContext,CancellationToken,Task<bool>>? approvedPolicy=null)
+    Func<KhatoonDbContext,CancellationToken,Task<bool>>? approvedPolicy=null,PaymentIntegrity? integrity=null)
 {
     private Task LockAsync(string key,CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=10000;
@@ -62,7 +63,9 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
             if(prior is not null)
             {
                 var frozen=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==prior.Id,ct);
-                if(prior.IsRehearsal||prior.SourceAddressId!=addressId||frozen?.ApprovalDigest!=attempt.Digest()||
+                if(prior.IsRehearsal||prior.SourceAddressId!=addressId||frozen is null||!frozen.MatchesApproval(attempt)||
+                   (integrity is null?frozen.ApprovalDigest!=attempt.Digest():!integrity.VerifyOrder(prior,frozen,
+                       await db.OrderItems.AsNoTracking().Where(i=>i.OrderId==prior.Id).ToArrayAsync(ct)))||
                    FrozenOrderPayable.Resolve(prior,frozen)!=attempt.PayableIrr)
                     return new(OrderOutcome.Conflict,"درخواست قبلی با اطلاعات تأییدشده مطابقت ندارد.");
                 await tx.CommitAsync(ct);return new(OrderOutcome.Saved,"این درخواست قبلاً ثبت شده است.",prior.Number);
@@ -97,7 +100,7 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
                     UnitIrr=line.UnitIrr!.Value,TotalIrr=a.TotalIrr,DiscountIrr=a.DiscountIrr,PremiumIrr=a.PremiumIrr});
             }
             db.Orders.Add(order);await db.SaveChangesAsync(ct);
-            db.OrderDeliverySnapshots.Add(OrderDeliverySnapshot.Create(order,attempt,now));
+            db.OrderDeliverySnapshots.Add(OrderDeliverySnapshot.Create(order,attempt,now,integrity));
             if(!await inventory.ReserveOrderAsync(order,now,ct))return new(OrderOutcome.Conflict,"موجودی کافی نیست؛ سفارش ثبت نشد.");
             var ownedCart=await db.Carts.Include(c=>c.Items).SingleAsync(c=>c.Id==cartId&&c.CustomerId==id&&c.Status==CartStatus.Active,ct);
             db.CartItems.RemoveRange(ownedCart.Items);CartService.Touch(db,ownedCart,now);

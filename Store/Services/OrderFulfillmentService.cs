@@ -36,7 +36,7 @@ public static class FulfillmentPresentation
 
 // No gateway access or fulfillment simulation; this only records explicitly
 // confirmed real shipment/pickup events after a durable verified purchase.
-public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clock)
+public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clock,PaymentRuntime? runtime=null)
 {
     internal static OrderFulfillmentState? Next(DeliveryMethodKind kind,int count)
         =>(kind,count) switch
@@ -66,17 +66,17 @@ public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clo
             !s.All(c=>char.IsAsciiLetterOrDigit(c)||c=='-'))return null;
         return s;
     }
-    private static async Task<DeliveryMethodKind?> EligibleAsync(KhatoonDbContext db,Order order,CancellationToken ct)
+    private static async Task<DeliveryMethodKind?> EligibleAsync(KhatoonDbContext db,Order order,CancellationToken ct,PaymentRuntime? runtime)
     {
         if(order.IsRehearsal||order.Status!=OrderStatus.Paid||order.Items.Count==0)return null;
         var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
-        if(FrozenOrderPayable.Resolve(order,snapshot) is not long amount)return null;
+        if(runtime is not null&&runtime.Integrity is null||await FrozenOrderPayable.VerifiedAmountAsync(db,order,snapshot,ct,runtime?.Integrity) is not long amount)return null;
         var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
         if(attempt is null||attempt.Mode is not (2 or 3)||attempt.State!=PaymentAttemptState.ReceiptVerified||
             attempt.ApplicationOutcome!=PaymentApplicationOutcome.Applied||attempt.MerchantVersion is null||attempt.MerchantVersion==Guid.Empty||
             attempt.AmountIrr!=amount||attempt.Reference is not >0||!ZarinpalGateway.ValidAuthority((ZarinpalMode)attempt.Mode,attempt.Authority)||
             attempt.EvidenceUtc is not DateTime evidence||attempt.ApplicationUtc is not DateTime applied||evidence>applied||
-            attempt.VerificationClaims<=0||order.PaymentReference!=(attempt.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+attempt.Reference.Value.ToString(CultureInfo.InvariantCulture))
+            attempt.VerificationClaims<=0||runtime is not null&&(runtime.Integrity is not {} integrity||snapshot is null||!integrity.VerifyReceipt(attempt,snapshot.ApprovalDigest))||order.PaymentReference!=(attempt.Mode==3?"ZB-LIVE|":"ZP-LIVE|")+attempt.Reference.Value.ToString(CultureInfo.InvariantCulture))
             return null;
         if(await db.OrderStatusHistory.AsNoTracking().CountAsync(x=>x.OrderId==order.Id&&x.Actor==OrderHistoryActor.VerifiedGateway&&
             x.FromStatus==OrderStatus.Reserved&&x.ToStatus==OrderStatus.Paid&&x.RecordedUtc==applied,ct)!=1)return null;
@@ -88,9 +88,9 @@ public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clo
     }
     // Called only within the existing short order transaction, after
     // owner/admin scope has been established by the containing read service.
-    internal static async Task<AdminFulfillmentView?> ReadAsync(KhatoonDbContext db,Order order,CancellationToken ct)
+    internal static async Task<AdminFulfillmentView?> ReadAsync(KhatoonDbContext db,Order order,CancellationToken ct,PaymentRuntime? runtime=null)
     {
-        if(await EligibleAsync(db,order,ct) is not DeliveryMethodKind kind)return null;
+        if(await EligibleAsync(db,order,ct,runtime) is not DeliveryMethodKind kind)return null;
         var events=await db.OrderFulfillmentEvents.AsNoTracking().Where(x=>x.OrderId==order.Id).OrderBy(x=>x.Sequence).ToListAsync(ct);
         if(!ValidChain(kind,events))return null;
         return new(new(kind,events.Select(x=>new FulfillmentStep(x.State,x.RecordedUtc,x.Carrier,x.Tracking)).ToArray()),
@@ -129,7 +129,7 @@ public sealed class OrderFulfillmentService(KhatoonDbContext db,TimeProvider clo
             await OrderSettingsService.LockAsync(db,ct);
             if(!await db.UserRoles.AnyAsync(x=>x.UserId==adminId&&db.Roles.Any(r=>r.Id==x.RoleId&&r.NormalizedName=="ADMINISTRATOR"),ct))return false;
             var order=await db.Orders.AsNoTracking().Include(x=>x.Items).SingleOrDefaultAsync(x=>x.Id==orderId,ct);
-            if(order is null||await EligibleAsync(db,order,ct) is not DeliveryMethodKind kind)return false;
+            if(order is null||await EligibleAsync(db,order,ct,runtime) is not DeliveryMethodKind kind)return false;
             var events=await db.OrderFulfillmentEvents.AsNoTracking().Where(x=>x.OrderId==orderId).OrderBy(x=>x.Sequence).ToListAsync(ct);
             if(!ValidChain(kind,events))return false;
             var prior=await db.OrderFulfillmentEvents.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==operation,ct);

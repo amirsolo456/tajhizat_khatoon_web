@@ -104,7 +104,7 @@ internal static class B3b2Checks
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync();
             db.ChangeTracker.Clear();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==22&&
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23&&
                 await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0&&await db.OrderFulfillmentEvents.CountAsync()==0,"additive review schema preserves all frozen payable rows");
             var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0,inquiryCalls=0;
             var inquiryEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -164,6 +164,7 @@ internal static class B3b2Checks
                 ["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
                 ["Payments:ActivationConfirmed"]="true",["Payments:CallbackLoggingReviewed"]="true",
                 ["Payments:Integrity:ApprovedPricingDigest"]=new string('A',64),
+                ["Payments:Integrity:SigningKey"]=Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
                 ["ConnectionStrings:KhatoonEquipmentDb"]="Server=fixture-invalid;Database=KhatoonEquipmentDb;Integrated Security=True",
                 ["Payments:Zarinpal:Mode"]="Live",["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com",
                 ["Payments:Zarinpal:CurrentVersion"]=runtimeVersion.ToString("D"),
@@ -498,6 +499,7 @@ internal static class B3b2Checks
             var shipmentEvent=await db.OrderFulfillmentEvents.FirstAsync();bool shipmentImmutable=false;
             try{db.OrderFulfillmentEvents.Remove(shipmentEvent);await db.SaveChangesAsync();}catch(InvalidOperationException){shipmentImmutable=true;}
             db.ChangeTracker.Clear();Check(shipmentImmutable,"fulfillment audit append-only");
+            await db.GetService<IMigrator>().MigrateAsync("20270101130000_AddZibalPaymentMode");
             bool rollbackBlocked=false;
             try{await db.GetService<IMigrator>().MigrateAsync("20270101120000_AddOrderFulfillmentEvents");}catch(Microsoft.Data.SqlClient.SqlException){rollbackBlocked=true;}
             Check(rollbackBlocked&&(await db.Database.GetAppliedMigrationsAsync()).Count()==22&&await db.OrderFulfillmentEvents.CountAsync()==6,"downgrade refuses existing Zibal evidence");

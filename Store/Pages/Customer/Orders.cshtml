@@ -30,7 +30,7 @@
         {
             var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>now;
             <article class="address-panel customer-order-card" data-customer-order-number="@o.Number" data-customer-order-status="@o.Status">
-                <div class="customer-order-card-heading"><span class="customer-order-status @OrderPresentation.StatusClass(o.Status)">@OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now)</span>
+                <div class="customer-order-card-heading"><span class="customer-order-status @(o.IntegrityReview?"inactive":OrderPresentation.StatusClass(o.Status))">@(o.IntegrityReview?"پرداخت نیازمند بررسی":OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now))</span>
                     @if(o.IsRehearsal){<span class="customer-order-test">آزمایشی</span>}</div>
                 <h2>@(o.FirstProductName??"سفارش ثبت‌شده") @if(o.ItemCount>1){<small>و @Number(o.ItemCount-1) ردیف دیگر</small>}</h2>
                 <p class="customer-order-number">شماره سفارش: <bdi>@o.Number</bdi></p>

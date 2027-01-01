@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using System.Security.Claims;
@@ -80,7 +81,7 @@ internal static class B3b1Checks
             db.AddRange(method,manual,pickup,disabled,cap);await db.SaveChangesAsync();
             var methodRevision=method.RowVersion.ToArray();
             await db.Database.MigrateAsync();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==22,"snapshot and twenty-two-migration history agree");
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23,"snapshot and twenty-three-migration history agree");
             db.ChangeTracker.Clear();
             Check(await db.OrderDeliverySnapshots.CountAsync()==0&&await db.DeliveryMethods.CountAsync()==5&&
                 (await db.DeliveryMethods.SingleAsync(x=>x.Id==method.Id)).RowVersion.SequenceEqual(methodRevision),"additive migration preserves populated delivery settings");
@@ -187,7 +188,7 @@ internal static class B3b1Checks
             Check(results.All(x=>x.Outcome==OrderOutcome.Saved)&&results[0].Number==results[1].Number,"concurrent identical approval idempotent");
             Check((await Place(competing)).Outcome==OrderOutcome.Conflict,"different approval cannot consume already cleared cart");
             db.ChangeTracker.Clear();
-            var order=await db.Orders.SingleAsync();
+            var order=await db.Orders.Include(o=>o.Items).SingleAsync();
             var snap=await db.OrderDeliverySnapshots.SingleAsync();
             Check(!order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.TotalIrr==200000&&snap.DeliveryFeeIrr==60000&&snap.PayableIrr==260000,"frozen payable does not rewrite merchandise total");
             Check(await db.CartItems.CountAsync()==0&&await db.OrderItems.CountAsync()==1&&await db.OrderStatusHistory.CountAsync()==1&&
@@ -204,7 +205,52 @@ internal static class B3b1Checks
             Check(rejected,"ORM immutable snapshot cannot be deleted");
             rejected=false;try{await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderDeliverySnapshots SET PayableIrr=1 WHERE OrderId={order.Id}");}catch(Microsoft.Data.SqlClient.SqlException){rejected=true;}
             Check(rejected,"SQL exact payable amount check");
+            // Independently keyed snapshots cannot be recreated from a database digest.
+            var integrity=PaymentIntegrity.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(
+                new Dictionary<string,string?>{["Payments:Integrity:SigningKey"]=Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))}).Build())!;
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity) is null,"legacy unkeyed approval digest cannot authorize live payment");
+            var seal=integrity.SignOrder(order,snap);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderDeliverySnapshots SET ApprovalDigest={seal} WHERE OrderId={order.Id}");
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity)==260000,"independent order integrity seal verifies original approved amount");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Changed fixture' WHERE OrderId={order.Id}");
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity) is null,"direct alteration of order contents fails sealed order validation");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Fixture' WHERE OrderId={order.Id}");
+            Check(await FrozenOrderPayable.ReadAsync(db,order,ct,integrity)==260000,"restored exact order contents satisfy original seal");
             Check(await db.PaymentAttempts.CountAsync()==0&&await db.Orders.CountAsync()==1,"no payment attempt written and no gateway called");
+            // Exercise the real coordinator with a random test-only key and
+            // offline Zibal transport, not a real merchant or bank.
+            var version=Guid.NewGuid();var requests=0;var verifications=0;
+            const string authority="987654321";
+            var transport=new OfflinePaymentTransport(version,(amount,number,cancel)=>
+            {
+                requests++;Check(amount==260000&&number==order.Number,"sealed integer IRR delivered to offline Zibal adapter");
+                return Task.FromResult(new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,authority));
+            },(amount,auth,cancel)=>
+            {
+                verifications++;Check(amount==260000&&auth==authority,"verified authority and amount match original provider request");
+                return Task.FromResult(new ZarinpalVerifyResult(ZarinpalVerifyState.Verified,100,5554321,amount));
+            },null,ZarinpalMode.ZibalLive);
+            var access=new FixturePaymentAccess(new OfflineMerchantRegistry(version,new[]{transport}),new(true,true),env,integrity);
+            var coordinator=new DormantLivePaymentCoordinator(Open,access,TimeProvider.System);
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Changed fixture' WHERE OrderId={order.Id}");
+            Check((await coordinator.StartAsync(user.Id,order.Number)).Outcome==CoordinatorOutcome.Conflict&&requests==0,
+                "tampered sealed order cannot initiate a provider call");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderItems SET ProductName=N'Fixture' WHERE OrderId={order.Id}");
+            Check((await coordinator.StartAsync(user.Id,order.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&requests==1,
+                "authentic sealed order obtains one offline authority");
+            Check((await coordinator.ReconcileAsync(authority,ct,ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Applied&&verifications==1,
+                "offline provider verification seals receipt and applies exact order once");
+            var paidAttempt=await db.PaymentAttempts.AsNoTracking().SingleAsync();
+            Check(paidAttempt.RequestIntegrityMac is not null&&paidAttempt.ReceiptIntegrityMac is not null&&
+                (await coordinator.ReceiptAsync(user.Id,order.Number))?.Verified==true,"durable request and receipt seals verify");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={new string('F',64)} WHERE Id={paidAttempt.Id}");
+            Check((await coordinator.ReceiptAsync(user.Id,order.Number))?.Verified==false&&
+                (await coordinator.ReconcileAsync(authority,ct,ZarinpalMode.ZibalLive)).Outcome==CoordinatorOutcome.Review&&verifications==1,
+                "forged durable provider receipt is never represented as verified or re-applied");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.PaymentAttempts SET ReceiptIntegrityMac={paidAttempt.ReceiptIntegrityMac} WHERE Id={paidAttempt.Id}");
+            var blockedDowngrade=false;
+            try{await db.GetService<IMigrator>().MigrateAsync("20270101130000_AddZibalPaymentMode");}catch(Microsoft.Data.SqlClient.SqlException){blockedDowngrade=true;}
+            Check(blockedDowngrade&&(await db.Database.GetAppliedMigrationsAsync()).Count()==23,"authenticated provider evidence prevents downgrade");
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
         }
         finally{await db.Database.EnsureDeletedAsync();}
