@@ -22,8 +22,9 @@ if [[ $ar != 0 || $br != 0 ]]; then cat "$work/one.log" "$work/two.log"; exit 1;
 [[ "$(cat "$work/one.log" "$work/two.log" | grep -Eic "^$op1[[:space:]]+0[[:space:]]+200[[:space:]]*$")" == 1 ]]
 [[ "$(cat "$work/one.log" "$work/two.log" | grep -Eic "^$op1[[:space:]]+1[[:space:]]+200[[:space:]]*$")" == 1 ]]
 sql -Q "SET NOCOUNT ON; IF (SELECT COUNT(*) FROM dbo.StockPurchaseReceiptLineDetails WHERE OperationId='$op1')<>1 OR (SELECT COUNT(*) FROM dbo.StockPurchaseReceipts WHERE OperationId='$op1')<>1 OR (SELECT COUNT(*) FROM dbo.InventoryTransactions m JOIN dbo.Warehouses w ON w.Id=m.WarehouseId WHERE w.Code=N'CI-INV-032-CONCURRENT')<>1 OR NOT EXISTS(SELECT 1 FROM dbo.InventoryBalances b JOIN dbo.Warehouses w ON w.Id=b.WarehouseId WHERE w.Code=N'CI-INV-032-CONCURRENT' AND b.OnHandQuantity=2 AND b.ReservedQuantity=0) THROW 51181,'Concurrent duplicate mutated twice',1; PRINT 'PASS: two identical simultaneous calls yield one durable invoice and movement.';"
-rev="$(sql -Q "SET NOCOUNT ON; SELECT CONVERT(varchar(18),b.RowVersion,1) FROM dbo.InventoryBalances b JOIN dbo.Warehouses w ON w.Id=b.WarehouseId WHERE w.Code=N'CI-INV-032-CONCURRENT';" | tr -d '\r[:space:]')"
-[[ "$rev" =~ ^0x[0-9a-fA-F]{16}$ ]] || { echo 'Unexpected disposable rowversion'; exit 1; }
+rev="$(sql -Q "SET NOCOUNT ON; SELECT CONVERT(varchar(16),CONVERT(binary(8),b.RowVersion),2) FROM dbo.InventoryBalances b JOIN dbo.Warehouses w ON w.Id=b.WarehouseId WHERE w.Code=N'CI-INV-032-CONCURRENT';" | tr -d '\r[:space:]')"
+[[ "$rev" =~ ^[0-9a-fA-F]{16}$ ]] || { echo "Unexpected disposable rowversion length: ${#rev}"; exit 1; }
+rev="0x$rev"
 op2='32000000-0000-0000-0000-000000000002'; op3='32000000-0000-0000-0000-000000000003'
 q2="$common INSERT @l VALUES(1,@v,@w,5,100,$rev); EXEC dbo.PostStockPurchaseReceipt '$op2',N'CI-only concurrent supplier',NULL,@d,@a,@l;"
 q3="$common INSERT @l VALUES(1,@v,@w,5,100,$rev); EXEC dbo.PostStockPurchaseReceipt '$op3',N'CI-only concurrent supplier',NULL,@d,@a,@l;"
