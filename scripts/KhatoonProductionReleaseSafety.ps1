@@ -362,6 +362,20 @@ function Assert-KhatoonSsl($Site) {
     if($certificate.PSObject.Properties['DnsNameList']){$dns+=@($certificate.DnsNameList | ForEach-Object {$_.Unicode})}
     if($dns -inotcontains 'ariadamkhatoon.com'){Stop-KhatoonSafety 'TLS certificate does not include the canonical domain.'}
 }
+# Read the installed native modules from the server configuration; absence or
+# unreadability is not evidence that warm startup is configured.
+function Test-KhatoonWarmStartup($Manager,$Pool,$Application) {
+    try {
+        $config=$Manager.GetApplicationHostConfiguration()
+        if($null -eq $config){return $false}
+        $section=$config.GetSection('system.webServer/globalModules')
+        if($null -eq $section){return $false}
+        $modules=$section.GetCollection()
+        if($null -eq $modules){return $false}
+        $installed=@($modules | Where-Object { [string]$_['name'] -ceq 'ApplicationInitializationModule' }).Count -eq 1
+        return [bool]($Pool.StartMode.ToString() -ceq 'AlwaysRunning' -and $Application.PreloadEnabled -is [bool] -and $Application.PreloadEnabled -and $installed)
+    } catch {return $false}
+}
 function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[string]$MediaPath,[string]$SqlInstance,[string]$SqlServiceName,[string]$Database,$History,[switch]$TrustLocalSqlCertificate) {
     Assert-KhatoonAdmin
     if([string]::IsNullOrWhiteSpace($SiteName) -or $SiteName -match '[\x00-\x1f*?\[\]\\/]'){Stop-KhatoonSafety 'Explicit existing IIS site name required.'}
@@ -393,8 +407,7 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
             Stop-KhatoonSafety 'IIS is transitioning; wait for stable site and pool states.'
         }
         Assert-KhatoonSsl $site
-        $appInit=@($globalModules | Where-Object { [string]$_['name'] -ceq 'ApplicationInitializationModule' }).Count -eq 1
-        $warmReady=$pool.StartMode.ToString() -ceq 'AlwaysRunning' -and [bool]$app.PreloadEnabled -and $appInit
+        $warmReady=Test-KhatoonWarmStartup $manager $pool $app
         if(-not $warmReady){
             Write-Warning 'Warm startup is not fully proven: owner must separately review IIS AlwaysRunning, root application preload and Application Initialization feature. No IIS settings were changed.'
         }

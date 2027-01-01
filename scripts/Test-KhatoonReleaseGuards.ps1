@@ -65,6 +65,29 @@ try{
     Reject 'stopped state with missing worker evidence' { $null=Test-KhatoonStoppedState ([pscustomobject]@{Site='Stopped';Pool='Stopped'}) }
     Reject 'stopped state with invalid worker evidence' { $null=Test-KhatoonStoppedState ([pscustomobject]@{Site='Stopped';Pool='Stopped';Workers=-1}) }
     Write-Host 'PASS: IIS stop guard requires both stopped states and a readable actual zero worker count; unavailable/nonzero evidence cannot authorize a switch or restart.'
+    # Mock the documented Microsoft.Web.Administration API chain without IIS.
+    $section=[pscustomobject]@{Entries=@(@{name='ApplicationInitializationModule'})}
+    $section | Add-Member ScriptMethod GetCollection {return ,$this.Entries}
+    $config=[pscustomobject]@{Section=$section}
+    $config | Add-Member ScriptMethod GetSection {param($path) if($path -cne 'system.webServer/globalModules'){throw 'wrong section'};return $this.Section}
+    $manager=[pscustomobject]@{Config=$config}
+    $manager | Add-Member ScriptMethod GetApplicationHostConfiguration {return $this.Config}
+    $pool=[pscustomobject]@{StartMode='AlwaysRunning'}
+    $application=[pscustomobject]@{PreloadEnabled=$true}
+    if(-not (Test-KhatoonWarmStartup $manager $pool $application)){throw 'Expected warm startup with installed native module.'}
+    $section.Entries=@(@{name='OtherModule'})
+    if(Test-KhatoonWarmStartup $manager $pool $application){throw 'Missing module was accepted.'}
+    $section.Entries=@(@{name='ApplicationInitializationModule'})
+    $application.PreloadEnabled=$false
+    if(Test-KhatoonWarmStartup $manager $pool $application){throw 'Missing preload was accepted.'}
+    $application.PreloadEnabled=$true
+    $pool.StartMode='OnDemand'
+    if(Test-KhatoonWarmStartup $manager $pool $application){throw 'OnDemand pool was accepted.'}
+    $pool.StartMode='AlwaysRunning'
+    $unreadable=[pscustomobject]@{}
+    $unreadable | Add-Member ScriptMethod GetApplicationHostConfiguration {throw 'fixture unavailable'}
+    if(Test-KhatoonWarmStartup $unreadable $pool $application){throw 'Unreadable server config was accepted.'}
+    Write-Host 'PASS: warm-start native module, preload and pool mode verified; missing or unreadable configuration fails closed.'
     $valid=MockZip 'valid' ''
     $opened=Open-KhatoonVerifiedArchive $valid (Get-KhatoonHash $valid) $commit
     try{Assert-KhatoonHistory $opened.History $history}finally{$opened.Archive.Dispose();$opened.Stream.Dispose()}
