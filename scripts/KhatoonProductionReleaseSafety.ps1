@@ -619,14 +619,14 @@ function Test-KhatoonHttps([string]$HealthIp,[switch]$RequireReady) {
         if($ok){
             # Until the owner's separate SEO approval, the live anonymous home
             # and robots file must both retain genuine noindex/disallow.
-            $home=@(& $curl.Source @options '--max-filesize' '4194304' '--write-out' '\n%{http_code}' ($script:KhatoonCanonical+'/') 2>$null)
+            $homeOutput=@(& $curl.Source @options '--max-filesize' '4194304' '--write-out' '\n%{http_code}' ($script:KhatoonCanonical+'/') 2>$null)
             $homeExit=$LASTEXITCODE
-            if($homeExit -ne 0 -or $home.Count -lt 2 -or ([string]$home[-1]).Trim() -ne '200'){$ok=$false}
+            if($homeExit -ne 0 -or $homeOutput.Count -lt 2 -or ([string]$homeOutput[-1]).Trim() -ne '200'){$ok=$false}
             else{
-                $html=(@($home[0..($home.Count-2)]) -join [char]10)
+                $html=(@($homeOutput[0..($homeOutput.Count-2)]) -join [char]10)
                 if($html -notmatch '(?is)<meta\b(?=[^>]*\bname\s*=\s*"robots")(?=[^>]*\bcontent\s*=\s*"[^"]*\bnoindex\b)[^>]*>'){$ok=$false}
             }
-            $home=$null;$html=$null
+            $homeOutput=$null;$html=$null
         }
         if($ok){
             $robots=@(& $curl.Source @options '--max-filesize' '65536' '--write-out' '\n%{http_code}' ($script:KhatoonCanonical+'/robots.txt') 2>$null)
