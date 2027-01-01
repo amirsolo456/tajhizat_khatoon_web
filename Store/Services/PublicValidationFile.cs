@@ -25,12 +25,16 @@ public static class PublicValidationFile
                 if(!dir.Exists||(dir.Attributes&FileAttributes.ReparsePoint)!=0)return Results.NotFound();
             var file=new FileInfo(Path.Combine(root,Name));
             if(!file.Exists||(file.Attributes&(FileAttributes.ReparsePoint|FileAttributes.Directory))!=0||
-               file.Length is <=0 or >MaxBytes)return Results.NotFound();
+               file.Length >MaxBytes)return Results.NotFound();
             await using var stream=new FileStream(file.FullName,FileMode.Open,FileAccess.Read,FileShare.Read,4096,true);
-            if(stream.Length is <=0 or >MaxBytes)return Results.NotFound();
+            if(stream.Length >MaxBytes)return Results.NotFound();
             var bytes=new byte[(int)stream.Length];
             await stream.ReadExactlyAsync(bytes,ct);
             if(stream.ReadByte()!=-1)return Results.NotFound();
+            // The approved original ENAMAD challenge is an exact zero-byte
+            // resource. A present empty file is valid only on this fixed route;
+            // missing, unsafe and nonempty whitespace files remain rejected.
+            if(bytes.Length==0)return Results.Bytes(bytes,"text/plain; charset=utf-8");
             var text=new UTF8Encoding(false,true).GetString(bytes);
             if(string.IsNullOrWhiteSpace(text)||text.Any(c=>char.IsControl(c)&&c is not ('\r' or '\n' or '\t')))
                 return Results.NotFound();
