@@ -399,15 +399,28 @@ try{
                 const selector='.home-social-hub [data-social-platform='+platform+']';
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});await delay(320);
                 await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'center',behavior:'instant'});true`);
-                const before=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {x:r.x+r.width/2,y:r.y+r.height/2,neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
+                const before=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {x:r.x+r.width/2,y:r.y+r.height/2,glow:[...e.querySelectorAll('.social-icon-instagram,.social-instagram-cta')].map(x=>[getComputedStyle(x).boxShadow,getComputedStyle(x).filter]),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:before.x,y:before.y});await delay(320);
-                const after=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),icon=e.querySelector('.social-app-icon'),copy=e.querySelector('.social-link-copy,h3'),cs=getComputedStyle(e),m=new DOMMatrixReadOnly(cs.transform),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {hover:e.matches(':hover'),media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],hit:e.contains(document.elementFromPoint(${before.x},${before.y})),lift:m.m42,scale:m.m11,icon:new DOMMatrixReadOnly(getComputedStyle(icon).transform).m11,copy:new DOMMatrixReadOnly(getComputedStyle(copy).transform).m11,shadow:cs.boxShadow,opacity:parseFloat(getComputedStyle(e,'::before').opacity),cursor:cs.cursor,inert:!e.matches('a,button')&&!e.hasAttribute('href'),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
+                const after=await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)}),icon=e.querySelector('.social-app-icon'),copy=e.querySelector('.social-link-copy,h3'),cs=getComputedStyle(e),m=new DOMMatrixReadOnly(cs.transform),others=[...document.querySelectorAll('.home-social-hub [data-social-platform]')].filter(x=>x!==e);return {hover:e.matches(':hover'),media:[matchMedia('(hover:hover)').matches,matchMedia('(pointer:coarse)').matches,matchMedia('(pointer:fine)').matches],hit:e.contains(document.elementFromPoint(${before.x},${before.y})),lift:m.m42,scale:m.m11,icon:new DOMMatrixReadOnly(getComputedStyle(icon).transform).m11,copy:new DOMMatrixReadOnly(getComputedStyle(copy).transform).m11,shadow:cs.boxShadow,opacity:parseFloat(getComputedStyle(e,'::before').opacity),cursor:cs.cursor,inert:!e.matches('a,button')&&!e.hasAttribute('href'),glow:[...e.querySelectorAll('.social-icon-instagram,.social-instagram-cta')].map(x=>[getComputedStyle(x).boxShadow,getComputedStyle(x).filter]),neighbors:others.map(x=>{const q=x.getBoundingClientRect();return [q.x,q.y,q.width,q.height]})};})()`);
                 assert.ok(after.hover&&after.hit&&after.lift<-2&&after.scale>1&&after.icon>1.025&&after.copy>1.02&&after.shadow!=='none'&&after.opacity<1,'card and icon/copy hover motion '+platform+' '+JSON.stringify(after));
                 assert.ok(after.neighbors.every((r,i)=>r.every((v,j)=>Math.abs(v-before.neighbors[i][j])<.6)),'hover does not move neighbors '+platform);
                 if(!configured)assert.ok(after.inert&&after.cursor==='default','unconfigured card stays inert on decorative hover');
+                if(platform==='instagram')assert.ok(after.glow.length===2&&after.glow.every((g,i)=>g[0]!==before.glow[i][0]&&g[0].includes('rgba(220, 57, 112')&&g[1].includes('brightness(1.12)')),'CTA and Instagram gradient icon illuminate together across full card hover');
+
                 if(!configured||platform==='instagram')await screenshot('social-hover-'+(configured?'active-':'missing-')+platform);
                 await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:2,y:2});
                 await eventually(()=>evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(selector)})).transform==='none'`),'smooth hover return '+platform);
+                if(platform==='instagram'){
+                    await eventually(()=>evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter==='none')"),'both Instagram lights return to resting state');
+                    if(configured){
+                        await command('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+                        await command('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+                        await evaluate("document.querySelector('.home-social-hub a.social-instagram-card[data-social-state=saved]').focus({preventScroll:true});true");
+                        await eventually(()=>evaluate("document.activeElement?.matches('a.social-instagram-card:focus-visible')&&Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter.includes('brightness(1.12)'))"),'genuine Instagram link keyboard focus lights both elements');
+                        await evaluate("document.activeElement.blur();true");
+                    }
+                }
+
             }
         }
         async function socialEntrance(width,configured){
@@ -422,6 +435,8 @@ try{
             }
             await eventually(()=>evaluate("!document.querySelector('.home-social-hub .social-entry-running')"),'entrance settles');
             assert.ok(await evaluate(`Array.from(document.querySelectorAll('${selector}')).every(e=>getComputedStyle(e).transform==='none')`),'mobile settled geometry');
+            assert.ok(await evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).filter==='none')"),'no forced Instagram hover glow on coarse mobile');
+
             await evaluate("window.scrollTo(0,0);true");await delay(150);
             await evaluate("document.querySelector('.home-social-hub').scrollIntoView({block:'center',behavior:'instant'});true");await delay(600);
             assert.equal(await evaluate(`document.querySelectorAll('${selector}[data-social-entered=true]').length`),4,'one-time entrance retained');
@@ -469,6 +484,8 @@ try{
         const pt=await evaluate("(()=>{const e=document.querySelector('.social-hub-link');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
         await command('Input.dispatchMouseEvent',{type:'mouseMoved',x:pt.x,y:pt.y});await delay(320);
         assert.equal(await evaluate("getComputedStyle(document.querySelector('.social-hub-link')).transform"),'none','reduced motion suppresses decorative hover transform');
+        assert.ok(await evaluate("Array.from(document.querySelectorAll('.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta)')).every(x=>getComputedStyle(x).transitionDuration==='0s')"),'reduced motion disables Instagram light transitions');
+
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
         console.log('PASS: independent social icon/text hover, stationary neighboring cards, one-time mobile entrance at 320/390/430, transparent PNG and reduced-motion behavior');
         console.log('PASS: visible social hub below selected reviews, mobile equal three cards, no duplicate homepage footer row, saved admin preview, active and inert links on homepage and interior footer');
@@ -970,6 +987,40 @@ try{
     await navigate('/admin/media/product/'+id);await layout('admin-media-mobile',390,true);
     await navigate('/admin/inventory');await layout('admin-inventory-mobile',390,true);
     await navigate('/admin/inventory/warehouses');await layout('admin-warehouse-actions-mobile',390,true);
+    for(const width of [1366,390,320]){
+        await viewport(width,width<600?844:900);await navigate('/');
+        const brandPanel=await evaluate(`(async()=>{
+            const section=document.querySelector('.home-brands'),panel=section?.querySelector('.brand-grid');
+            if(!panel)return null;
+            section.scrollIntoView({block:'center',behavior:'instant'});
+            const cards=[...panel.querySelectorAll('.brand-card')],images=[...panel.querySelectorAll('img')];
+            await Promise.all(images.map(async img=>{img.loading='eager';await img.decode()}));
+            const rect=e=>e.getBoundingClientRect(),r=rect(panel),title=section.querySelector('h2'),cs=getComputedStyle(panel);
+            return {count:cards.length,columns:cs.gridTemplateColumns.split(' ').length,viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,
+                borderRadius:parseFloat(cs.borderTopLeftRadius),background:cs.backgroundImage,titleColor:getComputedStyle(title).color,titleBefore:getComputedStyle(title,'::before').height,
+                cards:cards.map(c=>({w:rect(c).width,t:rect(c).top,l:rect(c).left,r:rect(c).right,divider:getComputedStyle(c).borderInlineStartWidth,
+                    tileColor:getComputedStyle(c.querySelector('.home-brand-tile')).backgroundColor,halo:getComputedStyle(c.querySelector('.home-brand-tile')).boxShadow})),
+                images:images.map(i=>({src:i.getAttribute('src'),alt:i.alt,w:i.naturalWidth,h:i.naturalHeight,fit:getComputedStyle(i).objectFit})),
+                fallback:[...panel.querySelectorAll('.home-brand-name')].map(e=>e.textContent),
+                panelInside:r.left>=0&&r.right<=document.documentElement.clientWidth+1,
+                placedAfterProducts:section.previousElementSibling?.classList.contains('home-products'),
+                shine:{name:getComputedStyle(panel,'::after').animationName,duration:getComputedStyle(panel,'::after').animationDuration,pointer:getComputedStyle(panel,'::after').pointerEvents,gradient:getComputedStyle(panel,'::after').backgroundImage}};
+        })()`);
+        assert.ok(brandPanel&&brandPanel.count>=4&&brandPanel.columns===(width>640?3:2)&&brandPanel.panelInside&&brandPanel.scroll<=brandPanel.viewport+3&&brandPanel.placedAfterProducts,'real brand panel layout '+JSON.stringify(brandPanel));
+        assert.ok(brandPanel.cards.every(c=>Math.abs(c.w-brandPanel.cards[0].w)<2&&c.tileColor==='rgb(248, 239, 217)'&&c.halo.includes('rgba(220, 174, 75'))&&brandPanel.borderRadius>=18&&brandPanel.background.includes('linear-gradient'),'equal ivory tiles and warm static halo');
+        assert.equal(brandPanel.cards[0].divider,'0px');assert.equal(brandPanel.cards[1].divider,'1px');
+        assert.equal(brandPanel.titleColor,'rgb(255, 255, 255)');assert.equal(brandPanel.titleBefore,'1px');
+        assert.ok(brandPanel.images.length>=3&&brandPanel.images.every(i=>i.src.startsWith('/media/')&&i.alt&&i.w>0&&i.h>0&&i.fit==='contain'),'actual DB media, accessible name and contained logos');
+        assert.ok(brandPanel.images.some(i=>i.alt==='CI Brand Panel Wide'&&i.w>i.h)&&brandPanel.images.some(i=>i.alt==='CI Brand Panel Tall'&&i.h>i.w),'uploaded wide/tall fixture aspect ratios');
+        assert.ok(brandPanel.fallback.includes('CI B Brand Edited'),'real name shown when brand logo absent');
+        assert.ok(brandPanel.shine.name==='home-brand-panel-sweep'&&brandPanel.shine.duration==='10s'&&brandPanel.shine.pointer==='none'&&brandPanel.shine.gradient.includes('255, 255, 255'),'single white panel shine animation');
+        await screenshot('home-brands-'+width);
+    }
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationName"),'none','brand sweep disabled by reduced motion');
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
+    await viewport(390,844);
+    console.log('PASS: database-backed homepage brand panel, ivory tiles with warm halo, desktop three-column/mobile two-column, white periodic sweep, reduced motion');
     await navigate('/');await layout('store-mobile',390);
     await navigate('/products');await layout('store-catalog-mobile',390);
     async function checkCards(width) {

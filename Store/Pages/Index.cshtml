@@ -87,7 +87,21 @@
     <section class="home-section home-brands" aria-labelledby="home-brands-title">
         <h2 class="home-section-title" id="home-brands-title">برندها</h2>
         <div class="brand-grid">
-            @foreach(var brand in brands){<partial name="_BrandCard" model="brand"/>}
+            @foreach(var brand in brands)
+            {
+                <article class="brand-card home-brand-card">
+                    <div class="home-brand-tile">
+                        @if(brand.LogoUrl is not null)
+                        {
+                            <img src="@brand.LogoUrl" alt="@brand.Name" width="220" height="80" loading="lazy" decoding="async" fetchpriority="low"/>
+                        }
+                        else
+                        {
+                            <span class="home-brand-name">@brand.Name</span>
+                        }
+                    </div>
+                </article>
+            }
         </div>
     </section>
 }

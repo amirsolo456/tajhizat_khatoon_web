@@ -319,7 +319,7 @@ h3{font-size:.92rem;min-height:3.6em}
 .home-glass .grid .home-product-card{position:relative;isolation:isolate;max-width:none;padding:0;min-width:0;background:transparent;box-shadow:none;border-radius:var(--home-radius);transition:transform var(--home-motion) ease}
 .home-product-card::before{content:"";position:absolute;inset:clamp(30px,6.54vw,113px) 0 0;border-radius:var(--home-radius);background:linear-gradient(150deg,#526b3280,#263b2080 65%,#586b3673);border:1px solid var(--home-edge);box-shadow:inset 0 1px 4px #b1ca7622,var(--home-shadow);transition:background var(--home-motion),box-shadow var(--home-motion);z-index:-1}
 @supports((backdrop-filter:blur(12.5px)) or (-webkit-backdrop-filter:blur(12.5px))){
-    .home-product-card::before,.home-featured-card,.home-brands .brand-grid,.home-review-card{backdrop-filter:blur(12.5px);-webkit-backdrop-filter:blur(12.5px)}
+    .home-product-card::before,.home-featured-card,.home-review-card{backdrop-filter:blur(12.5px);-webkit-backdrop-filter:blur(12.5px)}
     .home-featured-card{backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 }
 .home-product-card .product-card-link{padding:0 clamp(12px,1.55vw,27px) clamp(14px,2vw,32px);border-radius:var(--home-radius);height:100%;gap:0;min-width:0}
@@ -341,11 +341,28 @@ h3{font-size:.92rem;min-height:3.6em}
 .home-all-products{display:flex!important;width:max-content;max-width:100%;margin:clamp(22px,3vw,40px) auto 0}
 .home-empty{text-align:center;color:var(--home-muted)}
 
-.home-brands .brand-grid{display:flex;align-items:stretch;overflow-x:auto;scroll-snap-type:x proximity;border-radius:999px;padding:12px clamp(12px,3vw,42px);gap:0;border:1px solid var(--home-edge);background:linear-gradient(140deg,#4a613330,#536d3430);box-shadow:inset 0 1px 3px #b1ca7620}
-.home-brands .brand-card{flex:1 0 clamp(100px,15%,210px);display:grid;grid-template-rows:clamp(40px,6vw,95px) 2.8em;justify-items:center;align-items:center;gap:5px;max-width:none;padding:8px 16px;background:transparent;box-shadow:none;border-radius:0;scroll-snap-align:start;min-width:0;color:var(--home-text)}
-.home-brands .brand-card+.brand-card{border-inline-start:1px solid #ffffff25}
-.home-brands .brand-card img{width:100%;height:clamp(40px,6vw,95px);object-fit:contain}
-.home-brands .brand-card span{grid-row:2;text-align:center;color:var(--home-muted);line-height:1.4;overflow-wrap:anywhere}
+/* Homepage only: real database logos on ivory tiles, with warm static halo.
+   The single panel-level white sweep is decorative and never receives input. */
+.home-brands .home-section-title{font-size:clamp(1.3rem,2.1vw,2rem);font-weight:800;gap:12px;margin-bottom:clamp(12px,1.8vw,22px)}
+.home-brands .home-section-title::before,.home-brands .home-section-title::after{height:1px;flex-basis:clamp(26px,5vw,68px)}
+.home-brands .brand-grid{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:14px 0;overflow:hidden;padding:clamp(16px,2.1vw,30px) clamp(10px,2vw,28px);border:1px solid #a6b55d45;border-radius:clamp(18px,2.1vw,30px);background:linear-gradient(145deg,#222911,#18220f 58%,#232c14);box-shadow:inset 0 1px 2px #cbd58a12;min-width:0}
+.home-brands .brand-grid:not(:has(.brand-card:nth-child(2))){grid-template-columns:minmax(0,1fr)}
+.home-brands .brand-grid:has(.brand-card:nth-child(2)):not(:has(.brand-card:nth-child(3))){grid-template-columns:repeat(2,minmax(0,1fr))}
+.home-brands .brand-card{display:flex;align-items:center;justify-content:center;min-width:0;max-width:none;padding:clamp(5px,.8vw,12px) clamp(12px,2vw,26px);background:transparent;box-shadow:none;border:0;border-radius:0}
+.home-brands .brand-card:not(:nth-child(3n+1)){border-inline-start:1px solid #e4e6b42a}
+.home-brands .home-brand-tile{display:flex;align-items:center;justify-content:center;width:100%;max-width:290px;height:clamp(76px,8vw,112px);padding:clamp(10px,1.3vw,16px);min-width:0;border:1px solid #f4d57d;border-radius:clamp(12px,1.7vw,22px);background:#f8efd9;color:#1b2316;box-shadow:0 0 10px #dcae4b66,0 0 26px #eac36465,inset 0 1px 5px #fff9;text-align:center}
+.home-brands .home-brand-tile img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;object-position:center}
+.home-brands .home-brand-name{font-weight:800;font-size:clamp(.85rem,1.3vw,1.1rem);line-height:1.35;overflow-wrap:anywhere;max-width:100%}
+.home-brands .brand-grid::after{content:"";position:absolute;inset-block:0;left:0;width:28%;z-index:2;pointer-events:none;background:linear-gradient(100deg,transparent 0%,#ffffff15 35%,#ffffff70 50%,#ffffff15 65%,transparent 100%);transform:translateX(-150%) skewX(-20deg);opacity:0;animation:home-brand-panel-sweep 10s ease-in-out infinite}
+@keyframes home-brand-panel-sweep{0%,4%{transform:translateX(-150%) skewX(-20deg);opacity:0}9%{opacity:.55}20%{opacity:.55}25%,100%{transform:translateX(470%) skewX(-20deg);opacity:0}}
+@media(max-width:640px){
+    .home-brands .brand-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 0;padding:16px 8px}
+    .home-brands .brand-card{padding:7px clamp(8px,2vw,14px)}
+    .home-brands .brand-card:not(:nth-child(3n+1)){border-inline-start:0}
+    .home-brands .brand-card:nth-child(even){border-inline-start:1px solid #e4e6b42a}
+    .home-brands .home-brand-tile{height:clamp(64px,18vw,82px);padding:9px;box-shadow:0 0 8px #dcae4b66,0 0 15px #eac36460,inset 0 1px 4px #fff9}
+}
+@media(prefers-reduced-motion:reduce){.home-brands .brand-grid::after{animation:none;opacity:0;transform:none}}
 .home-review-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--home-gap)}
 .home-review-card{border:1px solid var(--home-edge);border-radius:var(--home-radius);background:var(--home-glass);box-shadow:var(--home-shadow);color:var(--home-muted);padding:var(--home-gap)}
 .home-review-person{display:flex;align-items:center;gap:12px}
@@ -1158,6 +1175,26 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
     a.social-instagram-card:active,a.social-hub-link:active{transform:scale(.985)}
 }
 .social-instagram-card:focus-visible,.social-hub-link:focus-visible,.footer-social-links a:focus-visible{outline:2px solid #d4af37;outline-offset:3px}
+/* Only the Instagram feature: the existing gradient CTA and icon illuminate
+   together when the entire card is hovered or its genuine link has keyboard focus. */
+.home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta){
+    --instagram-rest-shadow:inset 0 1px 3px #ffffff18;
+    box-shadow:var(--instagram-rest-shadow);filter:none;
+    transition:transform 280ms cubic-bezier(.2,.65,.3,1),box-shadow 300ms ease,filter 300ms ease;
+}
+.home-social-hub .social-instagram-card .social-icon-instagram{--instagram-rest-shadow:0 4px 14px rgb(0 0 0/.15),inset 0 1px 3px #ffffff18}
+.home-social-hub .social-instagram-card:hover :is(.social-icon-instagram,.social-instagram-cta),
+.home-social-hub a.social-instagram-card:focus-visible :is(.social-icon-instagram,.social-instagram-cta){
+    box-shadow:inset 0 0 14px #ffe4c939,inset 0 1px 6px #ffffff33,-10px 0 24px #ea8b2a50,0 0 18px #dc39706e,10px 0 24px #793dca55;
+    filter:brightness(1.12) saturate(1.06);
+}
+@media(hover:none) and (pointer:coarse){
+    .home-social-hub .social-instagram-card:hover:not(:focus-visible) :is(.social-icon-instagram,.social-instagram-cta){box-shadow:var(--instagram-rest-shadow);filter:none}
+}
+@media(prefers-reduced-motion:reduce){
+    .home-social-hub .social-instagram-card :is(.social-icon-instagram,.social-instagram-cta){transition:none!important}
+}
+
 .footer-social-links{display:flex;justify-content:space-between;align-items:center;gap:18px 24px;padding:18px clamp(14px,2.4vw,28px);margin-block:0 24px;border:1px solid #dfe9e2;border-radius:20px;background:rgba(23,107,58,.045);box-shadow:none}
 .footer-social-heading{min-width:0}
 .footer-social-heading h2{color:var(--dark);margin:0 0 3px;font-size:1.04rem;line-height:1.5}

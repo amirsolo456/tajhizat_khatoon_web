@@ -70,6 +70,20 @@ for(const reference of [api.images[0].url,api.images[0].thumbnailUrl,api.categor
 const productHtml=await (await fetch(base+'/product/ci-e-product')).text();assert.ok(productHtml.includes(api.galleryImages[0].url));assert.match(productHtml,/Second synthetic/);assert.ok(!productHtml.includes(api.cardImage.url),'card image never appears in detail album');assert.ok(productHtml.includes('data-gallery-image'));
 const publicList=await (await fetch(base+'/products?q=CI-E-SKU')).text();assert.ok(publicList.includes(api.images[0].thumbnailUrl));assert.match(publicList,/loading="lazy"/);
 const home=await (await fetch(base+'/')).text();assert.ok(home.includes(api.category.imageUrl));assert.ok(home.includes(api.brand.logoUrl));
+// Actual homepage logo panel fixture: two extra database brands, differently
+// proportioned uploaded images, plus the existing CI E brand and no-logo CI B.
+for(const [name,slug,data,file] of [
+    ['CI Brand Panel Wide','ci-brand-panel-wide',png,'wide.png'],
+    ['CI Brand Panel Tall','ci-brand-panel-tall',Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADwAAABaCAIAAABrM6JiAAAAaklEQVR4nO3OAQkAIBAAMUMYzGCGNob3MFiArX3POOv7QDpMWlo6QFpaOkBaWjpAWlo6QFpaOkBaWjpAWlo6QFpaOkBaWjpAWlo6QFpaOkBaWjpAWlo6QFpaOkBaWjpAWlo6QFpaOmBk+gG8FMeeUa7sGgAAAABJRU5ErkJggg==','base64'),'tall.png']
+]){
+    const id=await createMetadata(brand,name,slug);
+    const mediaPath='/admin/media/brand/'+id;
+    assert.equal((await mediaForm(mediaPath,{data,name:file})).status,302);
+    const logo=rows(await page(mediaPath))[0];assert.ok(logo);
+    const html=await(await fetch(base+'/')).text();
+    assert.ok(html.includes('/media/'+logo.thumb)&&html.includes(name),'homepage renders the saved DB logo and its accessible name');
+}
+
 // The real uploaded fixture is used wherever it appears in the bounded home selection.
 const homeImages=[...home.matchAll(/<img\b[^>]*>/g)].map(m=>m[0]).filter(tag=>tag.includes(api.cardImage.url)||tag.includes(api.cardImage.thumbnailUrl));
 for(const tag of homeImages){assert.match(tag,/loading="lazy"/);assert.match(tag,/fetchpriority="low"/);}
