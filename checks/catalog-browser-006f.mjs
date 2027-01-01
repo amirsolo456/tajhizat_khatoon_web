@@ -839,6 +839,7 @@ try{
     })()`),'desktop fields share a row with no empty validation summary');
     // Real admin editor: category toggles post exactly one set of durable IDs,
     // persist through search and save, and are rebuilt by the AJAX workspace.
+    const firstEditorRevision=await evaluate("document.querySelector('[data-product-panel] .admin-form').elements['Input.Revision'].value");
     const originalEditor=await evaluate(`(()=>{
         const form=document.querySelector('[data-product-panel] .admin-form'),cat=form.querySelector('select[name="Input.CategoryIds"]');
         const brand=form.querySelector('select[name="Input.BrandId"]');
@@ -883,6 +884,7 @@ try{
     await eventually(()=>evaluate(`(()=>{
         const form=document.querySelector('[data-product-panel] .admin-form'),cat=form?.elements['Input.CategoryIds'];
         return document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')&&
+            document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'&&form.elements['Input.Revision'].value!==${JSON.stringify(firstEditorRevision)}&&
             !!cat?.hidden&&[...cat.selectedOptions].some(x=>x.value===${JSON.stringify(additionalCategory)})&&
             document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length+1}&&
             form.elements['Input.EnglishName'].value==='CI editor field check'&&form.elements['Input.ShortDescription'].value==='CI short editor check'&&
@@ -902,6 +904,7 @@ try{
     await viewport(1366,900);await navigate('/admin/products/edit/'+id);
     await evaluate("window.__khatoonEditorShell=document.querySelector('[data-product-workspace]');true");
     // Revert the disposable fixture, exercising deselection and a second save.
+    const previousEditorRevision=await evaluate("document.querySelector('[data-product-panel] .admin-form').elements['Input.Revision'].value");
     await click(categoryChoice);
     await evaluate(`(()=>{
         const form=document.querySelector('[data-product-panel] .admin-form');
@@ -912,7 +915,8 @@ try{
     await eventually(()=>evaluate(`(()=>{
         const form=document.querySelector('[data-product-panel] .admin-form'),cat=form?.elements['Input.CategoryIds'];
         return document.querySelector('[data-product-panel] .admin-notification')?.textContent.includes('ذخیره شد')&&
-            !!cat?.hidden&&[...cat.selectedOptions].map(x=>x.value).sort().join(',')===${JSON.stringify([...originalEditor.categories].sort().join(','))}&&
+            document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'&&form.elements['Input.Revision'].value!==${JSON.stringify(previousEditorRevision)}&&
+            Object.entries(${JSON.stringify(originalEditor.values)}).every(([name,value])=>form.elements[name].value===value)&&!!cat?.hidden&&[...cat.selectedOptions].map(x=>x.value).sort().join(',')===${JSON.stringify([...originalEditor.categories].sort().join(','))}&&
             document.querySelectorAll('.admin-multi-chip').length===${originalEditor.categories.length}&&form.elements['Input.BrandId'].value===${JSON.stringify(originalEditor.brand)}&&form.elements['Input.MinimumOrderQuantity'].value===${JSON.stringify(originalEditor.values['Input.MinimumOrderQuantity'])};
     })()`),'deselection persisted and fixture restored');
     console.log('PASS: actual admin category checkboxes, search, precise form IDs, selected chips, persisted edit fields and deselection');
