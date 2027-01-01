@@ -691,7 +691,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Generate reviewed 11-to-21 migration SQL and maintenance manifest
+      - name: Generate reviewed 11-to-22 migration SQL and maintenance manifest
         shell: powershell
         env:
           ASPNETCORE_ENVIRONMENT: Production
@@ -723,9 +723,9 @@ jobs:
           }
           $history=@(Get-ChildItem -LiteralPath 'Store/Migrations' -File -Filter '*.cs' | Where-Object {$_.BaseName -cmatch '^\d{12,14}_[A-Za-z0-9]+$'} | ForEach-Object {$_.BaseName} | Sort-Object)
           $from='20261231174500_AddStoreSocialLinks'
-          $to='20270101120000_AddOrderFulfillmentEvents'
-          if($history.Count -ne 21 -or $history[10] -cne $from -or $history[20] -cne $to){throw 'Reviewed migration boundaries changed; review and update this packaging job.'}
-          $sql=Join-Path $root 'MIGRATION_11_TO_21.sql'
+          $to='20270101130000_AddZibalPaymentMode'
+          if($history.Count -ne 22 -or $history[10] -cne $from -or $history[21] -cne $to){throw 'Reviewed migration boundaries changed; review and update this packaging job.'}
+          $sql=Join-Path $root 'MIGRATION_11_TO_22.sql'
           # Fresh package runner has no assets from the prior CI jobs.
           dotnet restore Store/Store.csproj
           if($LASTEXITCODE -ne 0){throw 'Maintenance restore failed.'}
@@ -735,19 +735,25 @@ jobs:
           dotnet ef migrations script $from $to --idempotent --project Store --startup-project Store --configuration Release --no-build --output $sql
           if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $sql -PathType Leaf)){throw 'EF script generation failed.'}
           $sqlText=[IO.File]::ReadAllText($sql)
-          foreach($id in $history[11..20]){if(!$sqlText.Contains($id)){throw 'Generated SQL is missing a target migration.'}}
+          foreach($id in $history[11..21]){if(!$sqlText.Contains($id)){throw 'Generated SQL is missing a target migration.'}}
+          $prior21=$history[20]
+          if($prior21 -cne '20270101120000_AddOrderFulfillmentEvents'){throw 'Unexpected staged predecessor.'}
+          $sql21=Join-Path $root 'MIGRATION_21_TO_22.sql'
+          dotnet ef migrations script $prior21 $to --idempotent --project Store --startup-project Store --configuration Release --no-build --output $sql21
+          if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $sql21 -PathType Leaf) -or !([IO.File]::ReadAllText($sql21).Contains($to))){throw 'Staged EF script generation failed.'}
           $utf8=[Text.UTF8Encoding]::new($false)
           [IO.File]::WriteAllText((Join-Path $root 'BUILD_COMMIT.txt'),$env:GITHUB_SHA+[Environment]::NewLine,$utf8)
           [IO.File]::WriteAllLines((Join-Path $root 'EXPECTED_PREDECESSOR_HISTORY.txt'),[string[]]$history[0..10],$utf8)
+          [IO.File]::WriteAllLines((Join-Path $root 'EXPECTED_PREDECESSOR_21_HISTORY.txt'),[string[]]$history[0..20],$utf8)
           [IO.File]::WriteAllLines((Join-Path $root 'MIGRATION_HISTORY.txt'),[string[]]$history,$utf8)
           @'
           # Operator review required; no automatic migration or deployment
           Verify this exact maintenance artifact independently against the CI run digest and BUILD_COMMIT, then verify every SHA256SUMS entry.
-          Never run the SQL on a database with an unknown, missing, or mismatched history. The initial expected history is exactly EXPECTED_PREDECESSOR_HISTORY.txt.
+          Never run the SQL on a database with an unknown, missing, or mismatched history. Use MIGRATION_11_TO_22.sql only from exact EXPECTED_PREDECESSOR_HISTORY.txt (11); use MIGRATION_21_TO_22.sql only from exact EXPECTED_PREDECESSOR_21_HISTORY.txt (21). Any other prefix requires separate review.
           Stop writes under a separately approved maintenance window. Use Backup-KhatoonStore.ps1 and Test-KhatoonBackup.ps1 with the exact reviewed predecessor migration ID; retain the private backup and verify actual files.
           Restore that backup to a NEW uniquely named rehearsal database, with unique MOVE files, never WITH REPLACE or over the original DB. Record exact pre-upgrade migration history, row counts for existing tables, and durable media references; keep sensitive evidence private.
           Run the generated SQL ONLY on the restored copy first, in SSMS/sqlcmd with errors stopping execution, after verifying the selected database and exact predecessor history.
-          Verify all 21 IDs against MIGRATION_HISTORY.txt, compare existing table row counts and actual durable media references, inspect new tables and constraints for expected empty/default state, and run DBCC CHECKDB WITH NO_INFOMSGS. Resolve any difference or error; never bypass migration safety.
+          Verify all 22 IDs against MIGRATION_HISTORY.txt, compare existing table row counts and actual durable media references, inspect new tables and constraints for expected empty/default state, and run DBCC CHECKDB WITH NO_INFOMSGS. Resolve any difference or error; never bypass migration safety.
           Obtain separate explicit approval for production migration after successful rehearsal and fresh verified backup. No automatic apply or restore to production is provided. Keep writes stopped while applying.
           Once the explicitly approved production migration is completed, recheck exact history, counts and CHECKDB, and create and independently verify a new full-chain backup labelled with the target release commit before applying the IIS release. Keep payment, SMS and indexing gates under their separate reviewed policies.
           '@ | Set-Content -LiteralPath (Join-Path $root 'REHEARSAL_README.md') -Encoding UTF8
@@ -758,7 +764,7 @@ jobs:
             (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$relative
           })
           [IO.File]::WriteAllLines((Join-Path $root 'SHA256SUMS.txt'),[string[]]$lines,$utf8)
-          Write-Host 'PASS: exact 11-to-21 generation, maintenance allowlist, script parser and hash inventory; no SQL executed.'
+          Write-Host 'PASS: exact 11-to-22 and 21-to-22 generation, maintenance allowlist, script parser and hash inventory; no SQL executed.'
       - name: Save separate versioned Windows maintenance bundle
         uses: actions/upload-artifact@v4
         with:
