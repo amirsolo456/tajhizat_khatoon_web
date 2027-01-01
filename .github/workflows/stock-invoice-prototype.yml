@@ -32,6 +32,7 @@ jobs:
           "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations has-pending-model-changes --project Store --startup-project Store --configuration Release --no-build
           "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 20261231174500_AddStoreSocialLinks 20270101160000_AddStockPurchaseReceipts --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-11-25.sql"
           "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 20270101150000_AddMinimumOrderQuantity 20270101160000_AddStockPurchaseReceipts --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-24-25.sql"
+          "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 20270101160000_AddStockPurchaseReceipts 20270101150000_AddMinimumOrderQuantity --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-25-24.sql"
           "$RUNNER_TEMP/stock-ef/dotnet-ef" migrations script 0 20261231174500_AddStoreSocialLinks --idempotent --project Store --startup-project Store --configuration Release --no-build --output "$RUNNER_TEMP/stock-0-11.sql"
       - name: Run purchase receipt prototype only on disposable SQL Server
         shell: bash
@@ -116,3 +117,8 @@ jobs:
           [[ $ready == 1 ]] || { cat "$RUNNER_TEMP/khatoon-stock-schema25.log"; exit 1; }
           node checks/stock-purchase-032.mjs
           sql -Q "IF (SELECT COUNT(*) FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier')<>1 OR NOT EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier' AND TotalCostIrr=74000 AND LineCount=1) THROW 51181,'Unexpected HTTP receipt result',1; DBCC CHECKDB(N'KhatoonDisposableCi') WITH NO_INFOMSGS, ALL_ERRORMSGS;"
+          # Posted receipts and bound role each forbid deleting migration25.
+          if sed '1s/^\xEF\xBB\xBF//' "$RUNNER_TEMP/stock-25-24.sql" | sql -I -i /dev/stdin >"$RUNNER_TEMP/stock-downgrade.log" 2>&1; then echo 'Unexpected stock downgrade success'; exit 1; fi
+          grep -q '51100' "$RUNNER_TEMP/stock-downgrade.log"
+          sql -Q "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory)<>25 OR NOT EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts WHERE SupplierName=N'CI-only HTTP supplier') THROW 51181,'Downgrade altered receipt evidence',1;"
+          echo 'PASS: migration25 downgrade fails closed once evidence or application binding exists.'

@@ -257,7 +257,23 @@ public partial class AddStockPurchaseReceipts : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        // Finance and stock ledger are immutable; use a verified compatible forward deployment.
-        migrationBuilder.Sql("THROW 51100, 'Purchase receipt schema downgrade forbidden.', 1;");
+        // Only an entirely unused, unassigned, additive schema may be reversed.
+        // Once receipt evidence or application role binding exists, never drop it.
+        migrationBuilder.Sql("""
+        DECLARE @stockLock int;
+        EXEC @stockLock=sys.sp_getapplock @Resource=N'KhatoonOrder:reservation', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
+        IF @stockLock<0 THROW 51100, 'Purchase receipt schema lock unavailable.', 1;
+        IF EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts)
+            OR EXISTS(SELECT 1 FROM dbo.StockPurchaseReceiptLines)
+            OR EXISTS(SELECT 1 FROM dbo.InventoryTransactions WHERE Reference LIKE N'032P|%')
+            OR EXISTS(SELECT 1 FROM sys.database_role_members WHERE role_principal_id=DATABASE_PRINCIPAL_ID(N'KhatoonStockReceiptPosters'))
+            THROW 51100, 'Purchase receipt evidence or application binding exists; downgrade forbidden.', 1;
+        DROP PROCEDURE dbo.PostStockPurchaseReceipt;
+        DROP VIEW dbo.StockPurchaseReceiptLineDetails;
+        DROP TABLE dbo.StockPurchaseReceiptLines;
+        DROP TABLE dbo.StockPurchaseReceipts;
+        DROP TYPE dbo.StockPurchaseReceiptInput;
+        DROP ROLE KhatoonStockReceiptPosters;
+        """);
     }
 }
