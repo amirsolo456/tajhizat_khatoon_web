@@ -974,6 +974,65 @@ try{
         return boxes.every(b=>Math.abs(b.top-boxes[0].top)<2&&Math.abs(b.height-boxes[0].height)<2);
     })()`),'warehouse links and form actions align on one desktop row');
 
+    // Actual price editor: create a disposable draft, variant and tier through
+    // real browser forms. Verify only the canonical decimal is submitted.
+    await navigate('/admin/products/create');
+    const productPrice='#Input_RetailPriceToman';
+    async function enterPrice(selector, text) {
+        await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.focus();e.select();return true;})()`);
+        await command('Input.insertText',{text});
+    }
+    async function priceState(selector, name) {
+        return evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});return {shown:e.value,posted:new FormData(e.form).getAll(${JSON.stringify(name)}),valid:e.checkValidity(),type:e.type,mode:e.inputMode,name:e.name};})()`);
+    }
+    await enterPrice(productPrice,'۹۲۲۳۳۷۲۰۳۶۸۵۴۷۷۵۸۰٫۷');
+    assert.deepEqual(await priceState(productPrice,'Input.RetailPriceToman'),{shown:'922,337,203,685,477,580.7',posted:['922337203685477580.7'],valid:true,type:'text',mode:'decimal',name:''},'largest signed 64-bit rial exact');
+    await enterPrice(productPrice,'922337203685477580.8');
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).valid,false,'overflow rejected exactly');
+    await enterPrice(productPrice,'1.23');
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).valid,false,'fractional rial rejected');
+    await evaluate(`document.querySelector('${productPrice}').select()`);
+    await key(productPrice,'Backspace','Backspace',8);
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).valid,false,'required still enforced');
+    await enterPrice(productPrice,'١٢٣٤٥٦');
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).shown,'123,456','Arabic digits normalized');
+    await evaluate(`document.querySelector('${productPrice}').setSelectionRange(4,4)`);
+    await key(productPrice,'Backspace','Backspace',8);
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).shown,'12,456','backspace at separator removes neighboring digit');
+    await enterPrice(productPrice,'۱۲۳٬۴۵۶٫۷');
+    assert.deepEqual((await priceState(productPrice,'Input.RetailPriceToman')).posted,['123456.7'],'grouped paste posts invariant Toman');
+    // Server validation response preserves exact visible price; existing slug is rejected.
+    await evaluate(`(()=>{const f=document.querySelector('.admin-form');f.elements['Input.PersianName'].value='CI Price Format Draft';f.elements['Input.Slug'].value='ci-c-test';const c=document.querySelector('#Input_CategoryIds');document.querySelector('#Input_CategoryIds-choice-'+[...c.options].findIndex(x=>!x.disabled)).click();f.requestSubmit();return true;})()`);
+    await eventually(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('.validation-summary-errors,.field-validation-error')&&document.querySelector('#Input_RetailPriceToman')?.type==='text'"),'actual duplicate slug response');
+    assert.equal((await priceState(productPrice,'Input.RetailPriceToman')).shown,'123,456.7','server error preserves formatted attempted price');
+    await evaluate("document.querySelector('.admin-form').elements['Input.Slug'].value='ci-price-format-draft';document.querySelector('.admin-form').requestSubmit()");
+    await eventually(()=>evaluate("location.pathname.toLowerCase().startsWith('/admin/media/product/')&&document.readyState==='complete'"),'actual draft create');
+    const priceProductId=await evaluate("location.pathname.split('/').filter(Boolean).at(-1)");
+    assert.match(priceProductId,/^\d+$/);
+    await navigate('/admin/products/variants?scopeId='+priceProductId);
+    const originalVariant=await evaluate("document.querySelector('[data-variant-id]').dataset.variantId");
+    await navigate('/admin/products/variants?scopeId='+priceProductId+'&editId='+originalVariant);
+    assert.equal((await priceState('#Input_RetailToman','Input.RetailToman')).shown,'123,456.7','create value persisted on variant editor');
+    await navigate('/admin/products/variants?scopeId='+priceProductId);
+    await viewport(390,844);
+    await enterPrice('#Input_RetailToman','۲۳۴۵۶۷٫۸');
+    assert.deepEqual((await priceState('#Input_RetailToman','Input.RetailToman')).posted,['234567.8'],'variant mobile canonical price');
+    await evaluate("document.querySelector('.admin-form').elements['Input.Model'].value='CI Price Format Variant';document.querySelector('.admin-form').requestSubmit()");
+    await eventually(()=>evaluate("document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'&&[...document.querySelectorAll('[data-variant-id]')].some(r=>r.textContent.includes('CI Price Format Variant'))"),'actual variant create');
+    const formattedVariant=await evaluate("[...document.querySelectorAll('[data-variant-id]')].find(r=>r.textContent.includes('CI Price Format Variant')).dataset.variantId");
+    await navigate('/admin/products/variants?scopeId='+priceProductId+'&editId='+formattedVariant);
+    assert.equal((await priceState('#Input_RetailToman','Input.RetailToman')).shown,'234,567.8','variant value persisted');
+    await click('[data-variant-id="'+formattedVariant+'"] a[href*="/admin/pricing/tiers"]');
+    await eventually(()=>evaluate("location.pathname.toLowerCase()==='/admin/pricing/tiers'&&document.querySelector('#Input_PriceToman')?.type==='text'&&document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'"),'actual AJAX tier price enhancement');
+    await enterPrice('#Input_PriceToman','۱۰۲۰۳۰٫۴');
+    assert.deepEqual((await priceState('#Input_PriceToman','Input.PriceToman')).posted,['102030.4'],'tier price single canonical amount');
+    await evaluate("document.querySelector('.admin-form').elements['Input.MinimumQuantity'].value='5';document.querySelector('.admin-form').requestSubmit()");
+    await eventually(()=>evaluate(`document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'&&!!document.querySelector('[data-tier-id][data-min="5"]')`),'actual tier created');
+    await click('[data-tier-id][data-min="5"] a[href*="editId="]');
+    await eventually(()=>evaluate("document.querySelector('#Input_PriceToman')?.value==='102,030.4'&&document.querySelector('[data-product-panel]').getAttribute('aria-busy')==='false'"),'tier value persisted and AJAX reinitialized');
+    await screenshot('admin-formatted-price-mobile');
+    console.log('PASS: actual create/variant/tier price formatting and persisted decimals, exact range, Arabic/Persian paste, caret deletion, required and server-error retention');
+
     await viewport(390,844);
     await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-mobile',390,true);await checkFilterGrid(true);
     await navigate('/admin/products/edit/'+id);await layout('admin-editor-mobile',390,true);
@@ -989,6 +1048,25 @@ try{
     await navigate('/admin/inventory/warehouses');await layout('admin-warehouse-actions-mobile',390,true);
     for(const width of [1366,390,320]){
         await viewport(width,width<600?844:900);await navigate('/');
+        await eventually(()=>evaluate(`(()=>{const b=document.querySelector('.home-brands .brand-grid'),h=document.querySelector('[data-hero-carousel]');return b&&h&&b.dataset.homeMotionVisible==='false'&&h.dataset.homeMotionVisible==='true'&&getComputedStyle(b,'::after').animationPlayState==='paused'&&getComputedStyle(h.querySelector('[data-hero-slide]:not([hidden])')).animationName==='none';})()`),'initial hero static and offscreen brand sweep paused');
+        // The narrow prewarm observer prepares nearby logos, but never starts
+        // motion before real intersection.
+        if(width===1366){
+            await evaluate("(()=>{const b=document.querySelector('.home-brands .brand-grid');window.scrollTo({top:window.scrollY+b.getBoundingClientRect().top-innerHeight-150,behavior:'instant'});return true;})()");
+            await eventually(()=>evaluate("document.querySelector('.home-brand-tile img')?.dataset.homeImagePrimed==='true'&&getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationPlayState==='paused'"),'near-viewport logo primes while sweep remains paused');
+        }
+        await evaluate("document.querySelector('.home-brands .brand-grid').scrollIntoView({block:'center',behavior:'instant'});true");
+        await eventually(()=>evaluate(`(()=>{const b=document.querySelector('.home-brands .brand-grid'),h=document.querySelector('[data-hero-carousel]');return b.dataset.homeMotionVisible==='true'&&h.dataset.homeMotionVisible==='false'&&getComputedStyle(b,'::after').animationPlayState==='running';})()`),'brand sweep resumes only while visible');
+        if(width===1366){
+            const resting=await evaluate("({banner:document.querySelector('[data-home-showcase]').dataset.bannerIndex,category:document.querySelector('[data-category-track]').scrollLeft})");
+            // Simulate the visibility event without changing the test runner's active browser tab.
+            await evaluate("Object.defineProperty(document,'visibilityState',{configurable:true,get:()=> 'hidden'});document.dispatchEvent(new Event('visibilitychange'));true");
+            await eventually(()=>evaluate("getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationPlayState==='paused'"),'hidden document pauses visible sweep');
+            await evaluate("delete document.visibilityState;document.dispatchEvent(new Event('visibilitychange'));true");
+            await eventually(()=>evaluate("getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationPlayState==='running'"),'visible document resumes viewport sweep');
+            await delay(6300);
+            assert.deepEqual(await evaluate("({banner:document.querySelector('[data-home-showcase]').dataset.bannerIndex,category:document.querySelector('[data-category-track]').scrollLeft})"),resting,'offscreen hero and category autoplay stay idle');
+        }
         const brandPanel=await evaluate(`(async()=>{
             const section=document.querySelector('.home-brands'),panel=section?.querySelector('.brand-grid');
             if(!panel)return null;
@@ -1015,6 +1093,8 @@ try{
         assert.ok(brandPanel.fallback.includes('CI B Brand Edited'),'real name shown when brand logo absent');
         assert.ok(brandPanel.shine.name==='home-brand-panel-sweep'&&brandPanel.shine.duration==='10s'&&brandPanel.shine.pointer==='none'&&brandPanel.shine.gradient.includes('255, 255, 255'),'single white panel shine animation');
         await screenshot('home-brands-'+width);
+        await evaluate("window.scrollTo({top:0,behavior:'instant'});true");
+        await eventually(()=>evaluate("getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationPlayState==='paused'"),'offscreen brand sweep pauses again');
     }
     await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.home-brands .brand-grid'),'::after').animationName"),'none','brand sweep disabled by reduced motion');

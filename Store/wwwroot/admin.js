@@ -109,6 +109,96 @@ function enhanceAdminMultiSelects(root) {
     }
 }
 
+// Price fields alone get a formatted, unnamed text editor; only the hidden
+// invariant decimal is posted. Without JS the original native number remains.
+const normalizeAdminPrice = value => value.replace(/[۰-۹٠-٩]/g, digit =>
+    String(digit.charCodeAt(0) - (digit >= '۰' ? 0x06f0 : 0x0660)))
+    .replace(/٫/g, '.').replace(/[,٬\s]/g, '');
+const adminPriceUnits = value => {
+    // All supported Toman price controls have at most one decimal (one rial).
+    // No Number conversion: even the largest signed 64-bit rial is exact.
+    if (!/^\d+(?:\.\d)?$/.test(value)) return null;
+    const [whole, fraction = '0'] = value.split('.');
+    return BigInt(whole) * 10n + BigInt(fraction);
+};
+const formatAdminPrice = value => {
+    if (!/^\d*(?:\.\d*)?$/.test(value)) return value;
+    const [whole, ...fraction] = value.split('.');
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') +
+        (fraction.length ? '.' + fraction[0] : '');
+};
+function enhanceAdminPrices(root) {
+    for (const field of root.querySelectorAll('input[type="number"][data-admin-price][name]')) {
+        const name = field.name;
+        const minimum = adminPriceUnits(field.min), maximum = adminPriceUnits(field.max);
+        const step = adminPriceUnits(field.step);
+        // Current shared component uses 0.1. Preserve the native fallback
+        // for an unsupported constraint instead of weakening validation.
+        if (minimum === null || maximum === null || step === null || step <= 0n) continue;
+        const original = normalizeAdminPrice(field.getAttribute('value') ?? field.value);
+        const canonical = document.createElement('input');
+        canonical.type = 'hidden';
+        canonical.name = name;
+        canonical.disabled = field.disabled;
+        field.removeAttribute('name');
+        field.type = 'text';
+        field.inputMode = 'decimal';
+        field.autocomplete = 'off';
+        field.dir = 'ltr';
+        field.after(canonical);
+        function update(restoreSelection = false) {
+            const raw = field.value;
+            const start = normalizeAdminPrice(raw.slice(0, field.selectionStart ?? raw.length)).length;
+            const end = normalizeAdminPrice(raw.slice(0, field.selectionEnd ?? raw.length)).length;
+            const direction = field.selectionDirection;
+            const normalized = normalizeAdminPrice(raw);
+            const formatted = formatAdminPrice(normalized);
+            const units = adminPriceUnits(normalized);
+            let error = '';
+            if (normalized !== '') {
+                if (units === null) error = 'مبلغ معتبر با حداکثر یک رقم اعشار وارد کنید.';
+                else if (units < minimum || units > maximum) error = 'مبلغ خارج از محدوده مجاز است.';
+                else if ((units - minimum) % step !== 0n) error = 'مبلغ با دقت مجاز وارد نشده است.';
+            }
+            field.setCustomValidity(error);
+            // Invalid input is preserved visibly, never posted as a different amount.
+            canonical.value = !error && units !== null
+                ? normalized.replace(/^0+(?=\d)/, '') : '';
+            if (raw !== formatted) field.value = formatted;
+            if (restoreSelection) {
+                function position(count) {
+                    if (count === 0) return 0;
+                    let seen = 0;
+                    for (let i = 0; i < formatted.length; i++) {
+                        if (formatted[i] !== ',' && ++seen === count) return i + 1;
+                    }
+                    return formatted.length;
+                }
+                field.setSelectionRange(position(start), position(end), direction || 'none');
+            }
+        }
+        field.value = original;
+        field.defaultValue = formatAdminPrice(original);
+        update();
+        canonical.defaultValue = canonical.value;
+        field.addEventListener('input', () => update(true));
+        // Deleting next to a grouping comma removes the neighboring digit
+        // rather than endlessly deleting/reinserting the separator.
+        field.addEventListener('beforeinput', event => {
+            if (field.readOnly || field.disabled || field.selectionStart !== field.selectionEnd) return;
+            const pos = field.selectionStart;
+            const back = event.inputType === 'deleteContentBackward' && field.value[pos - 1] === ',';
+            const forward = event.inputType === 'deleteContentForward' && field.value[pos] === ',';
+            if (!back && !forward) return;
+            event.preventDefault();
+            field.setRangeText('', back ? pos - 2 : pos, back ? pos : pos + 2, 'start');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        field.form?.addEventListener('reset', () => setTimeout(() => update(), 0));
+    }
+}
+enhanceAdminPrices(document);
+
 enhanceAdminMultiSelects(document);
 document.addEventListener('input', event => {
     const search = event.target.closest('.admin-select-search');

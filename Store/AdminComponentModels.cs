@@ -2,7 +2,7 @@ namespace Store;
 
 public sealed record AdminField(string Name, string Label, string? Value = null, string Type = "text", string? Placeholder = null,
     bool Required = false, string? HelpText = null, string? Min = null, string? Max = null, bool ReadOnly = false, string? Direction = null,
-    string? Id = null, bool Checked = false, string? Step = null);
+    string? Id = null, bool Checked = false, string? Step = null, bool FormatThousands = false);
 public sealed record AdminOption(string Value, string Label, bool Selected = false, bool Disabled = false);
 public sealed record AdminSelectModel(string Name, string Label, IReadOnlyList<AdminOption> Options, string? Value = null,
     bool Required = false, bool Multiple = false, bool Searchable = false);

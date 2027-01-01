@@ -22,6 +22,33 @@ const inViewport = element => {
     return rect.bottom > 0 && rect.top < document.documentElement.clientHeight &&
         rect.right > 0 && rect.left < document.documentElement.clientWidth;
 };
+// Actual intersection is separate from the near-viewport image prewarm.
+// No decorative motion while the page is hidden or the target is offscreen.
+const motionTargets = [hero, showcase, document.querySelector('[data-category-carousel]'),
+    document.querySelector('.home-brands .brand-grid')].filter(Boolean);
+const motionVisible = element => Boolean(element && visible() &&
+    element.dataset.homeMotionVisible === 'true');
+function updateMotion(element, intersecting) {
+    const active = visible() && intersecting;
+    if (!active && element.dataset.homeMotionVisible === 'true' && element.matches('[data-category-carousel]')) {
+        const track = element.querySelector('[data-category-track]');
+        // Cancel an in-flight decorative smooth scroll at its current position.
+        if (track) track.scrollTo({left:track.scrollLeft, behavior:'instant'});
+    }
+    element.dataset.homeMotionVisible = String(active);
+}
+if ('IntersectionObserver' in window) {
+    const motionObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) updateMotion(entry.target,
+            entry.isIntersecting && entry.intersectionRatio > 0);
+    }, {threshold:[0,.001]});
+    for (const target of motionTargets) motionObserver.observe(target);
+    document.addEventListener('visibilitychange', () => {
+        for (const target of motionTargets) updateMotion(target, inViewport(target));
+    });
+}
+// With no observer, the page is static; manual controls still work.
+for (const target of motionTargets) updateMotion(target, false);
 const firstScene = showcase?.querySelector('.home-showcase-image.is-current');
 const criticalImages = [firstScene, ...document.querySelectorAll(
     '.home-categories img, .home-featured-card img, .home-products .product-card img'
@@ -36,7 +63,7 @@ if('IntersectionObserver' in window){
     const prewarm=new IntersectionObserver(entries=>{
         for(const entry of entries)if(entry.isIntersecting){prewarm.unobserve(entry.target);primeImage(entry.target);}
     },{rootMargin:'360px 0px'});
-    document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image').forEach(image=>prewarm.observe(image));
+    document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image,.home-brands .home-brand-tile img').forEach(image=>prewarm.observe(image));
 }
 document.documentElement.dataset.homeReady = 'pending';
 const homeReady = decodeWithin(criticalImages, 1400).then(() => {
@@ -52,6 +79,7 @@ if (hero) {
     const scenes = showcase ? [...showcase.querySelectorAll('[data-showcase-image]')] : [];
     let index = 0, desired = 0, paused = false, interacting = false, switching = false, manualUntil = 0;
     function render(i) {
+        if(i!==index)hero.dataset.homeHeroSwitched='true';
         index = i;
         if (showcase) showcase.dataset.bannerIndex = String(index);
         slides.forEach((s, n) => { s.hidden = n !== index; });
@@ -77,7 +105,7 @@ if (hero) {
                 // Keep the old image on screen until the entire next image is decoded.
                 if (!await ready(incoming)) { if (desired === next) desired = index; continue; }
                 if (desired !== next) continue;
-                if (!previous || reduced.matches || !visible()) {
+                if (!previous || reduced.matches || !motionVisible(showcase)) {
                     incoming.classList.add('is-current');previous?.classList.remove('is-current');render(next);continue;
                 }
                 // Fade the new opaque image in above the old opaque image. Never lower
@@ -108,7 +136,7 @@ if (hero) {
     hero.addEventListener('pointerenter', () => interacting = true);
     hero.addEventListener('pointerleave', () => interacting = false);
     setInterval(() => {
-        if (!paused && Date.now()>manualUntil && !interacting && !switching && !reduced.matches && visible() && !hero.contains(document.activeElement)) show(index+1);
+        if (!paused && Date.now()>manualUntil && !interacting && !switching && !reduced.matches && motionVisible(hero) && inViewport(hero) && !hero.contains(document.activeElement)) show(index+1);
     }, 5000);
 }
 const categories = document.querySelector('[data-category-carousel]');
@@ -138,7 +166,7 @@ if (categories) {
     new ResizeObserver(update).observe(track);
     update();
     setInterval(() => {
-        if (visible()&&!reduced.matches&&!interacting&&Date.now()>manualUntil&&!categories.contains(document.activeElement)) step(1);
+        if (motionVisible(categories)&&inViewport(track)&&!reduced.matches&&!interacting&&Date.now()>manualUntil&&!categories.contains(document.activeElement)) step(1);
     }, 6000);
 }
 
@@ -176,18 +204,27 @@ function revealCards(selector, featured) {
             }
             card.dataset.homeEntered='true';
             running.set(card,animation);
-            const clear=()=>running.delete(card);
+            const clear=()=>{running.delete(card);observer.unobserve(card);};
             animation.onfinish=clear;animation.oncancel=clear;
         });
     }
     const observer=new IntersectionObserver(entries=>{
-        const entering=entries.filter(e=>e.isIntersecting).sort((a,b)=>cards.indexOf(a.target)-cards.indexOf(b.target));
-        for(const entry of entering){observer.unobserve(entry.target);reveal(entry.target,false);}
-    },{threshold:.12});
+        for(const entry of entries)if(!entry.isIntersecting || entry.intersectionRatio===0)running.get(entry.target)?.cancel();
+        const entering=entries.filter(e=>e.isIntersecting&&e.intersectionRatio>0).sort((a,b)=>cards.indexOf(a.target)-cards.indexOf(b.target));
+        for(const entry of entering)if(entry.target.dataset.homeEntered!=='true')reveal(entry.target,false);
+    },{threshold:[0,.12]});
     for(const card of cards){
-        if(inViewport(card)) reveal(card,true);else observer.observe(card);
+        observer.observe(card);
+        if(inViewport(card)) reveal(card,true);
         card.addEventListener('focusin',()=>{observer.unobserve(card);pending.delete(card);running.get(card)?.cancel();});
     }
+    document.addEventListener('visibilitychange',()=>{
+        if(!visible()){
+            for(const animation of running.values())animation.cancel();
+        }else if(!reduced.matches){
+            for(const card of cards)if(card.dataset.homeEntered!=='true'&&inViewport(card))reveal(card,false);
+        }
+    });
     reduced.addEventListener('change',()=>{
         if(!reduced.matches)return;
         observer.disconnect();pending.clear();
@@ -208,21 +245,25 @@ let socialObserver;
 function prepareSocialMotion(){
     socialObserver?.disconnect();
     socialObserver=null;
-    if(reduced.matches||!socialMobile.matches||typeof IntersectionObserver!=='function'){
+    if(reduced.matches||!socialMobile.matches||!visible()||typeof IntersectionObserver!=='function'){
         for(const card of socialCards)card.classList.remove('social-entry-running');
         return;
     }
     socialObserver=new IntersectionObserver(entries=>{
         for(const entry of entries){
-            if(!entry.isIntersecting||entry.intersectionRatio<.2)continue;
             const card=entry.target;
-            socialObserver?.unobserve(card);
-            if(card.dataset.socialEntered==='true'||reduced.matches||!socialMobile.matches)continue;
+            if(!entry.isIntersecting||entry.intersectionRatio===0){
+                card.classList.remove('social-entry-running');
+                if(card.dataset.socialEntered==='true')socialObserver?.unobserve(card);
+                continue;
+            }
+            if(entry.intersectionRatio<.2||card.dataset.socialEntered==='true'||reduced.matches||!socialMobile.matches||!visible())continue;
             card.dataset.socialEntered='true';
             card.classList.add('social-entry-running');
             const finish=event=>{
                 if(event&&event.target!==card)return;
                 card.classList.remove('social-entry-running');
+                socialObserver?.unobserve(card);
                 card.removeEventListener('animationend',finish);
                 card.removeEventListener('animationcancel',finish);
             };
@@ -230,11 +271,12 @@ function prepareSocialMotion(){
             card.addEventListener('animationcancel',finish);
             setTimeout(()=>finish(),700);
         }
-    },{threshold:.2});
+    },{threshold:[0,.2]});
     for(const card of socialCards)if(card.dataset.socialEntered!=='true')socialObserver.observe(card);
 }
 if(socialCards.length){
     prepareSocialMotion();
     reduced.addEventListener('change',prepareSocialMotion);
     socialMobile.addEventListener('change',prepareSocialMotion);
+    document.addEventListener('visibilitychange',prepareSocialMotion);
 }

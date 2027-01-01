@@ -1,3 +1,3 @@
 @model AdminField
-@{ var price = Model with { Label = Model.Label + " (تومان)", Min = Model.Min ?? "0.1", Max = Model.Max ?? (long.MaxValue/10m).ToString(System.Globalization.CultureInfo.InvariantCulture), Step=Model.Step??"0.1", HelpText = "مقدار نهایی در سرور به ریال تبدیل و اعتبارسنجی می‌شود." }; }
+@{ var price = Model with { Label = Model.Label + " (تومان)", Direction = "ltr", FormatThousands = true, Min = Model.Min ?? "0.1", Max = Model.Max ?? (long.MaxValue/10m).ToString(System.Globalization.CultureInfo.InvariantCulture), Step=Model.Step??"0.1", HelpText = "مقدار نهایی در سرور به ریال تبدیل و اعتبارسنجی می‌شود." }; }
 <partial name="_NumberField" model="price" />

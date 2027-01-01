@@ -125,6 +125,7 @@
             document.title = nextDocument.title;
             panel.replaceChildren(...Array.from(nextPanel.childNodes, node => document.importNode(node, true)));
             enhanceAdminMultiSelects(panel);
+            enhanceAdminPrices(panel);
             dirtyForms.clear();
             unsavedValidation = Boolean(panel.querySelector('.validation-summary-errors, .field-validation-error'));
             setActive(nextKey);
