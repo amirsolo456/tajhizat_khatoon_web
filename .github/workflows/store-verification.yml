@@ -354,14 +354,14 @@ jobs:
           if ($env:KHATOON_CI_REVIEW_PATH -eq 'combined') {
             # Starting at the exact 009Social history (11), one reviewed wrapper
             # rehearses all missing additive migrations on a fresh copy without changing main.
-            & .\scripts\Upgrade-LocalMain022MinimumOrder.ps1
+            & .\scripts\Upgrade-LocalMain007.ps1 -TargetPhase 032StockReceipts
             $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
             try {
               $connection.Open(); $cmd = $connection.CreateCommand()
               $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 11 OR COL_LENGTH('dbo.Customers','DisplayName') IS NOT NULL OR OBJECT_ID('dbo.ProductReviews','U') IS NOT NULL OR OBJECT_ID('dbo.PaymentAttempts','U') IS NOT NULL OR OBJECT_ID('dbo.DeliveryMethods','U') IS NOT NULL OR OBJECT_ID('dbo.DeliveryCoverages','U') IS NOT NULL OR OBJECT_ID('dbo.OrderDeliverySnapshots','U') IS NOT NULL OR OBJECT_ID('dbo.PublicInformationPages','U') IS NOT NULL OR OBJECT_ID('dbo.PaymentReviewEvents','U') IS NOT NULL OR OBJECT_ID('dbo.PaymentInquiryEvidence','U') IS NOT NULL OR OBJECT_ID('dbo.PaymentReviewResolutions','U') IS NOT NULL OR OBJECT_ID('dbo.OrderFulfillmentEvents','U') IS NOT NULL OR NOT EXISTS (SELECT 1 FROM dbo.Customers WHERE Phone='+989120000099' AND Name='CI synthetic history' AND IsActive=1) THROW 51000, 'Combined default rehearsal changed original', 1;"
               [void]$cmd.ExecuteNonQuery()
             } finally { $connection.Dispose() }
-            & .\scripts\Upgrade-LocalMain022MinimumOrder.ps1 -ApplyToMain
+            & .\scripts\Upgrade-LocalMain007.ps1 -TargetPhase 032StockReceipts -ApplyToMain
             $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
             try {
               $connection.Open(); $cmd = $connection.CreateCommand()
@@ -388,7 +388,7 @@ jobs:
               $cmd.CommandText = "IF OBJECT_ID('dbo.OrderFulfillmentEvents','U') IS NULL OR EXISTS (SELECT 1 FROM dbo.OrderFulfillmentEvents) THROW 51000, 'Fulfillment history missing or nonempty', 1;"
               [void]$cmd.ExecuteNonQuery()
             } finally { $connection.Dispose() }
-            Write-Host 'PASS: combined 11-to-24 LocalDB rehearsal and explicit apply preserve private customer data, no consent or reviews backfilled, empty payment, delivery, payable and public information tables.'
+            Write-Host 'PASS: combined 11-to-25 LocalDB rehearsal and explicit apply preserve private customer data, no consent or reviews backfilled, empty payment, delivery, payable and public information tables.'
           } elseif ($env:KHATOON_CI_REVIEW_PATH -eq 'separate') {
             # Prove the default new wrapper rehearses without applying the original disposable LocalDB.
             & .\scripts\Upgrade-LocalMain010DisplayName.ps1
@@ -586,6 +586,14 @@ jobs:
               [void]$cmd.ExecuteNonQuery()
             } finally { $connection.Dispose() }
             & .\scripts\Upgrade-LocalMain022MinimumOrder.ps1 -ApplyToMain
+            & .\scripts\Upgrade-LocalMain007.ps1 -TargetPhase 032StockReceipts
+            $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
+            try {
+              $connection.Open(); $cmd = $connection.CreateCommand()
+              $cmd.CommandText = "IF (SELECT COUNT(*) FROM dbo.__EFMigrationsHistory) <> 24 OR OBJECT_ID('dbo.StockPurchaseReceipts','U') IS NOT NULL THROW 51000, 'Default receipt rehearsal changed original schema24', 1;"
+              [void]$cmd.ExecuteNonQuery()
+            } finally { $connection.Dispose() }
+            & .\scripts\Upgrade-LocalMain007.ps1 -TargetPhase 032StockReceipts -ApplyToMain
           }
           $connection = New-Object System.Data.SqlClient.SqlConnection -ArgumentList $localCs
           try {

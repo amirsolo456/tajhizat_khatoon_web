@@ -77,6 +77,7 @@ jobs:
           fingerprint() {
             sql -h -1 -W -Q "SET NOCOUNT ON; SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryBalances ORDER BY ProductVariantId,WarehouseId FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.InventoryTransactions ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.Products ORDER BY Id FOR JSON PATH,INCLUDE_NULL_VALUES)),2); SELECT CONVERT(varchar(64),HASHBYTES('SHA2_256',(SELECT * FROM dbo.__EFMigrationsHistory WHERE MigrationId<>N'20270101160000_AddStockPurchaseReceipts' ORDER BY MigrationId FOR JSON PATH,INCLUDE_NULL_VALUES)),2);"
           }
+          sql -Q "UPDATE dbo.Products SET MinimumOrderQuantity=3 WHERE Id=(SELECT MIN(Id) FROM dbo.Products); IF NOT EXISTS(SELECT 1 FROM dbo.Products WHERE MinimumOrderQuantity=3) THROW 51181,'Missing minimum-order fixture',1;"
           fingerprint > "$RUNNER_TEMP/stock-pre.txt"
           sed '1s/^\xEF\xBB\xBF//' "$RUNNER_TEMP/stock-24-25.sql" | sql -f 65001 -I -i /dev/stdin
           fingerprint > "$RUNNER_TEMP/stock-post.txt"

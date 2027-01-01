@@ -846,7 +846,8 @@ try{
     await eventually(()=>evaluate("!!document.querySelector('input[name=\"Input.Lines[0].VariantId\"]')"),'purchase line added');
     await layout('admin-purchase-line-desktop',1366,true);await screenshot('admin-purchase-line-desktop');
     await viewport(390,844);await layout('admin-purchase-line-mobile',390,true);await screenshot('admin-purchase-line-mobile');
-    await evaluate(`(()=>{const f=document.querySelector('.admin-content form.admin-form');const values={'Input.SupplierName':'CI browser supplier','Input.Lines[0].Quantity':'2','Input.Lines[0].UnitCostToman':'3700'};for(const [name,v] of Object.entries(values)){f.elements[name].value=v;f.elements[name].dispatchEvent(new Event('input',{bubbles:true}));}return true;})()`);
+    await evaluate(`(()=>{const f=document.querySelector('.admin-content form.admin-form');const values={'Input.SupplierName':'CI browser supplier','Input.Lines[0].Quantity':'2'};for(const [name,v] of Object.entries(values)){f.elements[name].value=v;f.elements[name].dispatchEvent(new Event('input',{bubbles:true}));}const price=f.querySelector('input[data-admin-price]');price.value='۳۷۰۰';price.dispatchEvent(new Event('input',{bubbles:true}));return true;})()`);
+    assert.deepEqual(await evaluate(`(()=>{const f=document.querySelector('.admin-content form.admin-form');return [...f.elements].filter(e=>e.willValidate&&!e.validity.valid).map(e=>e.name||e.id);})()`),[],'purchase draft native validation passes');
     await click('button[formaction*="handler=Post"]');
     await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'purchase receipt explicit confirmation');
     await click('#admin-confirmation button[value="cancel"]');

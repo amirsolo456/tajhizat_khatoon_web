@@ -263,7 +263,7 @@ try{
     Write-Host 'PASS: exact 23-to-24 boundary, reviewed prior paths, explicit no-compatible-rollback approval, preserved counts/media/defaults and fail-closed post-SQL recovery.'
     $script:KhatoonExpectedHistory=$schema25History
     . (Join-Path $PSScriptRoot 'KhatoonSchemaUpgrade25.Common.ps1')
-    $knownCommit='a'*40;$known24='C:\Khatoon\Releases'+$knownCommit+'pp'
+    $knownCommit='a'*40;$known24='C:\Khatoon\Releases\'+$knownCommit+'\app'
     Assert-KhatoonSchema25Boundary $historical24 $schema25History $known24 $knownCommit
     Reject '25 refuses wrong predecessor' {Assert-KhatoonSchema25Boundary $prior23 $schema25History $known24 $knownCommit}
     Reject '25 refuses wrong candidate chain' {Assert-KhatoonSchema25Boundary $historical24 $historical24 $known24 $knownCommit}
