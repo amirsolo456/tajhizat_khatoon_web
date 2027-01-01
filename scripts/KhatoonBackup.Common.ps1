@@ -20,7 +20,7 @@ function Get-KhatoonTextHash([string]$Text) {
 }
 function Get-KhatoonHash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant() }
 function Test-KhatoonWithin([string]$Root,[string]$Path) {
-    $r=$Root.TrimEnd('\'); $p=$Path.TrimEnd('\')
+    $r=[IO.Path]::GetFullPath($Root).TrimEnd('\'); $p=[IO.Path]::GetFullPath($Path).TrimEnd('\')
     $p.Equals($r,[StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)
 }
 function Assert-KhatoonPathChain([string]$Path) {
@@ -88,17 +88,18 @@ function Assert-KhatoonTarget([string]$SqlInstance,[string]$Database,[switch]$Al
 }
 function New-KhatoonSql([string]$SqlInstance,[string]$Database,[bool]$Fixture) {
     $builder=New-Object System.Data.SqlClient.SqlConnectionStringBuilder
-    $builder.DataSource=$SqlInstance
-    $builder.InitialCatalog=$Database
-    $builder.IntegratedSecurity=$true
-    $builder.Encrypt=!$Fixture
+    $builder['Data Source']=$SqlInstance
+    $builder['Initial Catalog']=$Database
+    $builder['Integrated Security']=$true
+    $builder['Encrypt']=!$Fixture
     # Production SQL is restricted to this machine and independently checked below.
     # This local transport exception does not modify the storefront's TLS configuration.
-    $builder.TrustServerCertificate=!$Fixture
-    $builder.ConnectTimeout=15
-    $builder.Pooling=$false
-    $builder.ApplicationName='KhatoonBackupVerification'
-    return (New-Object System.Data.SqlClient.SqlConnection -ArgumentList $builder.ConnectionString)
+    $builder['TrustServerCertificate']=!$Fixture
+    $builder['Connect Timeout']=15
+    $builder['Pooling']=$false
+    $builder['Application Name']='KhatoonBackupVerification'
+    # Use the actual CLR ConnectionString getter rather than IDictionary dot adaptation.
+    return [System.Data.SqlClient.SqlConnection]::new($builder.get_ConnectionString())
 }
 function Invoke-KhatoonSql([string]$SqlInstance,[string]$Database,[bool]$Fixture,[string]$Sql,[switch]$NonQuery) {
     $connection=New-KhatoonSql $SqlInstance $Database $Fixture
@@ -199,6 +200,7 @@ function Assert-KhatoonReference([string]$Reference) {
     if ($Reference -cnotmatch '^(?:[a-f0-9]{32}(?:-thumb)?\.webp|videos/[a-f0-9]{32}(?:\.mp4|-poster\.png))$') { throw 'Unsafe media reference.' }
 }
 function Get-KhatoonFilePath([string]$Root,[string]$Relative) {
+    $Root=[IO.Path]::GetFullPath($Root).TrimEnd('\')
     $candidate=[IO.Path]::GetFullPath((Join-Path $Root ($Relative.Replace('/','\'))))
     if (!(Test-KhatoonWithin $Root $candidate) -or $candidate -eq $Root) { throw 'Unsafe relative file path.' }
     return $candidate

@@ -82,7 +82,7 @@ try{
     if(-not $PSCmdlet.ShouldProcess('Reviewed isolated Khatoon website','Stage exact CI release, stop website and pool, switch application path and verify startup')){return}
     # Serialize explicit applications before any filesystem or IIS mutation.
     $releaseMutex=[Threading.Mutex]::new($false,'Global\KhatoonProductionIisRelease')
-    try{$mutexHeld=$releaseMutex.WaitOne(0)}catch([Threading.AbandonedMutexException]){$mutexHeld=$true;Stop-KhatoonSafety 'Previous release operation ended unexpectedly; inspect IIS and staging before retrying.'}
+    try{$mutexHeld=$releaseMutex.WaitOne(0)}catch [Threading.AbandonedMutexException]{$mutexHeld=$true;Stop-KhatoonSafety 'Previous release operation ended unexpectedly; inspect IIS and staging before retrying.'}
     if(-not $mutexHeld){Stop-KhatoonSafety 'Another explicit Khatoon production release is already running.'}
     if(-not (Test-Path -LiteralPath $releases)){New-KhatoonReleaseDirectory $releases}
     else{Assert-KhatoonReleaseAcl $releases}

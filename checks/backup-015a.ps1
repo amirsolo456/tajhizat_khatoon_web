@@ -55,6 +55,10 @@ try {
     $acl.SetOwner($me)
     Set-Acl -LiteralPath $root -AclObject $acl
     New-Item -ItemType Directory -Path $backups,$media | Out-Null
+    # Normalize Windows TEMP aliases before direct fixture helper calls.
+    $root=[IO.Path]::GetFullPath($root).TrimEnd('\')
+    $backups=Get-KhatoonRoot $backups $true
+    $media=Get-KhatoonRoot $media $false
     New-Item -ItemType Directory -Path (Join-Path $media 'videos') | Out-Null
     Assert-KhatoonTarget $server $db -AllowDisposableFixture
     $present=@(Invoke-KhatoonSql $server 'master' $true ("SELECT name FROM sys.databases WHERE name="+(ConvertTo-KhatoonLiteral $db)+";"))

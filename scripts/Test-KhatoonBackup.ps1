@@ -37,6 +37,8 @@ try {
     $null=Read-KhatoonManifest $bundle $SqlInstance $Database $server
     Write-Output 'PASS: completed backup, checksums, restored migration history, CHECKDB and all durable references verified.'
 } catch {
+    # The explicitly opted-in ephemeral CI fixture has no private production data.
+    if($AllowDisposableFixture -and $env:CI -ceq 'true' -and $env:KHATOON_INTEGRATION_TEST -ceq 'disposable-ci' -and $Database -cmatch '^KhatoonEquipmentDb_BackupCI_[A-Za-z0-9]{6,32}$' -and $SqlInstance -ceq '(localdb)\MSSQLLocalDB') { Write-Warning ('Disposable CI diagnostic: '+$_.Exception.Message+' at line '+$_.InvocationInfo.ScriptLineNumber) }
     Write-Error ('Khatoon backup verification failed at stage '+$script:KhatoonStage+'. No bundle or live database was modified.') -ErrorAction Continue
     exit 1
 } finally { Close-KhatoonMutex $mutex }
