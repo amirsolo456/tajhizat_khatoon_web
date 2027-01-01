@@ -1,0 +1,18 @@
+name: offsite-windows-disposable-034
+on:
+  push:
+    branches: [test/offsite-windows-034]
+permissions:
+  contents: read
+jobs:
+  synthetic-windows:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CI: 'true'
+      KHATOON_OFFSITE_TEST: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse and exercise exact streaming code on disposable Windows
+        shell: powershell
+        run: ./checks/offsite-034/Test-WindowsOffsite.ps1
