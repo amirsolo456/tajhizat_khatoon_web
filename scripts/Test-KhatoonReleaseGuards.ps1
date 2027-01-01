@@ -229,6 +229,35 @@ try{
     $m.BackupUtc=[DateTime]::UtcNow.AddMinutes(-2).ToString('o');SaveMockManifest
     WriteUtf8 (Join-Path $bundle 'COMPLETE') ('0'*64)
     Reject 'invalid backup completion marker' { Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' $id $history 24 }
+    # New schema upgrade guards are pure, and never invoke production IIS or SQL.
+    . (Join-Path $PSScriptRoot 'KhatoonSchemaUpgrade24.Common.ps1')
+    $prior23=@($history[0..22])
+    $known23='C:\Khatoon\Releases\6cf38122a25742ad7dcc475611a4fcef1437b222\app'
+    Assert-KhatoonSchema24Boundary $prior23 $history $known23
+    Reject 'schema upgrade refuses non-23 predecessor' {Assert-KhatoonSchema24Boundary @($prior23[0..21]) $history $known23}
+    Reject 'schema upgrade refuses target differing from exact 24' {Assert-KhatoonSchema24Boundary $prior23 $prior23 $known23}
+    Reject 'schema upgrade refuses unreviewed prior path' {Assert-KhatoonSchema24Boundary $prior23 $history 'C:\Khatoon\Releases\unknown\app'}
+    Assert-KhatoonSchema24Approval $false $false ''
+    Assert-KhatoonSchema24Approval $true $true 'MIGRATE-23-TO-24'
+    Reject 'schema apply refuses unacknowledged incompatible old binaries' {Assert-KhatoonSchema24Approval $true $false 'MIGRATE-23-TO-24'}
+    Reject 'schema apply refuses missing confirmation after rehearsal' {Assert-KhatoonSchema24Approval $true $true ''}
+    $shapeBefore=[pscustomobject]@{Counts=@{'[dbo].[Products]'=9;'[dbo].[PaymentAttempts]'=1};References=@('demo.webp');MinimumDefaultsVerified=$false}
+    $shapeAfter=[pscustomobject]@{Counts=@{'[dbo].[Products]'=9;'[dbo].[PaymentAttempts]'=1};References=@('demo.webp');MinimumDefaultsVerified=$true}
+    Assert-KhatoonSchema24Shape $shapeBefore $shapeAfter
+    $shapeAfter.Counts['[dbo].[PaymentAttempts]']=0
+    Reject 'schema upgrade refuses lost payment rows' {Assert-KhatoonSchema24Shape $shapeBefore $shapeAfter}
+    $shapeAfter.Counts['[dbo].[PaymentAttempts]']=1;$shapeAfter.References=@()
+    Reject 'schema upgrade refuses lost media references' {Assert-KhatoonSchema24Shape $shapeBefore $shapeAfter}
+    $shapeAfter.References=@('demo.webp');$shapeAfter.MinimumDefaultsVerified=$false
+    Reject 'schema upgrade refuses missing minimum-order defaults' {Assert-KhatoonSchema24Shape $shapeBefore $shapeAfter}
+    if(-not (Test-KhatoonSchema24MayRestartPrior $false $true $true $true $true $true)){throw 'Pre-SQL recovery should be allowed with all proofs.'}
+    if(Test-KhatoonSchema24MayRestartPrior $true $true $true $true $true $true){throw 'Old binary must never restart after SQL attempt.'}
+    if(Test-KhatoonSchema24MayRestartPrior $false $true $false $true $true $true){throw 'Recovery must refuse nonzero or unknown workers.'}
+    if(Test-KhatoonSchema24MayRestartPrior $false $true $true $true $true $false){throw 'Recovery must refuse changed protected config.'}
+    $tokens=$null;$errors=$null
+    [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Deploy-KhatoonSchemaUpgrade24.ps1'),[ref]$tokens,[ref]$errors)
+    if($errors.Count -ne 0){throw 'Schema upgrade wrapper parser failed.'}
+    Write-Host 'PASS: exact 23-to-24 boundary, reviewed prior paths, explicit no-compatible-rollback approval, preserved counts/media/defaults and fail-closed post-SQL recovery.'
     Write-Host 'PASS: disposable application ZIP/CI digest/history, unsafe ZIP members, matching fresh backup completion/identity/history, missing verification, stale backup and tampered media guards. No IIS, SQL, provider or production filesystem touched.'
 }finally{
     if((Split-Path -Leaf $root) -match '^KhatoonReleaseGuards_[0-9a-f]{32}$' -and (Test-Path -LiteralPath $root)){

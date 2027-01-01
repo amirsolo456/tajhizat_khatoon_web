@@ -125,3 +125,62 @@ local evidence. The target artifact must have the exact unchanged reviewed
 schema and CI attestation. Dry-run first; use `-Apply` only after review as
 above. Keep new checkout false after the app path is switched. Reopening a
 restricted pilot is a separately reviewed action, not part of this script.
+
+## Explicit one-boundary 23 → 24 schema upgrade with quarantined Zibal reconciliation
+
+The existing `Deploy-KhatoonIisRelease.ps1 -PreserveZibalReconciliation` remains
+an **app-only, same-schema** guard. It deliberately refuses an incompatible
+previous app, a stopped prior release, or an acknowledgement attempting to
+override that same-schema rollback requirement. Do not edit release evidence or
+restart a 23-migration binary on the 24-migration database to work around it.
+
+`Deploy-KhatoonSchemaUpgrade24.ps1` is a distinct, explicit maintenance path
+only for the reviewed 23 → 24 `AddMinimumOrderQuantity` migration and known healthy
+prior production releases 971e18d3 / 6cf38122. Unknown live paths, changed
+migration history, active new payment initiation, or missing prior release
+evidence stop the operation. Review the exact successful full CI run and both
+archive digests independently. Download the application-only and maintenance
+artifacts to an administrator-owned local folder as `app.zip` and
+`maintenance.zip`. Validate the maintenance archive digest before extracting
+or executing any script. Validate all manifest members; the helper repeats
+both archive/manifest and commit checks. No unreviewed archive or stale staging
+may be reused. Run elevated Windows PowerShell 5.1 using explicit absolute paths.
+
+First use without `-Apply`: the helper verifies existing healthy HTTPS/readiness,
+protected settings and exact SQL predecessor; takes a verified backup and an
+independent restored-copy check; restores a unique rehearsal copy and executes
+only the exact reviewed SQL in that copy, using SQLCMD quoted identifier and
+fail-on-error. It retains the private rehearsal evidence and compares all table
+counts, durable media references, positive non-null minimum/default and CHECKDB.
+This does not change the live IIS path or original database.
+
+After the successful rehearsal, the owner must explicitly approve the schema
+change and acknowledge that there is **no verified app-only rollback across this
+schema boundary**. Re-run with `-Apply -AcknowledgeNoCompatibleRollback` and type
+`MIGRATE-23-TO-24` at the confirmation *after* the new rehearsal completes. The
+new application is staged and validated before the isolated site/pool stop.
+Zero remaining workers, prior release evidence and protected configuration are
+rechecked. A fresh stopped predecessor backup is independently restored, then
+the exact 23→24 SQL is applied, history/row counts/media/defaults/CHECKDB verified,
+and a separate fresh target-tagged 24-migration backup independently restored.
+Only then is the verified candidate path switched, while stopped with zero
+workers, followed by canonical HTTPS/readiness/admin checks and writing genuine
+deployment evidence.
+
+If SQL was attempted, a failure leaves the known site/pool stopped for owner
+maintenance; no old binary restart, automatic database restore, fake evidence
+or blind retry is attempted. Keep the protected predecessor and target backups
+and separate diagnostic logs. The protected Zibal historical binding,
+reconciliation and disabled initiation remain unchanged; provider/SMS activation,
+DNS, TLS, indexing and changes to customer/order/payment data are outside this
+operation. Reconciliation may be temporarily unavailable while the isolated
+site is stopped. Resume it with the healthy target, not a bypass of the
+same-schema rollback guard. Any restore or unusual recovery requires a separate
+review and owner decision.
+
+Parameters: `-ExpectedPhysicalPath` exact known live application path,
+`-ArchivePath` and `-ExpectedArchiveSha256`, `-MaintenanceArchivePath` and
+`-ExpectedMaintenanceSha256`, `-VerifiedCommit` full commit,
+`-VerifiedCiRunId` independently verified successful run, `-ConfirmCiSucceeded`.
+The explicit apply and no-compatible-rollback switches are additional, never
+implied by backup/rehearsal.

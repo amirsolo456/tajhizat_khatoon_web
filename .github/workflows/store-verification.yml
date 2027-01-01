@@ -744,7 +744,8 @@ jobs:
             'Backup-KhatoonStore.ps1','Test-KhatoonBackup.ps1','KhatoonBackup.Common.ps1',
             'Get-KhatoonBackupStatus.ps1','Register-KhatoonBackupTask.ps1',
             'KhatoonProductionReleaseSafety.ps1','Test-KhatoonProductionPreflight.ps1',
-            'Deploy-KhatoonIisRelease.ps1','Initialize-PersistentSession.ps1','Test-KhatoonLegacyConfigMigration.ps1'
+            'Deploy-KhatoonIisRelease.ps1','Initialize-PersistentSession.ps1','Test-KhatoonLegacyConfigMigration.ps1',
+            'Deploy-KhatoonSchemaUpgrade24.ps1','KhatoonSchemaUpgrade24.Common.ps1'
           )
           foreach($name in $scripts){
             Copy-Item -LiteralPath (Join-Path 'scripts' $name) -Destination (Join-Path $root 'scripts')
