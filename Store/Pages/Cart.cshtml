@@ -125,15 +125,15 @@
                     </form>
                 </div>
             }
-            @if(Model.OrderRehearsalEnabled&&Model.Cart.IsCustomer&&Model.PriceState.CanReview&&!Model.PriceState.Changed)
+            @if((Model.OrderRehearsalEnabled||Model.LiveCheckoutEnabled)&&Model.Cart.IsCustomer&&Model.PriceState.CanReview&&!Model.PriceState.Changed)
             {
-                <a href="/cart/checkout" class="cart-checkout-button purchase-cta" aria-describedby="cart-checkout-note">ادامه ثبت سفارش آزمایشی <span aria-hidden="true">←</span></a>
-                <p id="cart-checkout-note" class="cart-checkout-note">فقط محیط آزمایشی؛ هیچ پرداخت واقعی انجام نمی‌شود.</p>
+                <a href="/cart/checkout" class="cart-checkout-button purchase-cta" aria-describedby="cart-checkout-note">@(Model.LiveCheckoutEnabled?"ادامه ثبت سفارش":"ادامه ثبت سفارش آزمایشی") <span aria-hidden="true">←</span></a>
+                <p id="cart-checkout-note" class="cart-checkout-note">@(Model.LiveCheckoutEnabled?"هزینه ارسال در مرحله بعد تعیین می‌شود.":"فقط محیط آزمایشی؛ هیچ پرداخت واقعی انجام نمی‌شود.")</p>
             }
             else
             {
                 <button type="button" class="cart-checkout-button purchase-cta" disabled aria-describedby="cart-checkout-note">ادامه ثبت سفارش <span aria-hidden="true">←</span></button>
-                <p id="cart-checkout-note" class="cart-checkout-note">@(Model.OrderRehearsalEnabled?"ابتدا وارد حساب شوید و قیمت و موجودی را تأیید کنید.":"ثبت سفارش و پرداخت هنوز فعال نیست.")</p>
+                <p id="cart-checkout-note" class="cart-checkout-note">@((Model.OrderRehearsalEnabled||Model.LiveCheckoutEnabled)?"ابتدا وارد حساب شوید و قیمت و موجودی را تأیید کنید.":"ثبت سفارش و پرداخت هنوز فعال نیست.")</p>
             }
             <p class="cart-summary-note">این مبلغ فقط برای کالاهاست. سبد خرید موجودی را رزرو نمی‌کند. قیمت‌ها و موجودی در زمان ثبت سفارش دوباره بررسی می‌شوند.</p>
         </section>

@@ -1,0 +1,14 @@
+# 011-B3b3a — اتصال مشروط واقعی، پیش‌فرض خاموش
+این مرحله هیچ پذیرنده یا پرداخت واقعی فعال نمی‌کند؛ همه پرچم‌ها در appsettings.json خاموش و کد درگاه Disabled است. اجرای واقعی فقط در Production، SQL Server غیر LocalDB با دیتابیس KhatoonEquipmentDb، TLS و دامنه اصلی ariadamkhatoon.com، تأیید جداگانه استقرار و ثبت بررسی logging ممکن است. هرگونه تنظیم ناقص عمداً fail-closed است. توسعه و LocalDB هرگز از transport واقعی پرداخت استفاده نمی‌کنند؛ fixture تست صرفاً internal و disposable است.
+## فعال‌سازی آینده (نه در این مرحله)
+- `Payments:EnableNewCheckout` و `Payments:EnableReconciliation` مستقل؛ ایجاد سفارش جدید فقط با تطبیق فعال، اما خاموش‌کردن ایجاد جدید تطبیق تلاش‌های قدیمی را متوقف نمی‌کند.
+- `Payments:ActivationConfirmed` و `Payments:CallbackLoggingReviewed` فقط پس از بررسی عملیاتی و تأیید جداگانه. میزبان canonical و TLS اجباری.
+- `Payments:Zarinpal:Mode=Live`, `CallbackOrigin=https://ariadamkhatoon.com`, `CurrentVersion` شناسه GUID نسخه غیرمحرمانه و `Merchants:<version GUID>:MerchantId` از تنظیمات امن سرور. هر نسخه فقط یک merchant تغییرناپذیر و هر تعویض merchant نسخه جدید؛ هیچ کلید یا مقدار واقعی در مخزن/پنل مدیریت/گزارش درج نشود. نسخه‌های تاریخی برای تطبیق نگه داشته شوند؛ حذف نسخه به معنی بررسی انسانی، نه انتقال به merchant جدید.
+- callback عمومی فقط GET با Authority/Status دقیق؛ no-store/no-referrer/noindex، ریدایرکت ثابت و بدون شناسه درگاه. لاگ request-level ASP.NET در سطح info غیر فعال است. اپراتور باید قبل از فعال‌سازی IIS W3C logging و proxy/CDN/APM را بررسی کند و ثبت query string و URI دارای Authority را متوقف کند. تایید logging فقط بعد از بررسی واقعی؛ فایل IIS اصلی در این مرحله تغییر نمی‌کند. هیچ redirect ورودی یا مبلغ posted قبول نیست.
+- محدودیت درخواست شروع و callback، POST مالک احراز هویت با anti-forgery، body محدود و فرم دقیق. هیچ کاربر یا مرورگر مبلغ نهایی را تعیین نمی‌کند. 
+## checkout و نمایش
+مسیر checkout واقعی جدا از rehearsal v2: آدرس مالک، روش فعال و مبلغ دقیق هزینه ثابت/تحویل حضوری صریح؛ manual/ناموجود بدون ثبت. تأیید v3، ثبت snapshot و رزرو اتمی؛ سپس ورود به درگاه با POST جدا. صفحه سفارش مبلغ کالا، هزینه ارسال، مبلغ ثابت و وضعیت رسید معتبر را نشان می‌دهد. مدیریت فقط صف بررسی و ثبت audit، نه تایید دستی یا refund. وضعیت Paid فقط بر پایه شواهد سروری/اتمی. 
+worker هر ۳۰ ثانیه حداکثر ۲۵ بررسی معوق و ۱۰۰ انقضا را با lease/قفل انجام می‌دهد؛ شروع نامعلوم دوباره ارسال نمی‌شود. تطبیق باقی‌مانده مستقل از کلید شروع؛ موارد مبهم موجودی را آزاد نمی‌کنند.
+## باقی‌مانده B3b3b
+مدرک معتبر و قابل حسابرسی وضعیت درگاه برای بررسی و اقدام صریح مدیریت، بدون اعلام موفقیت از inquiry/101 و بدون refund خودکار؛ سیاست terminal release فقط وقتی قطعی و دارای مدرک bound، در غیر این صورت hold. تأیید merchant واقعی و تست مجاز sandbox/عملیاتی جداگانه لازم است. 
+هیچ Migration جدید در B3b3a نیست (۱۹ تاریخچه). آزمون‌های واقعی SQL/HTTP در محیط disposable، تست تنظیمات بدون شبکه؛ هیچ تراکنش واقعی و هیچ تغییر production.

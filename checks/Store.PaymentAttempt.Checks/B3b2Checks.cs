@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using System.Net;
@@ -141,6 +142,38 @@ internal static class B3b2Checks
             var old=new OfflinePaymentTransport(v1,Request,Verify);
             var current=new OfflinePaymentTransport(v2,(_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate));},
                 (_,_,_)=>{newCalls++;return Task.FromResult(new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate));});
+            using(var disabledRuntime=PaymentRuntime.Read(new ConfigurationBuilder().Build(),new Env{EnvironmentName=Environments.Production}))
+                Check(!disabledRuntime.Initiation&&!disabledRuntime.Reconciliation&&!disabledRuntime.Configured,"normal application runtime disabled with no merchant transport");
+            var testConfig=new Dictionary<string,string?>
+            {
+                ["Payments:EnableNewCheckout"]="true",["Payments:EnableReconciliation"]="true",
+                ["Payments:ActivationConfirmed"]="true",["Payments:CallbackLoggingReviewed"]="true",
+                ["ConnectionStrings:KhatoonEquipmentDb"]="Server=fixture-invalid;Database=KhatoonEquipmentDb;Integrated Security=True",
+                ["Payments:Zarinpal:Mode"]="Live",["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com",
+                ["Payments:Zarinpal:CurrentVersion"]=v1.ToString("D"),
+                ["Payments:Zarinpal:Merchants:"+v1.ToString("D")+":MerchantId"]="12345678-1234-4321-8765-123456789abc"
+            };
+            IConfiguration RuntimeConfig()=>new ConfigurationBuilder().AddInMemoryCollection(testConfig).Build();
+            bool BadConfig(Env env)
+            {
+                try{using var invalid=PaymentRuntime.Read(RuntimeConfig(),env);return false;}catch(InvalidOperationException){return true;}
+            }
+            Check(BadConfig(new Env()),"production provider cannot enable in development");
+            var prod=new Env{EnvironmentName=Environments.Production};
+            testConfig["Payments:EnableReconciliation"]="false";Check(BadConfig(prod),"new initiation requires recovery enabled");
+            testConfig["Payments:EnableReconciliation"]="true";testConfig["Payments:CallbackLoggingReviewed"]="false";Check(BadConfig(prod),"operator logging preflight required");
+            testConfig["Payments:CallbackLoggingReviewed"]="true";testConfig["Payments:Zarinpal:CallbackOrigin"]="https://example.invalid";Check(BadConfig(prod),"canonical origin required");
+            testConfig["Payments:Zarinpal:CallbackOrigin"]="https://ariadamkhatoon.com";testConfig["Payments:Zarinpal:CurrentVersion"]=Guid.NewGuid().ToString();
+            Check(BadConfig(prod),"unknown current merchant version rejected");
+            testConfig["Payments:Zarinpal:CurrentVersion"]=v1.ToString("D");
+            // Construct a transport but never invoke it; fixture host is deliberately
+            // invalid and real API traffic is forbidden by this test harness.
+            using(var active=PaymentRuntime.Read(RuntimeConfig(),prod))
+            {
+                Check(active.Initiation&&active.Reconciliation&&active.Configured&&
+                    ((ILivePaymentAccess)active).Find(v1) is not null&&!((ILivePaymentAccess)active).Allows(db),
+                    "validated configuration binds exact version but production runtime refuses disposable LocalDB");
+            }
             var registry=new OfflineMerchantRegistry(v1,new[]{old});
             var coord=new DormantLivePaymentCoordinator(Open,registry,new(true,true),new Env(),time);
             var off=new DormantLivePaymentCoordinator(Open,registry,new(),new Env(),time);

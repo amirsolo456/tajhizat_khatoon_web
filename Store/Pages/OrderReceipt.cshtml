@@ -10,7 +10,8 @@
     var now=DateTime.UtcNow;
     var active=o.Status==OrderStatus.Reserved&&o.ExpiresUtc>now;
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
-    var label=OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now);
+    var payment=Model.Detail.Payment;
+    var label=payment?.Verified==true?"پرداخت تأییدشده":payment?.ReviewRequired==true?"پرداخت نیازمند بررسی":OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now);
 }
 <section class="order-page" data-order-number="@o.Number" data-order-status="@o.Status" data-order-total-irr="@o.TotalIrr" data-order-created="@o.CreatedUtc.ToString("O")" data-order-expires="@o.ExpiresUtc.ToString("O")">
     <div class="cart-heading"><a asp-page="/Customer/Orders" class="address-back">← بازگشت به سفارش‌های من</a><h1>@ViewData["Title"]</h1><p>شماره سفارش: <bdi>@o.Number</bdi> · @label</p></div>
@@ -26,14 +27,14 @@
             }
             else if(o.Status==OrderStatus.Reserved){<p class="cart-checkout-note">مهلت رزرو به پایان رسیده؛ وضعیت را تازه‌سازی کنید.</p>}
             @if(o.IsRehearsal){<p class="cart-checkout-note">این سفارش فقط آزمایشی است؛ هیچ پرداخت، ارسال یا فاکتور واقعی وجود ندارد.</p>}
-            @if(Model.Detail.CanCancel)
+            @if(Model.CanCancel)
             {
                 @if(Model.ConfirmCancel)
                 {
                     <section class="order-cancel-confirm" aria-labelledby="cancel-confirm-title">
                         <h3 id="cancel-confirm-title">سفارش لغو شود؟</h3><p>رزرو آزاد می‌شود و این سفارش قابل بازگشت نیست.</p>
                         <form method="post" asp-page-handler="Cancel" asp-route-number="@o.Number" asp-antiforgery="true" class="order-cancel">
-                            <button type="submit" class="address-action address-danger">تأیید لغو سفارش آزمایشی</button>
+                            <button type="submit" class="address-action address-danger">@(o.IsRehearsal?"تأیید لغو سفارش آزمایشی":"تأیید لغو رزرو بدون پرداخت")</button>
                         </form>
                         <a class="address-action" asp-page="/OrderReceipt" asp-route-number="@o.Number">انصراف</a>
                     </section>
@@ -51,7 +52,24 @@
             <dl class="cart-totals"><div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
                 @if(o.DiscountIrr>0){<div><dt>تخفیف</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>}
                 @if(o.PremiumIrr>0){<div><dt>افزایش پلکانی</dt><dd><partial name="_PriceDisplay" model="o.PremiumIrr"/></dd></div>}
-                <div class="cart-total-final"><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div></dl>
+                <div class="cart-total-final"><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div>
+                @if(payment?.DeliveryIrr is long fee&&payment.PayableIrr is long payable)
+                {
+                    <div><dt>هزینه ارسال (@payment.MethodTitle)</dt><dd><partial name="_PriceDisplay" model="fee"/></dd></div>
+                    <div class="cart-total-final"><dt>مبلغ قابل پرداخت</dt><dd><partial name="_PriceDisplay" model="payable"/></dd></div>
+                }
+                else if(!o.IsRehearsal){<div><dt>هزینه ارسال و مبلغ نهایی</dt><dd>نیازمند بررسی</dd></div>}
+            </dl>
+            @if(payment?.Verified==true){<p data-live-verified role="status">رسید سروری پرداخت ثبت شده است.</p>}
+            else if(payment?.ReviewRequired==true){<p role="status">نتیجه پرداخت نیاز به بررسی دارد؛ پرداخت مجدد انجام ندهید.</p>}
+            else if(payment?.AwaitingReconciliation==true){<p role="status">نتیجه پرداخت هنوز قطعی نیست؛ وضعیت را دوباره بررسی کنید.</p>}
+            @if(Model.PaymentInitiation&&payment?.CanStart==true)
+            {
+                <form method="post" action="/payments/zarinpal/start">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Number" value="@o.Number"/><button class="cart-checkout-button purchase-cta" type="submit">انتقال به درگاه پرداخت امن</button>
+                </form>
+            }
         </section>
     </div>
     <section class="cart-glass-panel customer-order-history" aria-labelledby="order-history-title">

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
@@ -8,7 +9,7 @@ public sealed record AdminOrderRow(long Id,string Number,string RecipientName,st
 public sealed record AdminOrderPage(IReadOnlyList<AdminOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record AdminOrderAllocation(string Sku,string Warehouse,string WarehouseCode,int Quantity,OrderReservationStatus Status,
     DateTime CreatedUtc,DateTime? CompletedUtc);
-public sealed record AdminOrderDetail(Order Order,IReadOnlyList<AdminOrderAllocation> Allocations,IReadOnlyList<OrderHistory> History,bool CanCancel);
+public sealed record AdminOrderDetail(Order Order,IReadOnlyList<AdminOrderAllocation> Allocations,IReadOnlyList<OrderHistory> History,bool CanCancel,OrderPaymentView? Payment=null);
 public static class OrderPresentation
 {
     public static string StatusLabel(OrderStatus status,bool rehearsal,bool elapsed=false)=>status switch
@@ -16,7 +17,7 @@ public static class OrderPresentation
         OrderStatus.Reserved=>elapsed?"در انتظار آزادسازی":"رزرو موقت",
         OrderStatus.Cancelled=>"لغو شده",
         OrderStatus.Expired=>"منقضی شده",
-        OrderStatus.Paid=>rehearsal?"آزمون کسر موجودی (بدون پرداخت واقعی)":"پرداخت تأییدشده",
+        OrderStatus.Paid=>rehearsal?"آزمون کسر موجودی (بدون پرداخت واقعی)":"وضعیت پرداخت‌شده ثبت شده",
         _=>"نامشخص"
     };
     public static string StatusClass(OrderStatus status)=>status switch {OrderStatus.Reserved=>"draft",OrderStatus.Paid=>"published",OrderStatus.Cancelled=>"archived",_=>"inactive"};
@@ -29,6 +30,7 @@ public static class OrderPresentation
         OrderHistoryActor.Administrator=>"مدیر: "+(history.ActorLabel??history.ActorId??"—"),
         OrderHistoryActor.Customer=>"مشتری",
         OrderHistoryActor.System=>"سامانه",
+        OrderHistoryActor.VerifiedGateway=>"تأیید سروری درگاه",
         OrderHistoryActor.RehearsalVerification=>"آزمون داخلی (بدون پرداخت واقعی)",
         OrderHistoryActor.LegacySnapshot=>"ثبت وضعیت موجود هنگام ارتقا",
         _=>"نامشخص"
@@ -89,8 +91,9 @@ public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService 
             orderby r.ProductVariantId,r.WarehouseId
             select new AdminOrderAllocation(i.Sku,w.Name,w.Code,r.Quantity,r.Status,r.CreatedUtc,r.CompletedUtc)).ToListAsync(ct);
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==id).OrderBy(h=>h.Id).ToListAsync(ct);
+        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
         await tx.CommitAsync(ct);
-        return new(order,allocations,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow);
+        return new(order,allocations,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment);
     }
     public async Task<OrderResult> CancelAsync(long id,string? revision,string? reason,string adminId,string adminLabel,CancellationToken ct)
     {

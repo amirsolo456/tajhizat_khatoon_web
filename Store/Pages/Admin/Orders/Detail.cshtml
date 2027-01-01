@@ -17,14 +17,17 @@
     <section class="admin-order-panel" aria-labelledby="order-overview">
         <h2 id="order-overview">وضعیت و مبالغ</h2>
         <dl class="admin-order-details">
-            <div><dt>وضعیت</dt><dd><partial name="_AdminStatusBadge" model='new AdminStatus(OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now),OrderPresentation.StatusClass(o.Status))'/></dd></div>
+            <div><dt>وضعیت</dt><dd><partial name="_AdminStatusBadge" model='new AdminStatus(d.Payment?.Verified==true?"پرداخت تأییدشده":d.Payment?.ReviewRequired==true?"نیازمند بررسی":OrderPresentation.StatusLabel(o.Status,o.IsRehearsal,o.ExpiresUtc<=now),OrderPresentation.StatusClass(o.Status))'/></dd></div>
             <div><dt>زمان ثبت (UTC)</dt><dd><bdi>@o.CreatedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
             <div><dt>انقضای رزرو (UTC)</dt><dd><bdi>@o.ExpiresUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></dd></div>
             <div><dt>جمع عادی</dt><dd><partial name="_PriceDisplay" model="o.RetailIrr"/></dd></div>
             <div><dt>تخفیف تعدادی</dt><dd><partial name="_PriceDisplay" model="o.DiscountIrr"/></dd></div>
             @if(o.PremiumIrr>0){<div><dt>افزایش پلکانی</dt><dd><partial name="_PriceDisplay" model="o.PremiumIrr"/></dd></div>}
             <div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="o.TotalIrr"/></dd></div>
-            <div><dt>ارسال</dt><dd>هنوز محاسبه و فعال نشده</dd></div>
+            @if(d.Payment?.DeliveryIrr is long fee&&d.Payment.PayableIrr is long payable)
+            {<div><dt>هزینه ارسال (@d.Payment.MethodTitle)</dt><dd><partial name="_PriceDisplay" model="fee"/></dd></div><div><dt>مبلغ ثابت قابل پرداخت</dt><dd><partial name="_PriceDisplay" model="payable"/></dd></div>}
+            else{<div><dt>ارسال</dt><dd>هنوز محاسبه و فعال نشده</dd></div>}
+            @if(d.Payment?.ReviewRequired==true){<div><dt>بررسی پرداخت</dt><dd><a href="/admin/orders/payment-review">صف بررسی معتبر</a></dd></div>}
         </dl>
     </section>
     <section class="admin-order-panel" aria-labelledby="order-address">

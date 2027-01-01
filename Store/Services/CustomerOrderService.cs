@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Store.Data;
+using Store.Services.Payments;
 
 namespace Store.Services;
 
@@ -9,7 +10,7 @@ public sealed record CustomerOrderRow(string Number,OrderStatus Status,bool IsRe
     string? FirstProductName,DateTime CreatedUtc,DateTime ExpiresUtc);
 public sealed record CustomerOrderPage(IReadOnlyList<CustomerOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record CustomerOrderEvent(OrderStatus? FromStatus,OrderStatus ToStatus,OrderHistoryActor Actor,DateTime RecordedUtc);
-public sealed record CustomerOrderDetail(Order Order,IReadOnlyList<CustomerOrderEvent> History,bool CanCancel);
+public sealed record CustomerOrderDetail(Order Order,IReadOnlyList<CustomerOrderEvent> History,bool CanCancel,OrderPaymentView? Payment=null);
 
 public static class CustomerOrderPresentation
 {
@@ -33,6 +34,7 @@ public static class CustomerOrderPresentation
         OrderHistoryActor.Administrator=>"لغو توسط مدیریت",
         OrderHistoryActor.Customer=>h.FromStatus is null?"ثبت سفارش":"لغو به درخواست شما",
         OrderHistoryActor.System=>"پایان مهلت رزرو؛ آزادسازی موجودی",
+        OrderHistoryActor.VerifiedGateway=>"تأیید پرداخت از درگاه و ثبت کسر موجودی",
         OrderHistoryActor.RehearsalVerification=>"آزمون داخلی موجودی (بدون پرداخت واقعی)",
         OrderHistoryActor.LegacySnapshot=>"وضعیت موجود هنگام ارتقای سامانه",
         _=>"تغییر وضعیت سفارش"
@@ -77,7 +79,8 @@ public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolic
         if(order is null)return null;
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==order.Id).OrderBy(h=>h.Id)
             .Select(h=>new CustomerOrderEvent(h.FromStatus,h.ToStatus,h.Actor,h.RecordedUtc)).ToListAsync(ct);
+        var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
         await tx.CommitAsync(ct);
-        return new(order,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow);
+        return new(order,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment);
     }
 }

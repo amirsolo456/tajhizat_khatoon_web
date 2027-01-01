@@ -2,11 +2,55 @@
 @model Store.Pages.CheckoutModel
 @using Store.Services
 @{
-    ViewData["Title"]="ثبت سفارش آزمایشی";
+    ViewData["Title"]=Model.Live?"بررسی نهایی سفارش":"ثبت سفارش آزمایشی";
     ViewData["NoIndex"]=true;
     ViewData["CartGlass"]=true;
     string Number(long n)=>CatalogRules.PersianDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
+
+@if(Model.Live)
+{
+<section class="order-page" aria-labelledby="live-checkout-title">
+    <div class="cart-heading"><a href="/cart" class="address-back">← بازگشت به سبد خرید</a><h1 id="live-checkout-title">بررسی نهایی سفارش</h1><p>روش و هزینه ارسال را تأیید کنید. ثبت رزرو به معنی پرداخت موفق نیست.</p></div>
+    <div class="order-checkout-form">
+        <section class="cart-glass-panel order-address-panel" aria-label="آدرس و ارسال">
+            <h2>آدرس و روش تحویل</h2>
+            <form method="post" asp-page-handler="Quote" asp-antiforgery="true">
+                <label for="live-address">آدرس ثبت‌شده</label><select id="live-address" name="addressId" required>
+                <option value="">انتخاب کنید</option>
+                @foreach(var a in Model.Addresses){<option value="@a.Id" selected="@(Model.SelectedAddress==a.Id)">@a.Title · @a.Province، @a.City</option>}
+                </select>
+                <a class="address-action" asp-page="/Customer/Addresses">مدیریت آدرس‌ها</a>
+                <label for="live-method">روش ارسال</label><select id="live-method" name="methodId" required>
+                <option value="">انتخاب کنید</option>
+                @foreach(var method in Model.Methods){<option value="@method.Id" selected="@(Model.SelectedMethod==method.Id)">@method.Name</option>}
+                </select>
+                @if(Model.Addresses.Count>0&&Model.Methods.Count>0){<button class="cart-checkout-button" type="submit">محاسبه هزینه تحویل</button>}
+                else{<p>روش تحویل یا آدرس قابل انتخاب موجود نیست. ثبت سفارش فعال نمی‌شود.</p>}
+            </form>
+            @if(Model.LiveMessage is string message){<p role="status">@message</p>}
+        </section>
+        <section class="cart-glass-panel order-summary" aria-label="مبلغ نهایی">
+            <h2>اقلام و مبلغ سفارش</h2>
+            @foreach(var line in Model.Cart.Lines){<div class="order-summary-line"><div><strong>@line.Name</strong><small>@Number(line.Quantity) عدد</small></div><partial name="_PriceDisplay" model="line.Amounts!.TotalIrr"/></div>}
+            @if(Model.Quote is DeliveryPayableQuote q)
+            {
+                <dl class="cart-totals"><div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="q.Identity.GoodsIrr"/></dd></div><div><dt>هزینه ارسال (@q.Identity.Title)</dt><dd><partial name="_PriceDisplay" model="q.FeeIrr"/></dd></div><div class="cart-total-final"><dt>مبلغ قابل پرداخت</dt><dd><partial name="_PriceDisplay" model="q.PayableIrr"/></dd></div></dl>
+                @if(!string.IsNullOrWhiteSpace(q.Identity.Instructions)){<p>@q.Identity.Instructions</p>}
+            }
+            else if(Model.Cart.Amounts is {} goods){<dl class="cart-totals"><div><dt>مبلغ کالاها</dt><dd><partial name="_PriceDisplay" model="goods.TotalIrr"/></dd></div><div><dt>هزینه ارسال</dt><dd>هنوز تعیین نشده</dd></div></dl>}
+            @if(Model.LiveApproval is string approval)
+            {
+                <p>مدت رزرو: @Number(Model.ReservationMinutes) دقیقه. اگر مبلغ یا شرایط تغییر کند، تأیید دوباره لازم است.</p>
+                <form method="post" asp-page-handler="PlaceLive" asp-antiforgery="true"><input type="hidden" name="approval" value="@approval"/><button class="cart-checkout-button purchase-cta" type="submit">تأیید مبلغ و رزرو سفارش</button></form>
+            }
+            else{<button class="cart-checkout-button" type="button" disabled>ابتدا مبلغ نهایی را بررسی کنید</button>}
+        </section>
+    </div>
+</section>
+}
+else
+{
 <section class="order-page" aria-labelledby="checkout-title">
     <div class="cart-heading"><a href="/cart" class="address-back">← بازگشت به سبد خرید</a><h1 id="checkout-title">بررسی نهایی سفارش</h1><p>محیط آزمایشی: هیچ پرداخت یا ارسال واقعی انجام نمی‌شود.</p></div>
     <form method="post" asp-page-handler="Place" asp-antiforgery="true" class="order-checkout-form">
@@ -55,3 +99,5 @@
         </section>
     </form>
 </section>
+
+}

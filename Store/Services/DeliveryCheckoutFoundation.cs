@@ -7,32 +7,32 @@ using Store.Data;
 namespace Store.Services;
 
 internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService cart,CartSession session,CartPriceReview prices,
-    DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,IWebHostEnvironment environment)
+    DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,Func<KhatoonDbContext,bool> allowed)
 {
     private Task LockAsync(string key,CancellationToken ct)=>db.Database.ExecuteSqlInterpolatedAsync($@"DECLARE @result int;
         EXEC @result = sys.sp_getapplock @Resource={key}, @LockOwner='Transaction', @LockMode='Exclusive', @LockTimeout=10000;
         IF @result < 0 THROW 51004, 'Order owner lock unavailable', 1;",ct);
     public Task<bool> ActiveCustomerAsync(long customerId,CancellationToken ct)=>db.Customers.AsNoTracking().AnyAsync(c=>c.Id==customerId&&c.IsActive,ct);
-    // Hard OFF on any normal database/application: only isolated offline CI fixtures.
-    private bool Disposable
+    internal DeliveryCheckoutFoundation(KhatoonDbContext db,CartService cart,CartSession session,CartPriceReview prices,
+        DeliveryCheckoutToken tokens,OrderSettingsService settings,DeliveryQuoteService quotes,DeliveryMethodService delivery,InventoryService inventory,
+        IWebHostEnvironment environment):this(db,cart,session,prices,tokens,settings,quotes,delivery,inventory,
+            c=>FixtureCheckoutAllowed(c,environment)) { }
+    private static bool FixtureCheckoutAllowed(KhatoonDbContext db,IWebHostEnvironment environment)
     {
-        get
+        if(!environment.IsDevelopment())return false;
+        try
         {
-            if(!environment.IsDevelopment())return false;
-            try
-            {
-                var c=new SqlConnectionStringBuilder(db.Database.GetConnectionString()??"");
-                const string prefix="KhatoonPayableChecks_";
-                return c.DataSource.Equals(@"(localdb)\MSSQLLocalDB",StringComparison.OrdinalIgnoreCase)&&
-                    c.IntegratedSecurity&&c.AttachDBFilename.Length==0&&c.InitialCatalog.StartsWith(prefix,StringComparison.Ordinal)&&
-                    Guid.TryParseExact(c.InitialCatalog[prefix.Length..],"N",out var id)&&id!=Guid.Empty;
-            }
-            catch(ArgumentException){return false;}
+            var c=new SqlConnectionStringBuilder(db.Database.GetConnectionString()??"");
+            const string prefix="KhatoonPayableChecks_";
+            return c.DataSource.Equals(@"(localdb)\MSSQLLocalDB",StringComparison.OrdinalIgnoreCase)&&
+                c.IntegratedSecurity&&c.AttachDBFilename.Length==0&&c.InitialCatalog.StartsWith(prefix,StringComparison.Ordinal)&&
+                Guid.TryParseExact(c.InitialCatalog[prefix.Length..],"N",out var id)&&id!=Guid.Empty;
         }
+        catch(ArgumentException){return false;}
     }
     internal async Task<(DeliveryQuoteResult? Quote,string? Token)> PreviewAsync(HttpContext context,long addressId,long methodId,CancellationToken ct)
     {
-        if(!Disposable)return (null,null);
+        if(!allowed(db))return (null,null);
         var owner=await session.OwnerAsync(context);
         if(owner?.CustomerId is not long id||!await ActiveCustomerAsync(id,ct))return (null,null);
         var view=await cart.ReadAsync(context,ct);
@@ -44,7 +44,7 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
     }
     internal async Task<OrderResult> PlaceAsync(HttpContext context,string? token,CancellationToken ct)
     {
-        if(!Disposable)return new(OrderOutcome.Forbidden,"ثبت سفارش واقعی غیرفعال است.");
+        if(!allowed(db))return new(OrderOutcome.Forbidden,"ثبت سفارش واقعی غیرفعال است.");
         var owner=await session.OwnerAsync(context);
         if(owner?.CustomerId is not long id||!await ActiveCustomerAsync(id,ct))return new(OrderOutcome.Forbidden,"ابتدا وارد حساب شوید.");
         var attempt=tokens.Read(token,id,DateTime.UtcNow);
@@ -98,9 +98,9 @@ internal sealed class DeliveryCheckoutFoundation(KhatoonDbContext db,CartService
             if(!await inventory.ReserveOrderAsync(order,now,ct))return new(OrderOutcome.Conflict,"موجودی کافی نیست؛ سفارش ثبت نشد.");
             var ownedCart=await db.Carts.Include(c=>c.Items).SingleAsync(c=>c.Id==cartId&&c.CustomerId==id&&c.Status==CartStatus.Active,ct);
             db.CartItems.RemoveRange(ownedCart.Items);CartService.Touch(db,ownedCart,now);
-            OrderHistoryWriter.Record(db,order,null,OrderHistoryIdentity.Customer(id,"آزمون داخلی ثبت مبلغ نهایی و رزرو؛ بدون پرداخت واقعی"),now);
+            OrderHistoryWriter.Record(db,order,null,OrderHistoryIdentity.Customer(id,"سفارش با مبلغ ثابت و هزینه ارسال ثبت و موجودی رزرو شد."),now);
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
-            return new(OrderOutcome.Saved,"آزمون داخلی رزرو و مبلغ نهایی ثبت شد؛ هیچ پرداختی انجام نشد.",order.Number);
+            return new(OrderOutcome.Saved,"سفارش رزرو شد؛ پرداخت هنوز تأیید نشده است.",order.Number);
         }
         catch(DbUpdateException){return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}
         catch(SqlException){return new(OrderOutcome.Conflict,"ثبت سفارش انجام نشد؛ دوباره وضعیت را بررسی کنید.");}

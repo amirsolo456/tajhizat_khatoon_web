@@ -1,6 +1,7 @@
 using Store;
 using Store.Data;
 using Store.Services;
+using Store.Services.Payments;
 using Store.Seeding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -10,6 +11,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+// Hosting request logs include query strings (gateway authority). Disable info-level request logging.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics",LogLevel.Warning);
 var persistentSessionKeys=PersistentSessionKeys.Configure(builder.Services,builder.Configuration,builder.Environment);
 builder.Services.AddRazorPages(options => options.Conventions.AuthorizeFolder("/Admin", "AdminOnly"))
     .AddMvcOptions(options =>
@@ -38,6 +41,10 @@ builder.Services.AddRateLimiter(options =>
         ?RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
             _=>new FixedWindowRateLimiterOptions{PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true})
         :RateLimitPartition.GetNoLimiter("review-read"));
+    options.AddPolicy("payment-start",context=>RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
+        _=>new FixedWindowRateLimiterOptions{PermitLimit=8,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true}));
+    options.AddPolicy("payment-callback",context=>RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString()??"unknown",
+        _=>new FixedWindowRateLimiterOptions{PermitLimit=40,Window=TimeSpan.FromMinutes(1),QueueLimit=0,AutoReplenishment=true}));
     options.AddPolicy("admin-login", context =>
         HttpMethods.IsPost(context.Request.Method)
             ? RateLimitPartition.GetFixedWindowLimiter(
@@ -85,6 +92,12 @@ builder.Services.AddScoped<CartPriceReview>();
 builder.Services.AddScoped<OrderSettingsService>();
 builder.Services.AddScoped<DeliveryMethodService>();
 builder.Services.AddScoped<DeliveryQuoteService>();
+builder.Services.AddSingleton(sp=>PaymentRuntime.Read(sp.GetRequiredService<IConfiguration>(),sp.GetRequiredService<IWebHostEnvironment>()));
+builder.Services.AddScoped<LiveCheckoutService>();
+builder.Services.AddScoped<LivePaymentOperations>();
+builder.Services.AddScoped<LivePaymentCustomerActions>();
+builder.Services.AddScoped<PaymentReviewAdminService>();
+builder.Services.AddHostedService<LivePaymentWorker>();
 builder.Services.AddScoped<OrderRehearsalPolicy>();
 builder.Services.AddScoped<OrderCheckoutToken>();
 builder.Services.AddScoped<OrderService>();
@@ -94,6 +107,7 @@ builder.Services.AddScoped<CustomerOrderService>();
 builder.Services.AddHostedService<OrderExpiryWorker>();
 builder.Services.AddSingleton<StorefrontPublishing>();
 var app = builder.Build();
+_ = app.Services.GetRequiredService<PaymentRuntime>(); // Validate active settings before accepting requests.
 persistentSessionKeys?.VerifyPersistence(app.Services);
 
 if (app.Environment.IsDevelopment())
@@ -165,7 +179,7 @@ app.Use(async (context,next)=>
         var headers=context.Response.Headers;
         headers["X-Content-Type-Options"]="nosniff";
         headers["Referrer-Policy"]="strict-origin-when-cross-origin";
-        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart"))
+        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart")||context.Request.Path.StartsWithSegments("/payments"))
         {
             headers["Cache-Control"]="private, no-store";
             headers["X-Frame-Options"]="DENY";
@@ -214,6 +228,7 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapRazorPages();
+LivePaymentEndpoints.Map(app);
 static async Task<IResult> DeliverMedia(string reference, bool admin, CatalogMediaService catalogMedia, MediaStorage media, HttpContext context, CancellationToken ct)
 {
     if (!await catalogMedia.IsVisibleAsync(reference,admin,ct)) return Results.NotFound();

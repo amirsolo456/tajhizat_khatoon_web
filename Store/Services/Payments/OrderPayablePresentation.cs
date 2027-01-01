@@ -1,0 +1,32 @@
+using Microsoft.EntityFrameworkCore;
+using Store.Data;
+
+namespace Store.Services.Payments;
+
+public sealed record OrderPaymentView(string? MethodTitle,long GoodsIrr,long? DeliveryIrr,long? PayableIrr,bool Verified,
+    bool CanStart,bool CanCancel,bool ReviewRequired,bool AwaitingReconciliation);
+
+internal static class OrderPayablePresentation
+{
+    internal static async Task<OrderPaymentView?> ReadAsync(KhatoonDbContext db,Order order,CancellationToken ct)
+    {
+        if(order.IsRehearsal)return null;
+        var snapshot=await db.OrderDeliverySnapshots.AsNoTracking().SingleOrDefaultAsync(x=>x.OrderId==order.Id,ct);
+        var amount=FrozenOrderPayable.Resolve(order,snapshot);
+        // Any malformed/mismatched attempt is a blocker, including wrong mode.
+        var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(p=>p.OrderId==order.Id,ct);
+        var live=attempt?.Mode==(byte)ZarinpalMode.Live;
+        bool verified=amount is long value&&order.Status==OrderStatus.Paid&&live&&attempt!.AmountIrr==value&&
+            attempt.ApplicationOutcome==PaymentApplicationOutcome.Applied&&attempt.State==PaymentAttemptState.ReceiptVerified&&attempt.MerchantVersion is not null&&
+            attempt.Reference is long reference&&order.PaymentReference=="ZP-LIVE|"+reference.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var active=order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow&&order.PaymentReference is null;
+        bool review=attempt?.ApplicationOutcome==PaymentApplicationOutcome.ManualReview||attempt is not null&&!live||
+            order.Status==OrderStatus.Paid&&!verified||amount is null;
+        bool start=active&&amount is not null&&!review&&(attempt is null||live&&attempt.ApplicationOutcome is null&&
+            attempt.AmountIrr==amount&&attempt.State is PaymentAttemptState.Created or PaymentAttemptState.AuthorityReady);
+        bool cancel=active&&!review&&(attempt is null||live&&attempt.ApplicationOutcome is null&&
+            attempt.State is PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
+        bool pending=attempt is not null&&!verified&&!review&&attempt.State is not (PaymentAttemptState.Created or PaymentAttemptState.RequestRejected);
+        return new(snapshot?.MethodTitle,order.TotalIrr,amount is null?null:snapshot?.DeliveryFeeIrr,amount,verified,start,cancel,review,pending);
+    }
+}

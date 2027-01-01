@@ -62,6 +62,18 @@ assert.equal((await customer.request(path)).status,302,'customer cannot read del
 assert.equal((await guest.request('/cart/checkout')).status,302,'guest cannot create checkout order');
 assert.ok([302,400,401,403].includes((await guest.request(path+'?handler=Save',{'Input.Name':'forged guest'})).status),'anonymous cannot mutate');
 const customerProfile=await page(customer,'/customer');
+const reviewUrl='/admin/orders/payment-review';
+assert.equal((await guest.request(reviewUrl)).status,302,'anonymous payment review admin blocked');
+assert.equal((await customer.request(reviewUrl)).status,302,'customer cannot inspect payment review');
+const review=await page(admin,reviewUrl);
+assert.ok(review.includes('data-payment-review-empty')&&review.includes('غیرفعال'),'actual admin queue empty and both runtime flags off');
+const callback='/payments/zarinpal/callback?Authority=A'+('a'.repeat(35))+'&Status=OK';
+const disabledCallback=await guest.request(callback);
+assert.equal(disabledCallback.status,404,'public callback disabled by default');
+assert.ok(!(await disabledCallback.text()).includes('A'+('a'.repeat(35))),'disabled callback never echoes authority');
+assert.equal((await customer.request('/payments/zarinpal/start',{Number:'KH-'+('A'.repeat(32)),__RequestVerificationToken:token(customerProfile)})).status,404,'authenticated start disabled');
+assert.equal((await customer.request('/cart/checkout?handler=PlaceLive',{approval:'forged',__RequestVerificationToken:token(customerProfile)})).status,404,'real checkout placement disabled in rehearsal app');
+console.log('PASS: actual Store payment routes fail closed, no authority echo, role-protected empty review UI; rehearsal remains separate');
 assert.ok([302,400,401,403].includes((await customer.request(path+'?handler=Save',{'Input.Name':'forged customer',__RequestVerificationToken:token(customerProfile)})).status),'customer cannot mutate');
 assert.ok([302,400,401,403].includes((await customer.request(path+'?handler=Preview',{'Preview.Province':'زنجان','Preview.City':'زنجان','Preview.GoodsToman':'1000',__RequestVerificationToken:token(customerProfile)})).status),'customer cannot access quote preview');
 async function list(){
