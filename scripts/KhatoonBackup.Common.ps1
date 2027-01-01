@@ -20,7 +20,7 @@ function Get-KhatoonTextHash([string]$Text) {
 }
 function Get-KhatoonHash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant() }
 function Test-KhatoonWithin([string]$Root,[string]$Path) {
-    $r=$Root.TrimEnd('\'); $p=$Path.TrimEnd('\')
+    $r=[IO.Path]::GetFullPath($Root).TrimEnd('\'); $p=[IO.Path]::GetFullPath($Path).TrimEnd('\')
     $p.Equals($r,[StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($r+'\',[StringComparison]::OrdinalIgnoreCase)
 }
 function Assert-KhatoonPathChain([string]$Path) {
@@ -200,6 +200,7 @@ function Assert-KhatoonReference([string]$Reference) {
     if ($Reference -cnotmatch '^(?:[a-f0-9]{32}(?:-thumb)?\.webp|videos/[a-f0-9]{32}(?:\.mp4|-poster\.png))$') { throw 'Unsafe media reference.' }
 }
 function Get-KhatoonFilePath([string]$Root,[string]$Relative) {
+    $Root=[IO.Path]::GetFullPath($Root).TrimEnd('\')
     $candidate=[IO.Path]::GetFullPath((Join-Path $Root ($Relative.Replace('/','\'))))
     if (!(Test-KhatoonWithin $Root $candidate) -or $candidate -eq $Root) { throw 'Unsafe relative file path.' }
     return $candidate
