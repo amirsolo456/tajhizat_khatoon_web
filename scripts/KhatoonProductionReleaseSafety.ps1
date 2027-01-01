@@ -318,7 +318,7 @@ function Assert-KhatoonAppSettings([string]$ApplicationPath) {
     if(Test-Path -LiteralPath (Join-Path $ApplicationPath 'appsettings.Production.json')){
         Stop-KhatoonSafety 'Application-local production settings exist; do not silently discard or copy secrets.'
     }
-    $allowed=@('Storefront','CustomerAuth','Orders','Catalog') 
+    $allowed=@('Storefront','CustomerAuth','Orders','Catalog','Payments') 
     foreach($property in $settings.PSObject.Properties){if($allowed -cnotcontains $property.Name){Stop-KhatoonSafety 'Unexpected application-local setting; preserve via explicitly reviewed protected configuration.'}}
     foreach($section in $settings.PSObject.Properties){
         $sectionKeys=switch($section.Name){
@@ -326,12 +326,25 @@ function Assert-KhatoonAppSettings([string]$ApplicationPath) {
             'CustomerAuth' {@('Provider')}
             'Orders' {@('EnableRehearsal')}
             'Catalog' {@('SeedDemoData')}
+            'Payments' {@('EnableNewCheckout','EnableReconciliation','ActivationConfirmed','CallbackLoggingReviewed','Zarinpal')}
         }
         foreach($key in $section.Value.PSObject.Properties){if($sectionKeys -cnotcontains $key.Name){Stop-KhatoonSafety 'Unexpected application-local setting.'}}
     }
     if($settings.Storefront.IndexingEnabled -ne $false -or [string]$settings.Storefront.CanonicalOrigin -ne '' -or
        $settings.CustomerAuth.Provider -cne 'Disabled' -or $settings.Orders.EnableRehearsal -ne $false -or $settings.Catalog.SeedDemoData -ne $false){
         Stop-KhatoonSafety 'Application-local defaults differ from reviewed safe package; use protected IIS configuration instead.'
+    }
+    if($settings.PSObject.Properties['Payments']){
+        $payment=$settings.Payments
+        foreach($gate in @('EnableNewCheckout','EnableReconciliation','ActivationConfirmed','CallbackLoggingReviewed')){
+            if($payment.PSObject.Properties[$gate] -and ($payment.$gate -isnot [bool] -or $payment.$gate -ne $false)){
+                Stop-KhatoonSafety 'Application-local payment gates must remain disabled before separate activation.'
+            }
+        }
+        if($payment.PSObject.Properties['Zarinpal']){
+            foreach($key in $payment.Zarinpal.PSObject.Properties){if($key.Name -cne 'Mode'){Stop-KhatoonSafety 'Unexpected application-local payment provider configuration.'}}
+            if($payment.Zarinpal.PSObject.Properties['Mode'] -and $payment.Zarinpal.Mode -cne 'Disabled'){Stop-KhatoonSafety 'Application-local payment provider must remain disabled.'}
+        }
     }
 }
 function Assert-KhatoonSsl($Site) {
@@ -419,7 +432,18 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         $testRecipient=Get-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__TestRecipient'
         if(-not [string]::IsNullOrEmpty($testRecipient)){Stop-KhatoonSafety 'Public Kavenegar must not retain a test-recipient restriction.'}
         Assert-KhatoonPoolValue $collection 'Storefront__IndexingEnabled' 'false'
-        Assert-KhatoonPoolValue $collection 'Payments__Enabled' 'false'
+        $paymentGates=@('Payments__EnableNewCheckout','Payments__EnableReconciliation','Payments__ActivationConfirmed','Payments__CallbackLoggingReviewed')
+        foreach($gate in $paymentGates){Assert-KhatoonPoolValue $collection $gate 'false'}
+        Assert-KhatoonPoolValue $collection 'Payments__Zarinpal__Mode' 'Disabled'
+        # Any additional payment configuration (merchant versions, current
+        # version, callback origin, or an unknown future gate) requires a
+        # separately reviewed activation. Enumerate names only; never output values.
+        $knownPaymentNames=$paymentGates+@('Payments__Zarinpal__Mode')
+        $paymentNames=@($collection | ForEach-Object {[string]$_['name']} | Where-Object {$_ -like 'Payments__*'})
+        $paymentNames+=@([Environment]::GetEnvironmentVariables('Machine').Keys | Where-Object {[string]$_ -like 'Payments__*'})
+        foreach($settingName in $paymentNames){
+            if($knownPaymentNames -inotcontains [string]$settingName){Stop-KhatoonSafety 'Unreviewed protected payment configuration exists before activation.'}
+        }
         Assert-KhatoonSimpleWebConfig (Read-KhatoonWebXml (Join-Path $physical 'web.config'))
         Assert-KhatoonAppSettings $physical
         # The effective inherited site configuration must not override protected pool variables.
@@ -593,10 +617,30 @@ function Test-KhatoonHttps([string]$HealthIp,[switch]$RequireReady) {
             if($code -ne 0 -or ($value -ne ('ready'+[char]10+'200') -and $value -ne 'ready200')){$ok=$false}
         }
         if($ok){
-            foreach($probe in @(@{Path='/';Expected=@('200')},@{Path='/robots.txt';Expected=@('200')},@{Path='/admin';Expected=@('302','303','401','403')})){
-                $status=[string](& $curl.Source @options '--output' 'NUL' '--write-out' '%{http_code}' ($script:KhatoonCanonical+$probe.Path) 2>$null)
-                if($LASTEXITCODE -ne 0 -or $probe.Expected -notcontains $status.Trim()){$ok=$false;break}
+            # Until the owner's separate SEO approval, the live anonymous home
+            # and robots file must both retain genuine noindex/disallow.
+            $home=@(& $curl.Source @options '--max-filesize' '4194304' '--write-out' '\n%{http_code}' ($script:KhatoonCanonical+'/') 2>$null)
+            $homeExit=$LASTEXITCODE
+            if($homeExit -ne 0 -or $home.Count -lt 2 -or ([string]$home[-1]).Trim() -ne '200'){$ok=$false}
+            else{
+                $html=(@($home[0..($home.Count-2)]) -join [char]10)
+                if($html -notmatch '(?is)<meta\b(?=[^>]*\bname\s*=\s*"robots")(?=[^>]*\bcontent\s*=\s*"[^"]*\bnoindex\b)[^>]*>'){$ok=$false}
             }
+            $home=$null;$html=$null
+        }
+        if($ok){
+            $robots=@(& $curl.Source @options '--max-filesize' '65536' '--write-out' '\n%{http_code}' ($script:KhatoonCanonical+'/robots.txt') 2>$null)
+            $robotsExit=$LASTEXITCODE
+            if($robotsExit -ne 0 -or $robots.Count -lt 2 -or ([string]$robots[-1]).Trim() -ne '200'){$ok=$false}
+            else{
+                $rules=(@($robots[0..($robots.Count-2)]) -join [char]10).Trim()
+                if($rules -notmatch '\AUser-agent:\s*\*\r?\nDisallow:\s*/\z'){$ok=$false}
+            }
+            $robots=$null;$rules=$null
+        }
+        if($ok){
+            $status=[string](& $curl.Source @options '--output' 'NUL' '--write-out' '%{http_code}' ($script:KhatoonCanonical+'/admin') 2>$null)
+            if($LASTEXITCODE -ne 0 -or @('302','303','401','403') -notcontains $status.Trim()){$ok=$false}
         }
         if($ok){return $true}
         if($attempt -lt 5){Start-Sleep -Seconds 4}

@@ -8,8 +8,10 @@ Data Protection directories. Do not guess the actual site, SQL instance/service,
 or current physical path. If protected configuration is stored in the old
 release, mixed with conflicting machine/pool settings, or site-local overrides
 would be lost, stop; no secret is copied from the old release. Public Kavenegar
-must already be correctly configured outside the versioned app; no OTP or
-gateway request is made by preflight or release.
+must already be correctly configured outside the versioned app; the reviewed
+payment gates must be false/unset, provider Disabled/unset, and merchant,
+current-version and callback settings absent until explicit activation.
+No OTP or gateway request is made by preflight or release.
 
 ## Verify the CI artifact independently
 
@@ -43,7 +45,9 @@ It checks that IIS AlwaysRunning, root application preload and installed
 Application Initialization module are already in place; missing warm-start
 configuration gives a read-only warning and blocks Apply. Review and approve
 any IIS feature/configuration installation separately; the scripts never set
-these values. Windows WAS, W3SVC and exact SQL service must run automatically.
+these values. Until separately approved SEO activation, the read-only local
+HTTPS probe requires both global robots exclusion and the home page noindex
+meta tag; no HTML/robots contents are printed. Windows WAS, W3SVC and exact SQL service must run automatically.
 
     powershell.exe -NoProfile -File .\scripts\Test-KhatoonProductionPreflight.ps1 -SiteName '<actual IIS site>' -ExpectedPhysicalPath '<actual current path>' -MediaPath '<actual persistent catalog media directory>' -SqlInstance '<actual local SQL instance>' -SqlServiceName '<actual Windows SQL service>' -ExpectedHistoryPath '<approved extracted migration history marker>'
 
@@ -69,7 +73,7 @@ inside C:\Khatoon\Releases, never overwrites an existing version and never
 copies customer data, media, persistent keys or old configuration. It fully
 stops both the isolated site and app pool before switching only the root
 virtual directory. It restores the original started/stopped state and checks
-generic readiness, canonical HTTPS, anonymous administrator guard and exact SQL
+generic readiness, canonical HTTPS, exact global robots Disallow: / and anonymous home noindex, anonymous administrator guard and exact SQL
 history when both were previously running. If originally stopped, runtime
 health is deferred and no verified-healthy marker is written.
 
