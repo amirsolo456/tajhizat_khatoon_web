@@ -88,6 +88,12 @@ try{
     $unreadable | Add-Member ScriptMethod GetApplicationHostConfiguration {throw 'fixture unavailable'}
     if(Test-KhatoonWarmStartup $unreadable $pool $application){throw 'Unreadable server config was accepted.'}
     Write-Host 'PASS: warm-start native module, preload and pool mode verified; missing or unreadable configuration fails closed.'
+    if(-not (Test-KhatoonSqlSourceMatch 'lpc:.\SQLEXPRESS' '.\SQLEXPRESS')){throw 'Expected exact local shared-memory equivalent.'}
+    if(-not (Test-KhatoonSqlSourceMatch '.\SQLEXPRESS' '.\SQLEXPRESS')){throw 'Expected exact data source.'}
+    foreach($bad in @('lpc:remote\SQLEXPRESS','lpc:localhost\SQLEXPRESS','lpc:.\Other','tcp:.\SQLEXPRESS','lpc:.\SQLEXPRESS,1433')){
+        if(Test-KhatoonSqlSourceMatch $bad '.\SQLEXPRESS'){throw 'Unexpected SQL alias accepted.'}
+    }
+    Write-Host 'PASS: preserve exact shared-memory SQL source; only explicit same local named-instance prefix equivalent.'
     $valid=MockZip 'valid' ''
     $opened=Open-KhatoonVerifiedArchive $valid (Get-KhatoonHash $valid) $commit
     try{Assert-KhatoonHistory $opened.History $history}finally{$opened.Archive.Dispose();$opened.Stream.Dispose()}
