@@ -30,6 +30,7 @@
 {
     Layout=null;
     ViewData["NoIndex"]=true;
+    Response.Headers["X-Robots-Tag"]="noindex,nofollow";
     if(p is null||selected is null){Response.StatusCode=404;return;}
     <partial name="_ProductQuotePrice" model="new ProductQuotePresentation(selected,quote,error,quantity)"/>
     return;
@@ -127,7 +128,7 @@
                     @if(selected.Tiers.Count>0)
                     {
                         <div class="detail-tier-wrap">
-                            <h2>قیمت عمده (هر واحد)</h2>
+                            <h2>جدول قیمت پلکانی (هر واحد)</h2>
                             <table class="product-price-tiers"><thead><tr><th>از تعداد</th><th>تا تعداد</th><th>قیمت واحد</th></tr></thead><tbody>@foreach(var tier in selected.Tiers){<tr data-derived-tier="@(tier.IsDerived?"true":"false")"><td>@Number(tier.MinimumQuantity)@(tier.IsDerived?" به بالا":"")</td><td>@(tier.IsDerived?"ادامه آخرین پله":tier.MaximumQuantity is int max?Number(max):"بدون سقف")</td><td><partial name="_PriceDisplay" model="tier.Irr"/></td></tr>}</tbody></table>
                         </div>
                     }

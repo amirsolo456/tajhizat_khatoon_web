@@ -1,6 +1,7 @@
 @page
 @{
     ViewData["Title"] = "فروشگاه تجهیزات دامداری";
+    ViewData["Description"] = "فروشگاه تجهیزات خاتون در زنجان؛ مشاهده و مقایسه مشخصات، قیمت و موجودی ابزار و لوازم دامداری";
     ViewData["HomeGlass"] = true;
     var banners = new HomeBannerSlide[] {
         new("/images/home/continuous-barn.webp",793,1983,"تجهیزات حرفه‌ای، برای دامداری حرفه‌ای","تجهیزات کاربردی برای نگهداری و آسایش دام","/products","مشاهده محصولات"),
@@ -10,6 +11,7 @@
     var categories = await Catalog.GetCategoriesAsync(HttpContext.RequestAborted);
     var brands = await Catalog.GetBrandsAsync(HttpContext.RequestAborted);
     var products = await Catalog.SearchPageAsync(pageSize: 8, cancellationToken: HttpContext.RequestAborted);
+    var tieredProducts = await Catalog.GetTieredProductsAsync(HttpContext.RequestAborted);
     // Keep the existing published-catalog selection. No sales ranking or curated placements exist on master.
     var featured = products.Items.Take(2).ToList();
     var grid = products.Items.Skip(2).Take(6).ToList();
@@ -104,6 +106,14 @@
                 </article>
             }
         </div>
+    </section>
+}
+@if(tieredProducts.Count>0)
+{
+    <section class="home-section home-tier-products" aria-labelledby="home-tier-products-title" aria-describedby="home-tier-products-description" data-tier-products>
+        <h2 class="home-section-title" id="home-tier-products-title">محصولات با قیمت پلکانی</h2>
+        <p class="home-tier-description" id="home-tier-products-description">در این محصولات، برای بعضی تعدادهای بیشتر، قیمت هر واحد کمتر است. برای دیدن پله‌ها، محصول و تعداد مورد نظرتان را انتخاب کنید.</p>
+        <partial name="_ProductGrid" model="tieredProducts"/>
     </section>
 }
 <partial name="_HomeReviews"/>

@@ -24,3 +24,13 @@ try{
   assert.equal((await get()).status,404);
   console.log('PASS: exact public validation route preserves bytes, rejects missing/oversized/symlink files and exposes no directory or alternate file.');
 }finally{await rm(root,{recursive:true,force:true});}
+
+// The launch gate stays OFF during all ordinary release checks.
+const blockedSitemap=await fetch(base+'/sitemap.xml');
+assert.equal(blockedSitemap.status,404);
+assert.match(blockedSitemap.headers.get('x-robots-tag')||'',/noindex/);
+const blockedRobots=await fetch(base+'/robots.txt');
+assert.equal(await blockedRobots.text(),'User-agent: *\nDisallow: /\n');
+assert.match(blockedRobots.headers.get('cache-control')||'',/no-store/);
+assert.match((await fetch(base+'/api/catalog')).headers.get('x-robots-tag')||'',/noindex/);
+console.log('PASS: sitemap inaccessible before SEO launch, unchanged global robots, private API noindex');

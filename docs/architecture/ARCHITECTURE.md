@@ -125,3 +125,25 @@ Database price changes are not automatically trusted; check the same serializabl
 that reads cart pricing. The additional immutable order and receipt seals and server-side
 least-privilege deployment are release gates, not optional substitutes. See
 [phase 017](../phases/017-PAYMENT-INTEGRITY.md).
+
+## Tiered-price discovery
+
+The homepage may show up to six real published products with a currently reachable
+lower tier unit price. This is deliberately not a catalog category row, new price
+policy, marketing promotion or synthetic inventory record. A separate no-tracking
+catalog read scans current-tier, in-stock candidates in ordered, 32-product
+batches. For each product it uses the same effective tier and default-unit price
+selection as the quote service, and picks the lowest default-price variant among
+the qualifying variants. It links directly to that variant. A qualifying price
+must actually apply at a larger order quantity within sellable stock and have a
+representable integer IRR total; an uncovered retail gap, equal/higher unit price,
+expired, future, inactive, archived or unbuyable tier is not a discount
+advertisement. The derived final range uses existing pricing rules and is never
+stored. A purely server-side discovery marker is not serialized into the existing
+catalog API. The normal catalogue query, checkout, frozen orders and payment
+policy are unchanged. The product quote fragment also renders the explanation
+from the currently selected variant, not from stale client-side prices.
+
+## 014 gated search discovery
+
+StorefrontSitemap projects the same published non-pilot products as EfCatalog, categories with at least one public product, and the fixed attested public-information links. It produces bounded UTF-8 XML on the configured canonical HTTPS origin only when the existing Production indexing gate is intentionally enabled; disabled route returns 404/noindex and robots retains the exact global exclusion. No price, identity, request host/query, unpublished data, or fake lastmod is exposed. Empty categories and listing plus search results are noindex; private/API/price-fragment responses explicitly carry noindex. No production settings, schema, payment, or publication changes. See [014 operational and draft content](../phases/014-SEO-TRUST-MARKETPLACES.md).

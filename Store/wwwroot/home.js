@@ -51,7 +51,7 @@ if ('IntersectionObserver' in window) {
 for (const target of motionTargets) updateMotion(target, false);
 const firstScene = showcase?.querySelector('.home-showcase-image.is-current');
 const criticalImages = [firstScene, ...document.querySelectorAll(
-    '.home-categories img, .home-featured-card img, .home-products .product-card img'
+    '.home-categories img, .home-featured-card img, .home-products .product-card img, .home-tier-products .product-card img'
 )].filter(image => image && image.getAttribute('src') && (image === firstScene || inViewport(image)));
 const primeImage=image=>{
     image.loading='eager';
@@ -63,7 +63,7 @@ if('IntersectionObserver' in window){
     const prewarm=new IntersectionObserver(entries=>{
         for(const entry of entries)if(entry.isIntersecting){prewarm.unobserve(entry.target);primeImage(entry.target);}
     },{rootMargin:'360px 0px'});
-    document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image,.home-brands .home-brand-tile img').forEach(image=>prewarm.observe(image));
+    document.querySelectorAll('.home-featured-card img.product-image,.home-products .product-card img.product-image,.home-tier-products .product-card img.product-image,.home-brands .home-brand-tile img').forEach(image=>prewarm.observe(image));
 }
 document.documentElement.dataset.homeReady = 'pending';
 const homeReady = decodeWithin(criticalImages, 1400).then(() => {
@@ -234,6 +234,7 @@ function revealCards(selector, featured) {
 }
 revealCards('.home-featured-card',true);
 revealCards('.home-products .product-card',false);
+revealCards('.home-tier-products .product-card',false);
 
 
 // Below-fold social cards remain fully visible without JS. On mobile, give each

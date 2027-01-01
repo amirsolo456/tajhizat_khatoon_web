@@ -5,6 +5,8 @@
     var page = int.TryParse(Request.Query["p"], out var requestedPage) ? requestedPage : 1;
     var result = c is null ? null : await Catalog.SearchPageAsync(categorySlug: c.Slug, page: page, cancellationToken: HttpContext.RequestAborted);
     if (c is null) Response.StatusCode = 404;
+    if (result is null || result.TotalCount == 0) ViewData["NoIndex"] = true;
+    if (c is not null) ViewData["Description"] = $"مشاهده محصولات {c.Name}، مشخصات و قیمت به‌روز در فروشگاه تجهیزات دامداری خاتون";
     ViewData["CatalogGlass"] = true;
     ViewData["CanonicalPage"] = result?.Page ?? 1;
     ViewData["Title"] = c?.Name ?? "دسته پیدا نشد";

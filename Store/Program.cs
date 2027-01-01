@@ -108,6 +108,7 @@ builder.Services.AddSingleton<MediaStorage>();
 builder.Services.AddScoped<CatalogMediaService>();
 builder.Services.AddScoped<StoreBrandingService>();
 builder.Services.AddScoped<PublicInformationService>();
+builder.Services.AddScoped<StorefrontSitemap>();
 builder.Services.AddSingleton<IVideoStorage,VideoStorage>();
 builder.Services.AddScoped<ProductVideoService>();
 builder.Services.AddSingleton<ICustomerOtpSender>(services=>
@@ -219,15 +220,22 @@ app.Use(async (context,next)=>
         if(context.Request.Path.Value?.Contains(PaymentPilot.Prefix,StringComparison.OrdinalIgnoreCase)==true)
         {headers["Cache-Control"]="private, no-store";headers["X-Robots-Tag"]="noindex,nofollow";}
         headers["X-Content-Type-Options"]="nosniff";
-        headers["Referrer-Policy"]="strict-origin-when-cross-origin";
+        var paymentPath=context.Request.Path.StartsWithSegments("/payments");
+        // Callback query strings can contain payment authorities. Preserve the
+        // endpoint privacy policy on same-origin receipt redirects too, and
+        // apply it even when authorization short-circuits the endpoint.
+        headers["Referrer-Policy"]=paymentPath?"no-referrer":"strict-origin-when-cross-origin";
+        if(context.Request.Path.StartsWithSegments("/api"))
+            headers["X-Robots-Tag"]="noindex,nofollow";
         if(context.Request.Path.StartsWithSegments("/health"))
         {
             headers["Cache-Control"]="no-store";
             headers["X-Robots-Tag"]="noindex,nofollow";
         }
-        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart")||context.Request.Path.StartsWithSegments("/payments"))
+        if(context.Request.Path.StartsWithSegments("/admin")||context.Request.Path.StartsWithSegments("/account")||context.Request.Path.StartsWithSegments("/customer")||context.Request.Path.StartsWithSegments("/cart")||paymentPath)
         {
             headers["Cache-Control"]="private, no-store";
+            headers["X-Robots-Tag"]="noindex,nofollow";
             headers["X-Frame-Options"]="DENY";
             // Only customer-facing pages carrying the shared trust seal may load its image.
             var trustSealImageOrigin = context.Request.Path.StartsWithSegments("/customer") || context.Request.Path.StartsWithSegments("/cart")
@@ -308,11 +316,23 @@ static async Task<IResult> DeliverVideo(string reference,bool admin,ProductVideo
 }
 app.MapGet("/media/video/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,false,v,s,h,ct));
 app.MapGet("/admin/media/video-file/{reference}",(string reference,ProductVideoService v,IVideoStorage s,HttpContext h,CancellationToken ct)=>DeliverVideo(reference,true,v,s,h,ct)).RequireAuthorization("AdminOnly");
-app.MapGet("/robots.txt", (StorefrontPublishing publishing) =>
-    Results.Text(publishing.IndexingEnabled
-        ? "User-agent: *\nDisallow: /admin/\nDisallow: /account/\nDisallow: /customer/\nDisallow: /cart\nDisallow: /api/\nDisallow: /components\nDisallow: /health/\n"
-        : "User-agent: *\nDisallow: /\n",
-        "text/plain; charset=utf-8"));
+app.MapGet("/robots.txt", (StorefrontPublishing publishing, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl="no-store";
+    return Results.Text(publishing.RobotsText(), "text/plain; charset=utf-8");
+});
+app.MapGet("/sitemap.xml", async (StorefrontPublishing publishing, StorefrontSitemap sitemap, HttpContext context, CancellationToken ct) =>
+{
+    context.Response.Headers.CacheControl="no-store";
+    if(!publishing.IndexingEnabled)
+    {
+        context.Response.Headers["X-Robots-Tag"]="noindex,nofollow";
+        return Results.NotFound();
+    }
+    var xml=await sitemap.ReadAsync(ct);
+    if(xml is null) return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    return Results.Text(xml, "application/xml; charset=utf-8");
+});
 var api = app.MapGroup("/api/catalog");
 api.MapGet("/", async (ICatalog catalog, HttpContext context, string? q, int? page, int? pageSize, CancellationToken cancellationToken) =>
 {

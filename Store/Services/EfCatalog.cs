@@ -122,10 +122,43 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
         var totalPages = Math.Max(1, (int)Math.Ceiling((double)count / pageSize));
         page = Math.Clamp(CatalogRules.Page(page), 1, totalPages);
         var now=DateTime.UtcNow;
-        var items = await q.OrderBy(p=>p.PersianName).ThenBy(p=>p.Id).Skip((page-1)*pageSize).Take(pageSize)
-            .Select(p=>new
+        var (products,_,_) = await ReadCardsAsync(q.OrderBy(p=>p.PersianName).ThenBy(p=>p.Id).Skip((page-1)*pageSize).Take(pageSize),
+            categorySlug,now,false,cancellationToken);
+        return new CatalogPage(products,page,pageSize,count);
+    }
+
+    // Query all published candidates (not just the first normal catalog page).
+    // The exact effective discount decision is shared with PricingService; load
+    // small, ordered batches and stop as soon as the six-card section is full.
+    public async Task<IReadOnlyList<Product>> GetTieredProductsAsync(CancellationToken cancellationToken=default)
+    {
+        const int limit=6,batchSize=32;
+        var now=DateTime.UtcNow;
+        var candidates=Published(db).Where(p=>p.Variants.Any(v=>v.IsActive&&!v.IsArchived&&v.RetailPriceIrr>0
+            &&(v.InventoryBalances.Where(i=>i.IsActive&&!i.IsArchived&&i.Warehouse.IsActive&&!i.Warehouse.IsArchived)
+                .Sum(i=>(long?)(i.OnHandQuantity-i.ReservedQuantity))??0)>p.MinimumOrderQuantity
+            &&v.PriceTiers.Any(t=>t.IsActive&&!t.IsArchived&&t.PriceIrr>0&&t.MinimumQuantity>0
+                &&(t.MaximumQuantity==null||t.MaximumQuantity>=t.MinimumQuantity)
+                &&(t.ValidFromUtc==null||t.ValidFromUtc<=now)&&(t.ValidToUtc==null||t.ValidToUtc>=now))));
+        var result=new List<Product>(limit);
+        long after=0;
+        while(result.Count<limit)
+        {
+            var (items,lastId,readCount)=await ReadCardsAsync(candidates.Where(p=>p.Id>after).OrderBy(p=>p.Id).Take(batchSize),
+                null,now,true,cancellationToken);
+            result.AddRange(items.Take(limit-result.Count));
+            if(lastId is not long id||readCount<batchSize)break;
+            after=id;
+        }
+        return result;
+    }
+
+    private static async Task<(IReadOnlyList<Product> Items,long? LastId,int ReadCount)> ReadCardsAsync(IQueryable<Data.Product> query,
+        string? categorySlug,DateTime now,bool tierDiscovery,CancellationToken cancellationToken)
+    {
+        var items = await query.Select(p=>new
             {
-                p.Slug,p.PersianName,p.MinimumOrderQuantity,Description=p.FullDescription??p.ShortDescription??"",
+                p.Id,p.Slug,p.PersianName,p.MinimumOrderQuantity,Description=p.FullDescription??p.ShortDescription??"",
                 Category=p.ProductCategories.Where(c=>c.Category.IsActive&&!c.Category.IsArchived)
                     .OrderByDescending(c=>c.Category.Slug==categorySlug).ThenBy(c=>c.Category.SortOrder).ThenBy(c=>c.CategoryId)
                     .Select(c=>new {c.Category.Slug,c.Category.DisplayName,c.Category.ImageReference}).FirstOrDefault(),
@@ -144,16 +177,19 @@ public sealed class EfCatalog(KhatoonDbContext db,PaymentRuntime? runtime=null,I
         foreach(var p in items)
         {
             if(p.Category is null||p.Variants.Count==0)continue;
-            var best=p.Variants.Select(v=>new {Variant=v,Unit=PricingService.SelectPriceIrr(v.RetailPriceIrr,v.Tiers,p.MinimumOrderQuantity)})
-                .OrderBy(v=>v.Unit).ThenBy(v=>v.Variant.Id).First();
+            var best=p.Variants.Where(v=>!tierDiscovery||PricingService.HasReachableLowerTierPrice(v.RetailPriceIrr,v.Tiers,p.MinimumOrderQuantity,v.Stock))
+                .Select(v=>new {Variant=v,Unit=PricingService.SelectPriceIrr(v.RetailPriceIrr,v.Tiers,p.MinimumOrderQuantity)})
+                .OrderBy(v=>v.Unit).ThenBy(v=>v.Variant.Id).FirstOrDefault();
+            if(best is null)continue;
             CatalogImage? card=p.Card is {} image&&MediaStorage.IsReference(image.FileReference)
                 ?new(MediaStorage.PublicUrl(image.FileReference)!,MediaStorage.PublicUrl(image.DerivativeReference)??MediaStorage.PublicUrl(image.FileReference)!,
                     string.IsNullOrWhiteSpace(image.AlternativeText)?p.PersianName:image.AlternativeText,image.DisplayOrder):null;
             var brand=p.Brand is {} b?new CatalogBrand(b.Name,MediaStorage.PublicUrl(CatalogMediaService.Thumb(b.LogoReference))):null;
             products.Add(new(new Category(p.Category.Slug,p.Category.DisplayName,MediaStorage.PublicUrl(CatalogMediaService.Thumb(p.Category.ImageReference))),
                 p.Slug,p.PersianName,best.Variant.Sku,best.Unit,p.Description,best.Variant.Stock,p.Variants.Count,
-                Images:card is null?[]:[card],Brand:brand,CardImage:card,MinimumOrderQuantity:p.MinimumOrderQuantity));
+                Images:card is null?[]:[card],Brand:brand,CardImage:card,MinimumOrderQuantity:p.MinimumOrderQuantity)
+                {TierDiscoveryVariantId=tierDiscovery?best.Variant.Id:null});
         }
-        return new CatalogPage(products,page,pageSize,count);
+        return (products,items.LastOrDefault()?.Id,items.Count);
     }
 }

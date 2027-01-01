@@ -1,12 +1,18 @@
 @model Product
-@{ var glass = (ViewData["HomeGlass"] is true || ViewData["CatalogGlass"] is true || ViewData["DetailGlass"] is true); }
-<article class="product-card @(glass?"home-product-card":null)"><a class="product-card-link" href="/product/@Uri.EscapeDataString(Model.Slug)">
+@{
+    var glass = (ViewData["HomeGlass"] is true || ViewData["CatalogGlass"] is true || ViewData["DetailGlass"] is true);
+    var tierVariant=Model.TierDiscoveryVariantId;
+    var href="/product/"+Uri.EscapeDataString(Model.Slug)+(tierVariant is long id?"?variantId="+id.ToString(System.Globalization.CultureInfo.InvariantCulture):"");
+}
+<article class="product-card @(glass?"home-product-card":null)" data-tier-price-card="@(tierVariant is not null?"true":null)"><a class="product-card-link" href="@href">
     <partial name="_Media" model="new ProductMedia(Model)"/>
     <h3 class="product-card-title" title="@Model.Name">@Model.Name</h3>
+    @if(tierVariant is not null){<span class="tier-price-badge">قیمت پلکانی</span>}
     @if(glass){<p class="home-product-description">@Model.Description</p>}
     <div class="product-card-pricing">
         <div class="product-card-price-value">
-            @if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
+            @if (tierVariant is not null) { <small class="tier-price-unit-label">قیمت هر واحد در حداقل سفارش</small> }
+            else if (Model.VariantCount > 1) { <small class="product-card-from">از</small> }
             <partial name="_PriceDisplay" model="Model.Irr"/>
             @if(Model.MinimumOrderQuantity>1){<small title="قیمت هر واحد در حداقل سفارش">برای هر واحد (@Model.MinimumOrderQuantity عدد)</small>}
         </div>

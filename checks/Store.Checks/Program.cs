@@ -33,6 +33,8 @@ Check(IranAddressDirectory.ContainsCity("زنجان","ابهر")&&IranAddressDir
 Check(new CatalogPage([], 1, 24, 0).TotalPages == 1, "empty page count");
 Check(new CatalogPage([], 1, 24, 25).TotalPages == 2, "pagination rounds up");
 CategoryNavigationChecks.Run();
+SeoChecks.Rules();
+if(args.Contains("--seo-sql",StringComparer.Ordinal))await SeoChecks.RunSqlAsync();
 DeliverySqlChecks.Rules();
 if(args.Contains("--delivery-sql",StringComparer.Ordinal))await DeliverySqlChecks.RunAsync();
 var url = new Pagination(1, 2, "/admin/products", "سرنگ", false).Url(2);
@@ -58,6 +60,18 @@ var dated=new Store.Data.ProductVariant{RetailPriceIrr=100,PriceTiers={
     new Store.Data.PriceTier{MinimumQuantity=5,MaximumQuantity=6,PriceIrr=60,ValidFromUtc=clock.AddSeconds(1)},
     new Store.Data.PriceTier{MinimumQuantity=7,MaximumQuantity=8,PriceIrr=50,IsActive=false}}};
 Check(new PricingService().SelectPriceIrr(dated,10,clock)==90&&PricingService.EffectiveTiers(dated,clock).Last().MinimumQuantity==3,"expired future inactive ranges cannot become effective tail");
+Check(PricingService.HasReachableLowerTierPrice(18_900_000,tailFixture,1,7),"tier discovery recognizes actual lower unit and virtual continuation");
+Check(!PricingService.HasReachableLowerTierPrice(18_900_000,tailFixture,1,1)
+    &&!PricingService.HasReachableLowerTierPrice(18_900_000,tailFixture,2,7),"tier discovery hides unavailable and already lowest-minimum price");
+Check(!PricingService.HasReachableLowerTierPrice(100,[],1,20)
+    &&!PricingService.HasReachableLowerTierPrice(100,[new PriceTierInfo(2,null,100)],1,20)
+    &&!PricingService.HasReachableLowerTierPrice(100,[new PriceTierInfo(2,null,110)],1,20),"no tiers, equal tiers and premiums do not advertise savings");
+Check(!PricingService.HasReachableLowerTierPrice(100,[new PriceTierInfo(1,1,200),new PriceTierInfo(5,null,200)],1,20),"uncovered retail quantity gap is not an advertised tier");
+Check(!PricingService.HasReachableLowerTierPrice(dated.RetailPriceIrr,PricingService.EffectiveTiers(dated,clock),1,20),"expired, future and disabled tiers never qualify for discovery");
+Check(!PricingService.HasReachableLowerTierPrice(long.MaxValue,[new PriceTierInfo(2,null,long.MaxValue-1)],1,2)
+    &&!PricingService.HasReachableLowerTierPrice(100,[new PriceTierInfo(int.MaxValue,null,1)],int.MaxValue,long.MaxValue),"tier discovery rejects unquotable and integer-boundary quantities");
+Check(PricingService.HasReachableLowerTierPrice(100,[new PriceTierInfo(1,1,100),new PriceTierInfo(int.MaxValue,int.MaxValue,1)],1,int.MaxValue),"reachable maximum integer discount without overflow");
+
 Check(PricingService.CartLineAmounts(1001,901,3)==new CartAmounts(3003,2703,300,0),"cart exact IRR line and genuine discount");
 Check(PricingService.CartLineAmounts(1000,1200,2)==new CartAmounts(2000,2400,0,400),"tier premium is not a fake discount");
 Check(PricingService.CartLineAmounts(long.MaxValue,long.MaxValue,2) is null,"cart line overflow has no price");

@@ -150,7 +150,7 @@ jobs:
             if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
             sleep 2
           done
-          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs || ! node checks/category-menu-009.mjs || ! node checks/product-reviews-010.mjs || ! node checks/delivery-methods-012.mjs || ! node checks/public-information-013.mjs || ! node checks/reliability-health-015.mjs || ! node checks/public-validation-015.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --delivery-sql; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
+          if [ "$order_ready" != 1 ] || ! node checks/order-008d.mjs || ! node checks/catalog-browser-006f.mjs --order-preview || ! node checks/store-branding-008f.mjs || ! node checks/social-links-009.mjs || ! node checks/category-menu-009.mjs || ! node checks/product-reviews-010.mjs || ! node checks/delivery-methods-012.mjs || ! node checks/public-information-013.mjs || ! node checks/reliability-health-015.mjs || ! node checks/public-validation-015.mjs || ! dotnet run --project checks/Store.Checks/Store.Checks.csproj --configuration Release --no-build -- --delivery-sql --seo-sql; then cat "$RUNNER_TEMP/khatoon-order-server.log"; exit 1; fi
           export Orders__EnableRehearsal=false
 
           # Rehearse an upgrade with data produced by the exact prior branch revision.

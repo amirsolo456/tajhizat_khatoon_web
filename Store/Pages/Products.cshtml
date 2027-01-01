@@ -6,6 +6,7 @@
     ViewData["Title"] = term.Length == 0 ? "همه محصولات" : $"نتایج جستجو برای «{term}»";
     ViewData["CatalogGlass"] = true;
     ViewData["CanonicalPage"] = result.Page;
-    if (term.Length > 0) ViewData["NoIndex"] = true;
+    if (term.Length > 0 || result.TotalCount == 0) ViewData["NoIndex"] = true;
+    if (term.Length == 0) ViewData["Description"] = "فهرست تجهیزات دامداری خاتون؛ مقایسه مشخصات، قیمت و موجودی محصولات";
 }
 <partial name="_CatalogListing" model="new CatalogListingView(result,term,null,false)"/>

@@ -20,6 +20,13 @@ public sealed class StorefrontPublishing(IConfiguration configuration, IWebHostE
         environment.IsProduction() && configuration.GetValue<bool>("Storefront:IndexingEnabled")
         && CanonicalOrigin is not null;
 
+    public string RobotsText()
+    {
+        if(!IndexingEnabled) return "User-agent: *\nDisallow: /\n";
+        return "User-agent: *\nDisallow: /admin\nDisallow: /account\nDisallow: /customer\nDisallow: /cart\nDisallow: /payments\nDisallow: /api/\nDisallow: /components\nDisallow: /health/\n"
+            + "Sitemap: " + CanonicalUrl("/sitemap.xml") + "\n";
+    }
+
     public string? CanonicalUrl(string path, int page = 1)
     {
         if (CanonicalOrigin is not { } origin || !path.StartsWith('/') || path.StartsWith("//")) return null;

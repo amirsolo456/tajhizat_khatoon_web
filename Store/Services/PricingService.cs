@@ -41,6 +41,33 @@ public sealed class PricingService
         return WithDerivedTail(tiers).Where(x=>x.MinimumQuantity<=quantity&&(x.MaximumQuantity is null||quantity<=x.MaximumQuantity))
             .OrderByDescending(x=>x.MinimumQuantity).ThenBy(x=>x.Irr).Select(x=>(long?)x.Irr).FirstOrDefault()??retailIrr;
     }
+    // Discovery is a read-only presentation decision, not a pricing rule: advertise
+    // a lower per-unit price only if a currently effective tier really applies at
+    // a larger valid quantity within sellable stock. Quantity gaps, equal/premium
+    // tiers and an unbuyable discount do not qualify. Evaluate boundaries through
+    // the same authoritative selection (including the virtual last-range tail).
+    public static bool HasReachableLowerTierPrice(long retailIrr,IEnumerable<PriceTierInfo> tiers,int minimumOrderQuantity,long availableQuantity)
+    {
+        if(retailIrr<=0||minimumOrderQuantity<1||availableQuantity<=minimumOrderQuantity||minimumOrderQuantity==int.MaxValue)return false;
+        var current=WithDerivedTail(tiers);
+        if(current.Count==0)return false;
+        var initial=SelectPriceIrr(retailIrr,current,minimumOrderQuantity);
+        if(initial<=0||initial>long.MaxValue/minimumOrderQuantity)return false;
+        var first=minimumOrderQuantity+1;
+        var last=(int)Math.Min(availableQuantity,int.MaxValue);
+        var boundaries=current.Select(t=>t.MinimumQuantity)
+            .Concat(current.Where(t=>t.MaximumQuantity is int max&&max<int.MaxValue).Select(t=>t.MaximumQuantity!.Value+1))
+            .Append(first).Where(q=>q>=first&&q<=last).Distinct();
+        foreach(var quantity in boundaries)
+        {
+            if(!current.Any(t=>t.MinimumQuantity<=quantity&&(t.MaximumQuantity is null||quantity<=t.MaximumQuantity)))continue;
+            var unit=SelectPriceIrr(retailIrr,current,quantity);
+            if(unit>0&&unit<initial&&unit<=long.MaxValue/quantity)return true;
+        }
+        return false;
+    }
+    public static bool HasReachableLowerTierPrice(CatalogVariantInfo variant)=>
+        HasReachableLowerTierPrice(variant.RetailIrr,variant.Tiers,variant.MinimumOrderQuantity,variant.AvailableQuantity);
     public static long DefaultUnitIrr(CatalogVariantInfo variant)=>
         SelectPriceIrr(variant.RetailIrr,variant.Tiers,variant.MinimumOrderQuantity);
     public static PriceQuote Quote(CatalogVariantInfo variant,int quantity)

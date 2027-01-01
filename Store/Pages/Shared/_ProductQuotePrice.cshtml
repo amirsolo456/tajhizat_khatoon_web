@@ -9,6 +9,13 @@
     var stockText=CatalogRules.PersianDigits(stock.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }
 <div data-detail-live-quote data-detail-variant-id="@selected.Id" data-detail-quantity="@Model.Quantity" data-detail-stock="@stock" data-detail-stock-text="@stockText" data-detail-minimum="@minimum" data-detail-minimum-text="@CatalogRules.PersianDigits(minimum.ToString(System.Globalization.CultureInfo.InvariantCulture))" data-detail-stock-label="@(stock>=minimum?"موجود در انبار":stock>0?"موجودی کمتر از حداقل سفارش":"ناموجود")" data-detail-quote-valid="@(quote is not null?"true":"false")">
+    @if(PricingService.HasReachableLowerTierPrice(selected))
+    {
+        <div class="detail-tier-intro" data-detail-tier-intro>
+            <span class="tier-price-badge">قیمت پلکانی</span>
+            <p>برای بعضی تعدادهای بیشتر، قیمت هر واحد کمتر است. تعداد را تغییر دهید تا مبلغ همین کالا به‌روز شود.</p>
+        </div>
+    }
     @if(Model.Error is string error){<p class="detail-error" role="alert">@error</p>}
     @if(quote is not null)
     {

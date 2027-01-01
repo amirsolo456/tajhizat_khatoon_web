@@ -499,6 +499,10 @@ try{
         console.log('PASS: independent social icon/text hover, stationary neighboring cards, one-time mobile entrance at 320/390/430, transparent PNG and reduced-motion behavior');
         console.log('PASS: visible social hub below selected reviews, mobile equal three cards, no duplicate homepage footer row, saved admin preview, active and inert links on homepage and interior footer');
     } else if(process.argv.includes('--home-preview')){
+        // The seeded storefront has no actual qualifying tier. Do not show
+        // a fabricated discount section, heading or placeholder.
+        await navigate('/');
+        assert.equal(await evaluate("!!document.querySelector('[data-tier-products]')"),false);
         // Motion acceptance runs against the actual seeded storefront before reduced-motion previews.
         await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'no-preference'}]});
         // The hero request is actually held cold while the HTML and JS still execute.
@@ -1213,6 +1217,40 @@ try{
     await eventually(()=>evaluate("location.pathname==="+JSON.stringify(destination)+"&&document.readyState==='complete'"),'card leads to real product selection');
     await command('Emulation.setEmulatedMedia',{features:[]});
     console.log('PASS: home hero controls, category navigation, real search, product destination, scoped design');
+    // A persisted variant created using the real admin inventory/tier forms in
+    // 006-D. The group is a separate responsive section, not a hardcoded tile.
+    const discoveryProduct=await(await fetch(base+'/api/catalog/ci-d-product')).json();
+    const discoveryVariant=discoveryProduct.variants[0];
+    const discoveryLink='[data-tier-products] [data-tier-price-card=true] a[href="/product/ci-d-product?variantId='+discoveryVariant.id+'"]';
+    await command('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+    for(const width of [1440,390,320]){
+        await viewport(width,width<600?844:900);await navigate('/');
+        const state=await evaluate(`(()=>{
+            const group=document.querySelector('[data-tier-products]'),card=document.querySelector(${JSON.stringify(discoveryLink)})?.closest('.product-card');
+            if(!group||!card)return null;
+            const r=group.getBoundingClientRect(),badge=card.querySelector('.tier-price-badge'),a=card.querySelector('a'),root=document.documentElement;
+            return {count:group.querySelectorAll('[data-tier-price-card=true]').length,label:badge.textContent.trim(),
+                text:document.getElementById(group.getAttribute('aria-describedby'))?.textContent.trim(),cols:getComputedStyle(group.querySelector('.product-card-grid')).gridTemplateColumns.split(' ').length,
+                cardVisible:badge.getBoundingClientRect().width>0,inside:r.left>=-1&&r.right<=root.clientWidth+1,overflow:root.scrollWidth-root.clientWidth,
+                rtl:getComputedStyle(group).direction,unitLabel:!!card.querySelector('.tier-price-unit-label'),link:a.getAttribute('href'),
+                wrong:!!group.querySelector('a[href^="/product/ci-c-test?"]')};
+        })()`);
+        assert.ok(state&&state.count>=1&&state.count<=6&&state.label==='قیمت پلکانی'&&state.text?.includes('قیمت هر واحد کمتر است')&&state.cols===(width>850?3:2)&&state.cardVisible&&state.inside&&state.overflow<=3&&state.rtl==='rtl'&&state.unitLabel&&!state.wrong,JSON.stringify(state));
+        await evaluate("document.querySelector('[data-tier-products]').scrollIntoView({block:'center',behavior:'instant'});true");
+        await screenshot('tier-discovery-'+width);
+        if(width>850)await key(discoveryLink,'Enter','Enter',13);else await click(discoveryLink);
+        await eventually(()=>evaluate("location.pathname==='/product/ci-d-product'&&document.readyState==='complete'&&document.querySelector('[data-detail-live-quote]')?.dataset.detailVariantId==='"+discoveryVariant.id+"'"),'opens qualifying variant');
+        assert.equal(await evaluate("document.querySelector('[data-detail-tier-intro] .tier-price-badge').textContent.trim()"),'قیمت پلکانی');
+        assert.equal(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr"),'1000','card links to correct original unit');
+        await evaluate("(()=>{const q=document.querySelector('#quantity');q.value='5';q.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+        await eventually(()=>evaluate("document.querySelector('[data-detail-live-quote]').dataset.detailQuantity==='5'&&!document.querySelector('#add-to-cart').disabled"),'quote refresh at derived tail');
+        assert.equal(await evaluate("document.querySelector('[data-quote-unit-irr]').dataset.quoteUnitIrr"),'900');
+        assert.equal(await evaluate("document.querySelector('[data-quote-total-irr]').dataset.quoteTotalIrr"),'4500');
+        assert.equal(await evaluate("!!document.querySelector('[data-detail-tier-intro]')"),true,'server-rendered explanation persists through quote refresh');
+        await screenshot('tier-detail-'+width);
+    }
+    await command('Emulation.setEmulatedMedia',{features:[]});
+    console.log('PASS: real responsive tier discovery, keyboard/touch variant links, live derived-tail quote and accessible explanation');
     await viewport(1366,900);await navigate('/');await layout('store-desktop',1366);
     await navigate('/products');await checkCards(1366);
     // Real glass card hover: 275ms lift/zoom, contour shadow, no sibling movement, reset on exit.

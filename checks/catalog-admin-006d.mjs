@@ -39,3 +39,56 @@ await warehouseAction('archive','published'); // stocked warehouse cannot be dea
 h=await page('/admin/products',{q:'CI-D-SKU'});const row=h.match(/<tr data-product-id="(\d+)" data-status="([^"]+)">([\s\S]*?)<\/tr>/);assert.equal((await request('/admin/products?handler=Transition',{id:productId,revision:field(row[3],'revision'),action:'publish',__RequestVerificationToken:token(h)})).status,302);
 const quote=await (await fetch(base+url('/api/catalog/ci-d-product/quote',{variantId,quantity:1}))).json();assert.equal(quote.availableQuantity,7,'storefront inventory synchronized');
 console.log('PASS: 006-D warehouse CRUD, first receipt, duplicate and concurrent submissions, intake/reduction/adjustment, immutable history routes and storefront quantity');
+
+// Real SQL + HTTP discovery fixture: the inventory created above remains
+// unchanged. No fake product(s), no test mutation of a production database.
+const tiers='/admin/pricing/tiers';
+async function discovery(expected){
+    const h=await(await fetch(base+'/')).text();
+    const group=h.match(/<section[^>]*data-tier-products(?:[\s=>])[\s\S]*?<\/section>/)?.[0]??'';
+    assert.equal(group.includes('/product/ci-d-product?variantId='+variantId),expected,'homepage shows only a reachable qualifying variant');
+    assert.doesNotMatch(group,/\/product\/ci-c-test\?/,'zero-stock tiered product excluded');
+    const detail=await(await fetch(base+url('/product/ci-d-product',{variantId,quantity:1}))).text();
+    assert.equal(detail.includes('data-detail-tier-intro'),expected,'detail label uses exactly same qualifying variant');
+    if(expected){
+        assert.match(group,/data-tier-price-card="true"/);
+        assert.match(group,/tier-price-unit-label/);
+        assert.match(detail,/data-quote-unit-irr="1000"/);
+    }
+    const product=await(await fetch(base+'/api/catalog/ci-d-product')).json();
+    assert.equal(product.irr,1000,'ordinary price contract unchanged');
+    assert.equal(Object.hasOwn(product,'tierDiscoveryVariantId'),false,'internal discovery marker not in JSON');
+}
+async function savedTier(){
+    const h=await page(tiers,{variantId});
+    const row=h.match(/<tr data-tier-id="(\d+)" data-min="(\d+)" data-status="([^"]+)">([\s\S]*?)<\/tr>/);
+    assert.ok(row,'real persisted test tier');
+    return {id:row[1],minimum:Number(row[2]),status:row[3],revision:field(row[4],'revision'),token:token(h)};
+}
+async function saveDiscoveryTier(min,max,toman,{id='',from='',to=''}={}){
+    const h=await page(tiers,{variantId,editId:id});
+    assert.equal((await request(url(tiers,{handler:'Save'}),{variantId,editId:id,'Input.Revision':field(h,'Input.Revision'),'Input.MinimumQuantity':String(min),'Input.MaximumQuantity':max==null?'':String(max),'Input.PriceToman':String(toman),'Input.ValidFromUtc':from,'Input.ValidToUtc':to,__RequestVerificationToken:token(h)})).status,302,'save discovery test tier');
+}
+async function transitionTier(action,status){
+    const t=await savedTier();
+    assert.equal((await request(url(tiers,{handler:'Transition'}),{variantId,id:t.id,revision:t.revision,action,__RequestVerificationToken:t.token})).status,302);
+    assert.equal((await savedTier()).status,status);
+}
+await discovery(false); // no tiers
+await saveDiscoveryTier(2,4,90,{from:'2099-01-01T00:00:00'});
+await discovery(false); // future
+const discoveryId=(await savedTier()).id;
+await saveDiscoveryTier(2,4,90,{id:discoveryId,to:'2000-01-01T00:00:00'});
+await discovery(false); // expired
+await saveDiscoveryTier(2,4,100,{id:discoveryId});await discovery(false); // equal
+await saveDiscoveryTier(2,4,110,{id:discoveryId});await discovery(false); // premium
+await saveDiscoveryTier(8,9,90,{id:discoveryId});await discovery(false); // insufficient stock
+await saveDiscoveryTier(2,4,90,{id:discoveryId});await discovery(true);
+const lower=await(await fetch(base+url('/api/catalog/ci-d-product/quote',{variantId,quantity:5}))).json();
+assert.equal(lower.unitIrr,900);assert.equal(lower.totalIrr,4500);assert.equal(lower.availableQuantity,7);
+await transitionTier('deactivate','inactive');await discovery(false);
+await transitionTier('activate','published');await discovery(true);
+await transitionTier('archive','archived');await discovery(false);
+await transitionTier('restore','inactive');await discovery(false);
+await transitionTier('activate','published');await discovery(true); // leave a real browser fixture
+console.log('PASS: homepage tier discovery follows actual admin-managed current prices, sold stock, archive/activation and exact HTTP quote; no hidden JSON change');

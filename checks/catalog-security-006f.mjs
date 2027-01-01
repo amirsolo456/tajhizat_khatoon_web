@@ -20,6 +20,27 @@ async function login(request,email,password,returnUrl=''){
 const routes=['/admin','/admin/products','/admin/products/create','/admin/products/edit/1','/admin/products/variants?scopeId=1','/admin/products/specifications?scopeId=1','/admin/products/attributes?scopeId=1','/admin/categories','/admin/brands','/admin/attributes','/admin/attributes/values?scopeId=1','/admin/pricing','/admin/pricing/tiers?variantId=1','/admin/inventory','/admin/inventory/warehouses','/admin/inventory/movements','/admin/inventory/adjust','/admin/orders','/admin/orders/1','/admin/orders/settings','/admin/media/product/1','/admin/media/video/1','/admin/media/file/'+'a'.repeat(32)+'.webp','/admin/media/video-file/'+'a'.repeat(32)+'.mp4'];
 const guest=session();
 for(const route of routes){const r=await guest(route);assert.ok([302,401].includes(r.status),route);if(r.status===302)assert.match(r.headers.get('location'),/\/account\/login/i);}
+// The real storefront middleware must not replace endpoint no-referrer
+// with strict-origin-when-cross-origin. Even a same-origin callback redirect
+// otherwise permits its authority-bearing query to become a Referer.
+// Loopback HTTP is intentionally noncanonical, so no provider is invoked.
+for(const [path,fields,allowed] of [
+    ['/payments/zibal/callback?trackId=123456789&success=1',null,[404]],
+    ['/payments/zarinpal/callback?Authority=A'+'F'.repeat(35)+'&Status=OK',null,[404]],
+    ['/PAYMENTS/ZIBAL/CALLBACK?trackId=123456789&success=1',null,[404]],
+    ['/payments/zarinpal/start',{Number:'KH-'+'A'.repeat(32)},[302,401,404]],
+    ['/payments/no-such-route',null,[404]]
+]){
+    const response=await guest(path,fields);
+    assert.ok(allowed.includes(response.status),path+' must be refused on noncanonical loopback');
+    assert.equal(response.headers.get('referrer-policy'),'no-referrer',path+' prevents query referrer disclosure');
+    assert.match(response.headers.get('cache-control')??'',/private.*no-store/);
+    assert.match(response.headers.get('x-robots-tag')??'',/noindex.*nofollow/);
+    assert.equal(response.headers.get('x-frame-options'),'DENY');
+    assert.match(response.headers.get('content-security-policy')??'',/frame-ancestors 'none'/);
+}
+assert.equal((await guest('/')).headers.get('referrer-policy'),'strict-origin-when-cross-origin','public referrer policy unchanged');
+console.log('PASS: real payment routes preserve no-referrer, private/no-store, noindex and frame denial on disabled and denied responses');
 const limited=session();
 let r=await login(limited,'ci-nonadmin@example.invalid',process.env.KHATOON_CI_NONADMIN_PASSWORD);
 assert.equal(r.status,302);assert.ok(r.headers.getSetCookie().some(c=>c.startsWith('Khatoon.Admin=')&&/httponly/i.test(c)),'authenticated nonadmin cookie');

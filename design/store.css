@@ -296,7 +296,7 @@ h3{font-size:.92rem;min-height:3.6em}
 .home-featured-copy h3{margin:0;color:var(--home-text);font-size:clamp(1.25rem,2.6vw,2.7rem);line-height:1.5;text-wrap:balance}
 .home-featured-copy p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:clamp(.85rem,1.25vw,1.3rem);color:var(--home-muted);margin-block:10px 20px;line-height:1.6}
 
-.home-products .product-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,48px) var(--home-gap);grid-auto-rows:1fr;align-items:stretch}
+.home-products .product-card-grid,.home-tier-products .product-card-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(16px,3vw,48px) var(--home-gap);grid-auto-rows:1fr;align-items:stretch}
 .home-glass .grid .home-product-card{position:relative;isolation:isolate;max-width:none;padding:0;min-width:0;background:transparent;box-shadow:none;border-radius:var(--home-radius);transition:transform var(--home-motion) ease}
 .home-product-card::before{content:"";position:absolute;inset:clamp(30px,6.54vw,113px) 0 0;border-radius:var(--home-radius);background:linear-gradient(150deg,#526b3280,#263b2080 65%,#586b3673);border:1px solid var(--home-edge);box-shadow:inset 0 1px 4px #b1ca7622,var(--home-shadow);transition:background var(--home-motion),box-shadow var(--home-motion);z-index:-1}
 @supports((backdrop-filter:blur(12.5px)) or (-webkit-backdrop-filter:blur(12.5px))){
@@ -1420,3 +1420,15 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 @media(max-width:600px){.public-info-page{padding-block:20px 36px}.public-info-heading{gap:12px}.public-info-heading>div{flex:1 1 100%}.public-info-heading img{height:44px}.public-info-social .mobile-social-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.footer-information-links{gap:4px 14px}}
 /* Fulfillment tracking remains plain text and wraps on narrow screens. */
 .fulfillment-tracking{overflow-wrap:anywhere;white-space:normal;word-break:break-word}
+
+/* Tier discovery is a quiet, server-qualified label; no fictional savings or
+   animated discount claim. Reuses the same card grid, shapes and controls. */
+.home-tier-products .home-section-title{margin-bottom:12px}
+.home-tier-description{max-width:55ch;margin:0 auto clamp(16px,2.2vw,32px);color:var(--home-muted);font-size:clamp(.9rem,1.15vw,1.05rem);line-height:1.9;text-align:center}
+.tier-price-badge{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;padding:3px 10px;border:1px solid #d6ba75;border-radius:999px;background:#2f4429;color:#f3ddb0;font-size:.8rem;font-weight:700;line-height:1.55;white-space:normal}
+.home-tier-products .tier-price-badge{margin-block:4px 8px}
+.home-tier-products .tier-price-unit-label{color:var(--home-muted);display:block;flex-basis:100%;font-size:.72rem;line-height:1.45}
+.detail-tier-intro{display:grid;gap:6px;justify-items:start;margin-block:0 12px}
+.detail-tier-intro p{margin:0;font-size:.9rem;color:var(--home-muted);line-height:1.8}
+@media(max-width:850px){.home-tier-products .product-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.home-tier-products .product-card-grid{gap:14px 10px}.home-glass .home-tier-products .home-product-card .product-card-link{padding-inline:8px}.home-tier-products .tier-price-badge{font-size:.72rem;padding-inline:7px}}

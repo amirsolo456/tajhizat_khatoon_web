@@ -155,3 +155,18 @@ The delivery quote and payment/reservation POST forms use full-width one-column 
 ## Authenticated administration identity
 
 The management shell uses the existing Khatoon storefront green and deep olive palette (`#176B3A`, `#1B2316`, `#101B0E`), gold current-page emphasis, Persian RTL typography, translucent dark cards, and high-contrast field and modal surfaces. Styles are scoped to `.admin-shell`; the operator login and public storefront remain separate. Existing sidebar links, management pages, forms, workspace tabs, and accessible local table scroll are retained. The current section is identified with a single `aria-current="page"`, and narrow screens retain horizontal, keyboard-reachable management navigation without compressing the content area.
+
+
+## Tiered-price discovery
+
+A homepage section «محصولات با قیمت پلکانی» uses the existing RTL glass product grid
+and only appears when there are actually buyable quantity-based unit-price
+reductions. It is placed after the brand panel, before selected reviews, leaving
+the current ordinary products and brand panel adjacent. A quiet gold-outline
+«قیمت پلکانی» text badge and minimum-order unit-price label appear on each of these
+cards; each leads to the actual qualifying variant. The existing detail quote
+shows the same badge and one clear explanation when the variant qualifies, with
+the effective tier table and server-calculated amounts. No flash, invented
+percentage/discount, preview fake product, extra button, new stylesheet theme or
+checkout price changes. The existing viewport image prewarming and reduced-motion
+handling apply to the new section.
