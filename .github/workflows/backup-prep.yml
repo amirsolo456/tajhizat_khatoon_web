@@ -1,0 +1,32 @@
+name: Backup preparation CI
+on:
+  push:
+    branches: [feature/reliability-backup-prep]
+  workflow_dispatch:
+jobs:
+  backup:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Prepare disposable Windows backup verification
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          sqllocaldb start MSSQLLocalDB
+          if ($LASTEXITCODE -ne 0) { throw 'LocalDB start failed.' }
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          if ($LASTEXITCODE -ne 0) { throw 'EF tools install failed.' }
+          dotnet build Store/Store.csproj --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture app build failed.' }
+      - name: Actual disposable pre-migration and full backup/restore
+        shell: powershell
+        env:
+          KHATOON_INTEGRATION_TEST: disposable-ci
+        run: |
+          $ErrorActionPreference='Stop'
+          & powershell.exe -NoProfile -File .\checks\backup-015a.ps1
+          if ($LASTEXITCODE -ne 0) { throw 'Backup fixture failed.' }
