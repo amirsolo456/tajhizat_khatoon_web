@@ -5,7 +5,7 @@
 @{
     ViewData["Title"]="بررسی پرداخت‌ها";
 }
-<div class="admin-title-row"><div><h1>بررسی پرداخت‌ها</h1><p class="admin-muted">شروع پرداخت: @(Model.CanInitiate?"فعال":"غیرفعال") · تطبیق: @(Model.CanReconcile?"فعال":"غیرفعال")</p></div>
+<div class="admin-title-row"><div><h1>بررسی پرداخت‌ها</h1><p class="admin-muted" data-payment-initiation="@(Model.CanInitiate?"true":"false")" data-payment-reconciliation="@(Model.CanReconcile?"true":"false")">شروع پرداخت: @(Model.CanInitiate?"فعال":"غیرفعال") · تطبیق: @(Model.CanReconcile?"فعال":"غیرفعال")</p></div>
 <a class="admin-button" href="/admin/orders">سفارش‌ها</a></div>
 @if(Model.Notice is string n){<p role="status">@n</p>}
 <p>فقط شواهد سروری معتبر می‌توانند نتیجه پرداخت را تعیین کنند. تأیید دستی، پرداخت جعلی، بازپرداخت و آزادسازی پرداخت نامشخص مجاز نیست. تنظیمات پذیرنده فقط از مسیر امن استقرار مدیریت می‌شود.</p>

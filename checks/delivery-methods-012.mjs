@@ -66,7 +66,7 @@ const reviewUrl='/admin/orders/payment-review';
 assert.equal((await guest.request(reviewUrl)).status,302,'anonymous payment review admin blocked');
 assert.equal((await customer.request(reviewUrl)).status,302,'customer cannot inspect payment review');
 const review=await page(admin,reviewUrl);
-assert.ok(review.includes('data-payment-review-empty')&&review.includes('غیرفعال'),'actual admin queue empty and both runtime flags off');
+assert.ok(review.includes('data-payment-review-empty')&&review.includes('data-payment-initiation="false"')&&review.includes('data-payment-reconciliation="false"')&&decode(review).includes('غیرفعال'),'actual admin queue empty and both runtime flags off');
 const callback='/payments/zarinpal/callback?Authority=A'+('a'.repeat(35))+'&Status=OK';
 const disabledCallback=await guest.request(callback);
 assert.equal(disabledCallback.status,404,'public callback disabled by default');
