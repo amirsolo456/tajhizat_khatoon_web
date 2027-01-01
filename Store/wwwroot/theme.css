@@ -990,9 +990,17 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .address-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .address-field{display:grid;gap:5px;min-width:0}.address-wide{grid-column:1/-1}
 .address-field label{font-weight:650;color:var(--home-text)}
-.address-field input,.address-field textarea{font:inherit;width:100%;min-width:0;color:var(--home-text);background:#0e1c1080;border:1px solid #ffffff45;border-radius:12px;padding:10px 12px;min-height:48px}
+.address-field input,.address-field select,.address-field textarea{font:inherit;width:100%;min-width:0;color:var(--home-text);background:#0e1c1080;border:1px solid #ffffff45;border-radius:12px;padding:10px 12px;min-height:48px}
 .address-field textarea{resize:vertical;min-height:100px}
-.address-field input:focus,.address-field textarea:focus{outline:2px solid var(--home-gold);outline-offset:1px}
+.address-field select{cursor:pointer;appearance:auto}
+.address-field select option,.address-field select optgroup{background:#243820;color:#fff}
+.address-field select:disabled,.address-field input:disabled{opacity:.6;cursor:not-allowed}
+.address-field [data-address-city-search-wrap]{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.address-field [data-address-city-search-wrap][hidden]{display:none}
+.address-field .address-search-label,.address-field small{font-size:.87rem;font-weight:500;color:#e0e6dc;line-height:1.55;overflow-wrap:anywhere}
+.address-field [data-address-city-search]{min-height:42px}
+.address-field [data-address-city-search]::placeholder{color:#d5ddcf}
+.address-field input:focus,.address-field select:focus,.address-field textarea:focus{outline:2px solid var(--home-gold);outline-offset:1px}
 .address-validation.validation-summary-valid,.address-field .field-validation-valid{display:none}
 .address-validation,.address-message{margin:0;border:1px solid #7bc88755;background:#176b3a28;padding:10px 14px;border-radius:12px}
 .address-error,.address-validation.validation-summary-errors{border-color:#ff9a9a77;background:#ff77771a;color:#ffc7c7}

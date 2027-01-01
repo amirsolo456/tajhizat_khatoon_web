@@ -138,7 +138,7 @@ const addressPath='/customer/addresses';
 const listAddresses=h=>[...h.matchAll(/<article[^>]*data-address-id="(\d+)"[^>]*data-address-default="(true|false)"[^>]*>/g)].map(m=>({id:Number(m[1]),isDefault:m[2]==='true'}));
 const unescapeHtml=s=>s.replace(/&#x([0-9a-f]+);/gi,(_,hex)=>String.fromCodePoint(parseInt(hex,16))).replace(/&#(\d+);/g,(_,n)=>String.fromCodePoint(Number(n))).replace(/&amp;/g,'&');
 const revisionOf=h=>unescapeHtml(h.match(/<input[^>]*name="Input.Revision"[^>]*value="([^"]+)"/)[1]);
-const addressInput=(title,id=0,revision='')=>({'Input.Id':String(id),'Input.Revision':revision,'Input.Title':title,'Input.RecipientName':'CI recipient','Input.RecipientPhone':'۰۹۱۲۰۰۰۰۰۹۹','Input.Province':'Zanjan','Input.City':'Zanjan','Input.AddressLine':'CI fixture only','Input.Plaque':'12','Input.Unit':'2','Input.PostalCode':'۰۱۲۳۴۵۶۷۸۹'});
+const addressInput=(title,id=0,revision='')=>({'Input.Id':String(id),'Input.Revision':revision,'Input.Title':title,'Input.RecipientName':'CI recipient','Input.RecipientPhone':'۰۹۱۲۰۰۰۰۰۹۹','Input.Province':'زنجان','Input.City':'زنجان','Input.AddressLine':'CI fixture only','Input.Plaque':'12','Input.Unit':'2','Input.PostalCode':'۰۱۲۳۴۵۶۷۸۹'});
 async function readAddresses(s){const r=await s.request(addressPath);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);return r.text();}
 async function saveAddress(s,input){const h=await page(s,addressPath+'?add=true');return s.request(addressPath+'?handler=Save',{...input,__RequestVerificationToken:token(h)});}
 async function editInfo(s,id){const h=await page(s,addressPath+'?edit='+id);return {h,revision:revisionOf(h),csrf:token(h)};}
@@ -151,9 +151,24 @@ assert.equal((await saveAddress(returning,{...addressInput('INVALID'),'Input.Pos
 assert.equal(listAddresses(await readAddresses(returning)).length,0,'invalid postal code not persisted');
 assert.equal((await saveAddress(returning,{...addressInput('INVALID'),'Input.RecipientPhone':'123'})).status,200);
 assert.equal(listAddresses(await readAddresses(returning)).length,0,'invalid mobile not persisted');
+for(const invalid of [{'Input.Province':'Unknown'},{'Input.City':'مشهد'},{'Input.City':'Legacy Village'}]){
+    assert.equal((await saveAddress(returning,{...addressInput('INVALID'),...invalid})).status,200,'server rejects forged/nonmatching location');
+    assert.equal(listAddresses(await readAddresses(returning)).length,0,'invalid location not persisted');
+}
+
 assert.equal((await saveAddress(returning,{...addressInput('CI-HOME'),'Input.CustomerId':'999','Input.IsDefault':'false'})).status,302);
 let ah=await readAddresses(returning),ar=listAddresses(ah);assert.equal(ar.length,1);assert.equal(ar[0].isDefault,true);assert.match(ah,/0123456789/);assert.match(ah,/989120000099/);
-const homeId=ar[0].id,oldHome=(await editInfo(returning,homeId)).revision;
+const homeId=ar[0].id;
+// A historical free-text destination stays usable only on its own existing row.
+assert.match(sql('address-legacy'),/ADDRESS-LEGACY-FIXTURE/);
+let legacy=await editInfo(returning,homeId);
+assert.match(legacy.h,/Legacy Zanjan/);assert.match(legacy.h,/Legacy Village/);
+assert.equal((await saveAddress(returning,{...addressInput('CI-HOME',homeId,legacy.revision),'Input.Province':'Legacy Zanjan','Input.City':'Legacy Village'})).status,302,'unchanged existing legacy destination can still edit other address fields');
+legacy=await editInfo(returning,homeId);
+assert.equal((await saveAddress(returning,{...addressInput('CI-HOME',homeId,legacy.revision),'Input.City':'Legacy Village'})).status,200,'changed province cannot retain unrelated legacy city');
+assert.equal((await saveAddress(returning,{...addressInput('NEW-LEGACY'),'Input.Province':'Legacy Zanjan','Input.City':'Legacy Village'})).status,200,'legacy values cannot be copied to new address');
+assert.equal((await saveAddress(returning,addressInput('CI-HOME',homeId,legacy.revision))).status,302,'existing address can switch to selected canonical pair');
+const oldHome=(await editInfo(returning,homeId)).revision;
 assert.equal((await saveAddress(returning,addressInput('CI-WORK'))).status,302);
 ar=listAddresses(await readAddresses(returning));assert.equal(ar.length,2);const workId=ar.find(a=>!a.isDefault).id;
 assert.equal(listAddresses(await readAddresses(second)).length,0,'owner isolation');

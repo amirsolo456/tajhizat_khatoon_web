@@ -26,6 +26,10 @@ Check(CatalogRules.IsValidSku(CatalogRules.Sku(" kh-۱۰۱ ")), "normalized SKU 
 Check(CatalogRules.Sku(" kh-۱۰۱ ") == "KH-101", "SKU is canonical");
 Check(!CatalogRules.IsValidSku("abc/def"), "invalid SKU rejected");
 Check(CatalogRules.PageSize(10000) == 100 && CatalogRules.PageSize(0) == 1, "bounded page size");
+Check(IranAddressDirectory.Provinces.Count==31&&IranAddressDirectory.Provinces.Sum(p=>p.Cities.Count)==1478,"1404 Iran directory has all 31 provinces and 1478 unique province-city choices");
+Check(IranAddressDirectory.ContainsCity("زنجان","ابهر")&&IranAddressDirectory.ContainsCity("تهران","تهران")&&
+    IranAddressDirectory.ContainsCity("خراسان رضوی","مشهد")&&!IranAddressDirectory.ContainsCity("زنجان","مشهد")&&
+    !IranAddressDirectory.ContainsProvince("Other"),"dependent whole-country address directory permits only actual province-city pairs");
 Check(new CatalogPage([], 1, 24, 0).TotalPages == 1, "empty page count");
 Check(new CatalogPage([], 1, 24, 25).TotalPages == 2, "pagination rounds up");
 CategoryNavigationChecks.Run();
@@ -82,7 +86,7 @@ Check(CustomerPhone.Normalize("00989120000003")=="+989120000003","normalize inte
 Check(CustomerPhone.Normalize("+12025550123") is null,"reject unsupported phone");
 await KavenegarSenderChecks.RunAsync();
 
-foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","minimum-2","minimum-3","minimum-restore","minimum-injector-6","minimum-injector-restore","tail-cart-on","tail-cart-off","check"})
+foreach(var mode in new[]{"prepare","snapshot","resend","expire","disable","enable","price-850","price-875","price-premium","price-expired","price-restore","minimum-2","minimum-3","minimum-restore","minimum-injector-6","minimum-injector-restore","tail-cart-on","tail-cart-off","address-legacy","check"})
     if(args.Contains("--cart-"+mode+"-sql",StringComparer.Ordinal))await CartSqlChecks.RunAsync(mode);
 
 foreach(var mode in new[]{"prepare","state","expire","pay","history","customer-history","identity-change","identity-restore","inconsistent-hold","late-payment","invariants"})

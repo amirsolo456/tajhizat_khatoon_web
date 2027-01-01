@@ -6,6 +6,11 @@
     <UserSecretsId>KhatoonEquipment-Store-Development</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <Content Remove="Data/IranAddressLocations.json" />
+    <EmbeddedResource Include="Data/IranAddressLocations.json" LogicalName="Khatoon.IranAddressLocations.json" />
+    <None Include="../docs/data/IRAN_LOCATIONS_LICENSE.txt" Link="IRAN_LOCATIONS_LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="4.151.2" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.151.2" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />

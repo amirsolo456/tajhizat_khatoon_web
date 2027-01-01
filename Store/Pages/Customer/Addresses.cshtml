@@ -1,9 +1,13 @@
 @page
 @model Store.Pages.Customer.AddressesModel
+@using Store.Services
 @{
     ViewData["Title"]="آدرس‌های من";
     ViewData["AddressGlass"]=true;
     ViewData["NoIndex"]=true;
+    var original=Model.OriginalAddress;
+    var legacyProvince=original is not null&&!IranAddressDirectory.ContainsProvince(original.Province);
+    var legacyCity=original is not null&&!IranAddressDirectory.ContainsCity(original.Province,original.City);
 }
 <section class="customer-address-page" aria-labelledby="address-page-title">
     <div class="address-heading">
@@ -41,8 +45,32 @@
                     <div class="address-field address-wide"><label asp-for="Input.Title">عنوان آدرس (مثلاً منزل یا محل کار)</label><input asp-for="Input.Title" maxlength="80" required/><span asp-validation-for="Input.Title"></span></div>
                     <div class="address-field"><label asp-for="Input.RecipientName">نام و نام خانوادگی تحویل‌گیرنده</label><input asp-for="Input.RecipientName" autocomplete="name" maxlength="200" required/><span asp-validation-for="Input.RecipientName"></span></div>
                     <div class="address-field"><label asp-for="Input.RecipientPhone">موبایل تحویل‌گیرنده</label><input asp-for="Input.RecipientPhone" dir="ltr" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" required/><span asp-validation-for="Input.RecipientPhone"></span></div>
-                    <div class="address-field"><label asp-for="Input.Province">استان</label><input asp-for="Input.Province" maxlength="100" autocomplete="address-level1" required/><span asp-validation-for="Input.Province"></span></div>
-                    <div class="address-field"><label asp-for="Input.City">شهر</label><input asp-for="Input.City" maxlength="100" autocomplete="address-level2" required/><span asp-validation-for="Input.City"></span></div>
+                    <div class="address-field"><label for="Input_Province">استان</label>
+                        <select id="Input_Province" name="Input.Province" data-address-province autocomplete="address-level1" required>
+                            <option value="">انتخاب استان</option>
+                            @foreach(var province in IranAddressDirectory.Provinces)
+                            {<option value="@province.Name" selected="@(Model.Input.Province==province.Name)">@province.Name</option>}
+                            @if(legacyProvince){<option value="@(original!.Province)" selected="@(Model.Input.Province==original.Province)">@original.Province (ثبت قبلی)</option>}
+                        </select><span asp-validation-for="Input.Province"></span>
+                    </div>
+                    <div class="address-field">
+                        <label for="Input_City">شهر</label>
+                        <div data-address-city-search-wrap hidden><label class="address-search-label" for="address-city-search">جست‌وجوی شهر</label><input id="address-city-search" type="search" data-address-city-search placeholder="نام شهر را جست‌وجو کنید" autocomplete="off" disabled /></div>
+                        <select id="Input_City" name="Input.City" data-address-city data-selected-city="@Model.Input.City" autocomplete="address-level2" required aria-describedby="address-city-hint">
+                            <option value="">انتخاب شهر</option>
+                            @foreach(var province in IranAddressDirectory.Provinces)
+                            {
+                                <optgroup label="@province.Name" data-province="@province.Name">
+                                    @foreach(var city in province.Cities)
+                                    {<option value="@city" selected="@(Model.Input.Province==province.Name&&Model.Input.City==city)">@city</option>}
+                                    @if(legacyCity&&original!.Province==province.Name){<option value="@original.City" selected="@(Model.Input.Province==original.Province&&Model.Input.City==original.City)">@original.City (ثبت قبلی)</option>}
+                                </optgroup>
+                            }
+                            @if(legacyProvince){<optgroup label="@(original!.Province)" data-province="@original.Province"><option value="@original.City" selected="@(Model.Input.Province==original.Province&&Model.Input.City==original.City)">@original.City (ثبت قبلی)</option></optgroup>}
+                        </select>
+                        <small id="address-city-hint">ابتدا استان و سپس شهر همان استان را انتخاب کنید. اگر در روستا ساکن هستید، نام روستا و مسیر را در نشانی کامل بنویسید.</small>
+                        <small data-address-city-status role="status" hidden></small><span asp-validation-for="Input.City"></span>
+                    </div>
                     <div class="address-field address-wide"><label asp-for="Input.AddressLine">نشانی کامل</label><textarea asp-for="Input.AddressLine" rows="3" maxlength="500" autocomplete="street-address" required></textarea><span asp-validation-for="Input.AddressLine"></span></div>
                     <div class="address-field"><label asp-for="Input.Plaque">پلاک (اختیاری)</label><input asp-for="Input.Plaque" maxlength="30"/><span asp-validation-for="Input.Plaque"></span></div>
                     <div class="address-field"><label asp-for="Input.Unit">واحد (اختیاری)</label><input asp-for="Input.Unit" maxlength="30"/><span asp-validation-for="Input.Unit"></span></div>
@@ -82,5 +110,5 @@
             </article>
         }
     </div>
-    <p class="address-hint">آدرس پیش‌فرض در مراحل آینده ثبت سفارش پیشنهاد خواهد شد. این بخش هنوز سفارشی ایجاد نمی‌کند.</p>
+    <p class="address-hint">آدرس پیش‌فرض هنگام ثبت سفارش پیشنهاد می‌شود. در همین بخش می‌توانید آن را تغییر دهید.</p>
 </section>

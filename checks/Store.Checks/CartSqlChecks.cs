@@ -56,6 +56,14 @@ internal static class CartSqlChecks
                 tier.PriceIrr=mode switch{"price-850"=>850,"price-875"=>875,"price-premium"=>1200,_=>900};
                 tier.ValidToUtc=mode=="price-expired"?DateTime.UtcNow.AddSeconds(-1):null;
                 await db.SaveChangesAsync();break;
+            case "address-legacy":
+                // Mimic an existing old free-text address, not a new permitted
+                // destination; use only the authenticated synthetic fixture.
+                var legacyAddress=await db.CustomerAddresses.SingleAsync(a=>a.Customer.Phone=="+989120000011"&&a.Title=="CI-HOME");
+                legacyAddress.Province="Legacy Zanjan";
+                legacyAddress.City="Legacy Village";
+                await db.SaveChangesAsync();
+                Console.WriteLine("ADDRESS-LEGACY-FIXTURE");break;
             case "check":
                 var carts=await db.Carts.AsNoTracking().Where(c=>c.GuestTokenHash!=null).ToListAsync();
                 if(carts.Count==0||carts.Any(c=>c.GuestTokenHash is not {Length:64}||!c.GuestTokenHash.All(Uri.IsHexDigit)))throw new InvalidOperationException("Guest token is not a fixed-size hash");

@@ -48,7 +48,7 @@ public sealed class CustomerAddressService(KhatoonDbContext db)
         Span<byte> bytes=stackalloc byte[8];
         return Convert.TryFromBase64String(revision,bytes,out var count)&&count==8&&bytes.SequenceEqual(row.RowVersion);
     }
-    private static Dictionary<string,string> Validate(AddressInput input)
+    private static Dictionary<string,string> Validate(AddressInput input,CustomerAddress? existing)
     {
         var errors=new Dictionary<string,string>();
         string? Check(string? raw,string field,string label,int max,bool required=true)
@@ -60,8 +60,15 @@ public sealed class CustomerAddressService(KhatoonDbContext db)
         }
         input.Title=Check(input.Title,nameof(input.Title),"عنوان آدرس",80);
         input.RecipientName=Check(input.RecipientName,nameof(input.RecipientName),"نام تحویل‌گیرنده",200);
+        // An existing owner/revision-bound legacy pair may be kept verbatim;
+        // new addresses and changed destinations must use the reviewed list.
+        var keepExisting=existing is not null&&string.Equals(input.Province,existing.Province,StringComparison.Ordinal)
+            &&string.Equals(input.City,existing.City,StringComparison.Ordinal);
         input.Province=Check(input.Province,nameof(input.Province),"استان",100);
         input.City=Check(input.City,nameof(input.City),"شهر",100);
+        if(keepExisting){input.Province=existing!.Province;input.City=existing.City;}
+        else if(!IranAddressDirectory.ContainsProvince(input.Province))errors[nameof(input.Province)]="استان را از فهرست انتخاب کنید.";
+        else if(!IranAddressDirectory.ContainsCity(input.Province,input.City))errors[nameof(input.City)]="شهر را از فهرست شهرهای همین استان انتخاب کنید.";
         input.AddressLine=Check(input.AddressLine?.Replace("\r\n"," ").Replace('\r',' ').Replace('\n',' '),nameof(input.AddressLine),"نشانی کامل",500);
         input.Plaque=Check(input.Plaque,nameof(input.Plaque),"پلاک",30,false);
         input.Unit=Check(input.Unit,nameof(input.Unit),"واحد",30,false);
@@ -88,7 +95,7 @@ public sealed class CustomerAddressService(KhatoonDbContext db)
             if(change==AddressChange.Save)
             {
                 if(input is null)return new(AddressOutcome.Invalid,"اطلاعات آدرس معتبر نیست.");
-                var errors=Validate(input);
+                var errors=Validate(input,row);
                 if(errors.Count>0)return new(AddressOutcome.Invalid,"فیلدهای آدرس را اصلاح کنید.",errors);
                 if(row is null)
                 {

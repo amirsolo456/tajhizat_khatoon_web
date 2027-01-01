@@ -303,7 +303,7 @@ try{
         await viewport(1024,900);await layout('customer-display-name-header-narrow',1024);
         await viewport(1440,900);
         await navigate('/customer/addresses?add=true');
-        await evaluate(`(()=>{const values={Title:'CI checkout',RecipientName:'CI Test',RecipientPhone:'09120000023',Province:'Zanjan',City:'Zanjan',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values))document.querySelector('[name="Input.'+k+'"]').value=v;return true;})()`);
+        await evaluate(`(()=>{const values={Title:'CI checkout',RecipientName:'CI Test',RecipientPhone:'09120000023',Province:'زنجان',City:'زنجان',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values)){const field=document.querySelector('[name="Input.'+k+'"]');field.value=v;if(k==='Province')field.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
         await click('.address-editor button[type="submit"]');await eventually(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('.address-card')"),'address saved');
         const catalog=(await(await fetch(base+'/api/catalog/ci-c-test')).json()).variants.find(v=>v.sku==='CI-C-NEW');
         await navigate('/product/ci-c-test?variantId='+catalog.id+'&quantity=1');
@@ -1475,7 +1475,16 @@ try{
             const aligned=await evaluate(`(()=>{const a=document.querySelector('#Input_RecipientName').getBoundingClientRect(),b=document.querySelector('#Input_RecipientPhone').getBoundingClientRect(),form=document.querySelector('.address-editor'),panel=form.closest('.address-panel'),fr=form.getBoundingClientRect(),pr=panel.getBoundingClientRect(),ps=getComputedStyle(panel);const left=fr.left-pr.left-parseFloat(ps.paddingLeft)-parseFloat(ps.borderLeftWidth),right=pr.right-fr.right-parseFloat(ps.paddingRight)-parseFloat(ps.borderRightWidth);return Math.abs(left)<2&&Math.abs(right)<2&&Math.abs(a.width-b.width)<2&&(${width}>680?Math.abs(a.top-b.top)<2:b.top>a.bottom);})()`);
             assert.equal(aligned,true,'equal address fields, stacking on mobile');
         }
-        await evaluate(`(()=>{const values={Title:'CI browser address',RecipientName:'CI Test',RecipientPhone:'09120000004',Province:'Zanjan',City:'Zanjan',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values))document.querySelector('[name="Input.'+k+'"]').value=v;return true;})()`);
+        const locations=await evaluate(`(async()=>{const r=await fetch('/customer/addresses?add=true'),doc=new DOMParser().parseFromString(await r.text(),'text/html');return {provinces:doc.querySelector('#Input_Province').options.length-1,groups:doc.querySelectorAll('#Input_City optgroup').length,cities:doc.querySelector('#Input_City').options.length-1};})()`);
+        assert.deepEqual(locations,{provinces:31,groups:31,cities:1478},'complete server-rendered native location choices without JS');
+        assert.ok(await evaluate("document.querySelector('#Input_City').disabled&&document.querySelector('#Input_Province').tagName==='SELECT'"),'select province first, no free text');
+        await evaluate("(()=>{const p=document.querySelector('#Input_Province');p.value='زنجان';p.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        assert.ok(await evaluate("(()=>{const c=document.querySelector('#Input_City');return !c.disabled&&[...c.options].some(o=>o.value==='ابهر')&&![...c.options].some(o=>o.value==='مشهد');})()"),'only matching cities for selected province');
+        await evaluate("(()=>{const s=document.querySelector('#address-city-search');s.value='ابهر';s.dispatchEvent(new Event('input',{bubbles:true}));return true;})()");
+        assert.deepEqual(await evaluate("[...document.querySelector('#Input_City').options].map(o=>o.value)"),['','ابهر'],'city search filters only real choices');
+        await evaluate("(()=>{const c=document.querySelector('#Input_City');c.value='ابهر';c.dispatchEvent(new Event('change',{bubbles:true}));const p=document.querySelector('#Input_Province');p.value='تهران';p.dispatchEvent(new Event('change',{bubbles:true}));return true;})()");
+        assert.ok(await evaluate("(()=>{const c=document.querySelector('#Input_City');return !c.value&&![...c.options].some(o=>o.value==='ابهر')&&[...c.options].some(o=>o.value==='تهران');})()"),'switch province clears prior city');
+        await evaluate(`(()=>{const values={Title:'CI browser address',RecipientName:'CI Test',RecipientPhone:'09120000004',Province:'زنجان',City:'زنجان',AddressLine:'Synthetic address only',PostalCode:'1234567890'};for(const [k,v] of Object.entries(values)){const field=document.querySelector('[name="Input.'+k+'"]');field.value=v;if(k==='Province')field.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
         await click('.address-editor button[type="submit"]');
         await eventually(()=>evaluate("document.readyState==='complete'&&!!document.querySelector('.address-card[data-address-default=true]')"),'real browser address persisted');
         await layout('customer-address-list-mobile',390);await viewport(1366,900);await navigate('/customer/addresses');await layout('customer-address-list-desktop',1366);

@@ -23,7 +23,7 @@ async function signIn(s,phone){
 }
 async function address(s,label,id='0',revision=''){
     const h=await page(s,'/customer/addresses?add=true');
-    const r=await s.request('/customer/addresses?handler=Save',{'Input.Id':id,'Input.Revision':revision,'Input.Title':label,'Input.RecipientName':'CI receiver','Input.RecipientPhone':'09120000099','Input.Province':'Zanjan','Input.City':'Zanjan','Input.AddressLine':label+' CI test only','Input.PostalCode':'0123456789',__RequestVerificationToken:token(h)});
+    const r=await s.request('/customer/addresses?handler=Save',{'Input.Id':id,'Input.Revision':revision,'Input.Title':label,'Input.RecipientName':'CI receiver','Input.RecipientPhone':'09120000099','Input.Province':'زنجان','Input.City':'زنجان','Input.AddressLine':label+' CI test only','Input.PostalCode':'0123456789',__RequestVerificationToken:token(h)});
     assert.equal(r.status,302);
 }
 const p=await(await fetch(base+'/api/catalog/ci-c-test')).json(),variant=p.variants.find(v=>v.sku==='CI-C-NEW');assert.ok(variant);

@@ -17,6 +17,7 @@ public sealed class AddressesModel(CustomerAddressService addresses,KhatoonDbCon
     public bool Editing {get;private set;}
     public bool ShowForm {get;private set;}
     public CustomerAddress? ConfirmDelete {get;private set;}
+    public CustomerAddress? OriginalAddress=>Editing?Addresses.SingleOrDefault(a=>a.Id==Input.Id):null;
     private long Id=>long.TryParse(User.FindFirst(CustomerPhoneAuth.CustomerClaim)?.Value,out var id)?id:0;
 
     private async Task<bool> LoadAsync(CancellationToken ct)
