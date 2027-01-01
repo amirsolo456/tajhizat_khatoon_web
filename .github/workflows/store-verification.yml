@@ -662,3 +662,84 @@ jobs:
           path: release/
           if-no-files-found: error
           retention-days: 30
+  package-windows-maintenance:
+    # Separate reviewed operations artifact: no application configuration, credentials or customer data.
+    needs: [verify, windows-localdb-upgrade, reliability-backup]
+    if: github.event_name != 'pull_request'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Generate reviewed 11-to-21 migration SQL and maintenance manifest
+        shell: powershell
+        env:
+          ASPNETCORE_ENVIRONMENT: Production
+          DOTNET_ENVIRONMENT: Production
+          ConnectionStrings__KhatoonEquipmentDb: 'Server=localhost;Database=DesignOnly;Integrated Security=True;TrustServerCertificate=True'
+          Catalog__SeedDemoData: 'false'
+          Database__ApplyPendingMigrations: 'false'
+          CustomerAuth__Provider: Disabled
+        run: |
+          $ErrorActionPreference='Stop'
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          if ($LASTEXITCODE -ne 0) { throw 'EF tools install failed.' }
+          $root=Join-Path $PWD 'maintenance'
+          New-Item -ItemType Directory -Path $root,(Join-Path $root 'scripts'),(Join-Path $root 'docs') | Out-Null
+          $scripts=@(
+            'Backup-KhatoonStore.ps1','Test-KhatoonBackup.ps1','KhatoonBackup.Common.ps1',
+            'Get-KhatoonBackupStatus.ps1','Register-KhatoonBackupTask.ps1',
+            'KhatoonProductionReleaseSafety.ps1','Test-KhatoonProductionPreflight.ps1',
+            'Deploy-KhatoonIisRelease.ps1','Initialize-PersistentSession.ps1'
+          )
+          foreach($name in $scripts){
+            Copy-Item -LiteralPath (Join-Path 'scripts' $name) -Destination (Join-Path $root 'scripts')
+            $tokens=$null;$errors=$null
+            $null=[System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Join-Path $root 'scripts') $name),[ref]$tokens,[ref]$errors)
+            if($errors.Count -ne 0){throw ('Maintenance script parser error: '+$name)}
+          }
+          foreach($name in @('BACKUP_RESTORE.md','PRODUCTION_IIS_RELEASE.md','RELIABILITY.md','MIGRATION_SAFETY.md')){
+            Copy-Item -LiteralPath (Join-Path 'docs/deployment' $name) -Destination (Join-Path $root 'docs')
+          }
+          $history=@(Get-ChildItem -LiteralPath 'Store/Migrations' -File -Filter '*.cs' | Where-Object {$_.BaseName -cmatch '^\d{12,14}_[A-Za-z0-9]+$'} | ForEach-Object {$_.BaseName} | Sort-Object)
+          $from='20261231174500_AddStoreSocialLinks'
+          $to='20270101120000_AddOrderFulfillmentEvents'
+          if($history.Count -ne 21 -or $history[10] -cne $from -or $history[20] -cne $to){throw 'Reviewed migration boundaries changed; review and update this packaging job.'}
+          $sql=Join-Path $root 'MIGRATION_11_TO_21.sql'
+          # Generate only; never run database update or execute this SQL in the artifact job.
+          dotnet ef migrations script $from $to --idempotent --project Store --startup-project Store --configuration Release --output $sql
+          if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $sql -PathType Leaf)){throw 'EF script generation failed.'}
+          $sqlText=[IO.File]::ReadAllText($sql)
+          foreach($id in $history[11..20]){if(!$sqlText.Contains($id)){throw 'Generated SQL is missing a target migration.'}}
+          $utf8=[Text.UTF8Encoding]::new($false)
+          [IO.File]::WriteAllText((Join-Path $root 'BUILD_COMMIT.txt'),$env:GITHUB_SHA+[Environment]::NewLine,$utf8)
+          [IO.File]::WriteAllLines((Join-Path $root 'EXPECTED_PREDECESSOR_HISTORY.txt'),[string[]]$history[0..10],$utf8)
+          [IO.File]::WriteAllLines((Join-Path $root 'MIGRATION_HISTORY.txt'),[string[]]$history,$utf8)
+          @'
+          # Operator review required; no automatic migration or deployment
+          Verify this exact maintenance artifact independently against the CI run digest and BUILD_COMMIT, then verify every SHA256SUMS entry.
+          Never run the SQL on a database with an unknown, missing, or mismatched history. The initial expected history is exactly EXPECTED_PREDECESSOR_HISTORY.txt.
+          Stop writes under a separately approved maintenance window. Use Backup-KhatoonStore.ps1 and Test-KhatoonBackup.ps1 with the exact reviewed predecessor migration ID; retain the private backup and verify actual files.
+          Restore that backup to a NEW uniquely named rehearsal database, with unique MOVE files, never WITH REPLACE or over the original DB. Record exact pre-upgrade migration history, row counts for existing tables, and durable media references; keep sensitive evidence private.
+          Run the generated SQL ONLY on the restored copy first, in SSMS/sqlcmd with errors stopping execution, after verifying the selected database and exact predecessor history.
+          Verify all 21 IDs against MIGRATION_HISTORY.txt, compare existing table row counts and actual durable media references, inspect new tables and constraints for expected empty/default state, and run DBCC CHECKDB WITH NO_INFOMSGS. Resolve any difference or error; never bypass migration safety.
+          Obtain separate explicit approval for production migration after successful rehearsal and fresh verified backup. No automatic apply or restore to production is provided. Keep writes stopped while applying.
+          Once the explicitly approved production migration is completed, recheck exact history, counts and CHECKDB, and create and independently verify a new full-chain backup labelled with the target release commit before applying the IIS release. Keep payment, SMS and indexing gates under their separate reviewed policies.
+          '@ | Set-Content -LiteralPath (Join-Path $root 'REHEARSAL_README.md') -Encoding UTF8
+          $files=@(Get-ChildItem -LiteralPath $root -Recurse -File | Sort-Object FullName)
+          $lines=@(foreach($file in $files){
+            if($file.Extension -notin @('.ps1','.md','.sql','.txt')){throw 'Unexpected maintenance artifact payload.'}
+            $relative=$file.FullName.Substring($root.Length+1).Replace('\','/')
+            (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()+'  '+$relative
+          })
+          [IO.File]::WriteAllLines((Join-Path $root 'SHA256SUMS.txt'),[string[]]$lines,$utf8)
+          Write-Host 'PASS: exact 11-to-21 generation, maintenance allowlist, script parser and hash inventory; no SQL executed.'
+      - name: Save separate versioned Windows maintenance bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: khatoon-maintenance-win-x64-${{ github.sha }}
+          path: maintenance/
+          if-no-files-found: error
+          retention-days: 30
