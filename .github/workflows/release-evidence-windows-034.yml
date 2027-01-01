@@ -1,0 +1,18 @@
+name: release-evidence-windows-034
+on:
+  push:
+    branches: [test/release-evidence-windows-034]
+permissions:
+  contents: read
+jobs:
+  synthetic-marker:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      CI: 'true'
+      KHATOON_EVIDENCE_FIXTURE: synthetic-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reproduce oversized marker and assert compatible compact evidence in Windows PowerShell 5.1
+        shell: powershell
+        run: ./checks/release-evidence-034/Test-ReleaseEvidence.ps1
