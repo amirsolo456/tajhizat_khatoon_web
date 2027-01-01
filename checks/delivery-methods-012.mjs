@@ -318,7 +318,7 @@ async function browserEvidence(){
     }finally{
         ws?.close();chrome.kill();
         await new Promise(r=>{if(chrome.exitCode!==null)r();else{chrome.once('exit',r);setTimeout(r,2000);}});
-        await rm(profile,{recursive:true,force:true});
+        await rm(profile,{recursive:true,force:true,maxRetries:8,retryDelay:200});
     }
 }
 await browserEvidence();
