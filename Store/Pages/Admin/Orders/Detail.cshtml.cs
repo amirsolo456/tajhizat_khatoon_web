@@ -2,10 +2,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Store.Services;
+using Store.Data;
 
 namespace Store.Pages.Admin.Orders;
 
-public sealed class DetailModel(OrderAdminService orders) : PageModel
+public sealed class DetailModel(OrderAdminService orders,OrderFulfillmentService fulfillment) : PageModel
 {
     public AdminOrderDetail Detail {get;private set;}=null!;
     [TempData]public string? Notice {get;set;}
@@ -14,6 +15,16 @@ public sealed class DetailModel(OrderAdminService orders) : PageModel
     {
         var detail=await orders.ReadAsync(id,ct);if(detail is null)return NotFound();
         Detail=detail;return Page();
+    }
+    public async Task<IActionResult> OnPostFulfillmentAsync(long id,Guid operation,Guid? revision,OrderFulfillmentState state,
+        string? carrier,string? tracking,bool confirmed,CancellationToken ct)
+    {
+        if(!ModelState.IsValid)return BadRequest();
+        if(!long.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var adminId))return Forbid();
+        if(await fulfillment.AdvanceAsync(adminId,id,operation,revision,state,carrier,tracking,confirmed,ct))
+            Notice="وضعیت ارسال یا تحویل ثبت شد.";
+        else Failure="عملیات ثبت نشد. وضعیت پرداخت، مرحله قبلی و اطلاعات واقعی تحویل را دوباره بررسی کنید.";
+        return RedirectToPage(new{id});
     }
     public async Task<IActionResult> OnPostCancelAsync(long id,string? revision,string? reason,CancellationToken ct)
     {

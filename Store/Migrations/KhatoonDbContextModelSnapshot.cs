@@ -1081,6 +1081,62 @@ namespace Store.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Store.Data.OrderFulfillmentEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("AdministratorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Carrier")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<long>("OrderId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("PreviousId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte>("Sequence")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("State")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Tracking")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "OrderId");
+
+                    b.HasIndex("AdministratorId");
+
+                    b.HasIndex("OrderId", "Sequence")
+                        .IsUnique();
+
+                    b.HasIndex("OrderId", "State")
+                        .IsUnique();
+
+                    b.HasIndex("PreviousId", "OrderId");
+
+                    b.ToTable("OrderFulfillmentEvents", "dbo", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderFulfillmentEvents_Chain", "(([Sequence] = 1 AND [State] = 1 AND [PreviousId] IS NULL) OR ([Sequence] = 2 AND [PreviousId] IS NOT NULL AND (([Kind] = 1 AND [State] = 2) OR ([Kind] = 2 AND [State] = 4))) OR ([Sequence] = 3 AND [PreviousId] IS NOT NULL AND (([Kind] = 1 AND [State] = 3) OR ([Kind] = 2 AND [State] = 5)))) AND [Kind] IN (1, 2)");
+                            t.HasCheckConstraint("CK_OrderFulfillmentEvents_Details", "(([State] = 2 AND [Carrier] IS NOT NULL AND LEN([Carrier]) BETWEEN 1 AND 80 AND [Tracking] IS NOT NULL AND LEN([Tracking]) BETWEEN 4 AND 80 AND [Tracking] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9-]%') OR ([State] <> 2 AND [Carrier] IS NULL AND [Tracking] IS NULL))");
+                            t.HasCheckConstraint("CK_OrderFulfillmentEvents_Identity", "[OrderId] > 0 AND [AdministratorId] > 0 AND [Id] <> '00000000-0000-0000-0000-000000000000' AND ([PreviousId] IS NULL OR ([PreviousId] <> [Id] AND [PreviousId] <> '00000000-0000-0000-0000-000000000000'))");
+                        });
+                });
+
             modelBuilder.Entity("Store.Data.OrderHistory", b =>
                 {
                     b.Property<long>("Id")
@@ -2253,6 +2309,30 @@ namespace Store.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired()
                         .HasConstraintName("FK_OrderDeliverySnapshots_Orders");
+                });
+
+            modelBuilder.Entity("Store.Data.OrderFulfillmentEvent", b =>
+                {
+                    b.HasOne("Store.Data.AdminUser", null)
+                        .WithMany()
+                        .HasForeignKey("AdministratorId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderFulfillmentEvents_AdminUsers");
+
+                    b.HasOne("Store.Data.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired()
+                        .HasConstraintName("FK_OrderFulfillmentEvents_Orders");
+
+                    b.HasOne("Store.Data.OrderFulfillmentEvent", null)
+                        .WithMany()
+                        .HasForeignKey("PreviousId", "OrderId")
+                        .HasPrincipalKey("Id", "OrderId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .HasConstraintName("FK_OrderFulfillmentEvents_Previous");
                 });
 
             modelBuilder.Entity("Store.Data.OrderHistory", b =>

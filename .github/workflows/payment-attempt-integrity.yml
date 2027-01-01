@@ -5,6 +5,10 @@ on:
       - 'Store/Data/PaymentAttempt.cs'
       - 'Store/Data/KhatoonDbContext.cs'
       - 'Store/Migrations/**'
+      - 'Store/Data/OrderFulfillmentEvent.cs'
+      - 'Store/Services/OrderFulfillmentService.cs'
+      - 'Store/Pages/Admin/Orders/Detail.cshtml*'
+      - 'Store/Pages/OrderReceipt.cshtml*'
       - 'checks/Store.PaymentAttempt.Checks/**'
       - '.github/workflows/payment-attempt-integrity.yml'
   workflow_dispatch:

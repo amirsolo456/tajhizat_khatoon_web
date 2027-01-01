@@ -1,6 +1,7 @@
 @page "/admin/orders/{id:long}"
 @model Store.Pages.Admin.Orders.DetailModel
 @using Store.Services
+@using Store.Data
 @{
     ViewData["Title"]="جزئیات سفارش";
     var d=Model.Detail;var o=d.Order;
@@ -80,6 +81,43 @@
     </table>
     @if(d.History.Count==0){<partial name="_AdminEmptyState" model='new string("تاریخچه‌ای ثبت نشده است.")'/>}
 </section>
+@if(d.Fulfillment is {} f)
+{
+    <section class="admin-order-section" data-order-fulfillment aria-labelledby="fulfillment-heading">
+        <h2 id="fulfillment-heading">ارسال و تحویل سفارش</h2>
+        <p class="admin-muted">این بخش فقط برای پرداخت تأییدشده و کسر کامل رزرو است؛ وضعیت مالی و موجودی تغییر نمی‌کند.</p>
+        <p>روش تحویل: @(f.CustomerView.Kind==DeliveryMethodKind.Pickup?"حضوری":"ارسال با شرکت حمل")</p>
+        @if(f.Audit.Count==0){<p>هنوز آماده‌سازی یا ارسال ثبت نشده است.</p>}
+        else
+        {
+            <table admin-table="تاریخچه تحویل">
+                <thead><tr><th scope="col">زمان (UTC)</th><th scope="col">مرحله</th><th scope="col">شرکت حمل / کد رهگیری</th><th scope="col">شناسه مدیر</th></tr></thead>
+                <tbody>
+                @foreach(var entry in f.Audit)
+                {
+                    <tr data-fulfillment-state="@entry.State"><td><bdi>@entry.RecordedUtc.ToString("yyyy-MM-dd HH:mm:ss")</bdi></td><td>@FulfillmentPresentation.Label(entry.State)</td>
+                    <td>@entry.Carrier@if(entry.Tracking is string trackingCode){<text> · <bdi class="fulfillment-tracking">@trackingCode</bdi></text>}</td><td>@Number(entry.AdministratorId)</td></tr>
+                }
+                </tbody>
+            </table>
+        }
+        @if(f.Next is OrderFulfillmentState next)
+        {
+            <form method="post" asp-page-handler="Fulfillment" asp-antiforgery="true" class="admin-form" data-fulfillment-form>
+                <input type="hidden" name="operation" value="@Guid.NewGuid()"/>
+                <input type="hidden" name="revision" value="@f.Revision"/>
+                <input type="hidden" name="state" value="@next"/>
+                @if(next==OrderFulfillmentState.Dispatched)
+                {
+                    <div class="admin-field"><label for="fulfillment-carrier">نام واقعی شرکت حمل</label><input id="fulfillment-carrier" name="carrier" maxlength="80" required/></div>
+                    <div class="admin-field"><label for="fulfillment-tracking">کد رهگیری واقعی مرسوله</label><input id="fulfillment-tracking" name="tracking" maxlength="80" minlength="4" dir="ltr" required/></div>
+                }
+                <label><input type="checkbox" name="confirmed" value="true" required/> تأیید می‌کنم این مرحله در عمل انجام شده و اطلاعات آن درست است.</label>
+                <div admin-row-actions><button type="submit" class="admin-button">@FulfillmentPresentation.Action(next)</button></div>
+            </form>
+        }
+    </section>
+}
 @if(d.CanCancel)
 {
     <section class="admin-order-section">
@@ -94,5 +132,5 @@
 }
 else
 {
-    <p class="admin-muted">لغو مدیریتی برای سفارش بدون رزرو فعال آزمایشی مجاز نیست. پرداخت و ارسال واقعی در این مرحله قابل تغییر نیستند.</p>
+    <p class="admin-muted">لغو مدیریتی برای سفارش بدون رزرو فعال آزمایشی مجاز نیست. وضعیت مالی از این صفحه قابل تغییر نیست.</p>
 }

@@ -104,8 +104,8 @@ internal static class B3b2Checks
             await db.SaveChangesAsync();
             await db.Database.MigrateAsync();
             db.ChangeTracker.Clear();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==20&&
-                await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0,"additive review schema preserves all frozen payable rows");
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==21&&
+                await db.OrderDeliverySnapshots.CountAsync()==12&&await db.PaymentReviewEvents.CountAsync()==0&&await db.PublicInformationPages.CountAsync()==0&&await db.PaymentInquiryEvidence.CountAsync()==0&&await db.PaymentReviewResolutions.CountAsync()==0&&await db.OrderFulfillmentEvents.CountAsync()==0,"additive review schema preserves all frozen payable rows");
             var v1=Guid.NewGuid();var v2=Guid.NewGuid();int requests=0,verifies=0,newCalls=0,timeoutCalls=0,inquiryCalls=0;
             var inquiryEntered=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var inquiryRelease=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -393,6 +393,88 @@ internal static class B3b2Checks
             try{db.PaymentInquiryEvidence.Remove(inquiryRow);await db.SaveChangesAsync();}catch(InvalidOperationException){immutable=true;}
             db.ChangeTracker.Clear();Check(immutable,"inquiry evidence immutable");
             Check(await db.Orders.CountAsync(x=>x.Status==OrderStatus.Paid)==3&&await db.PaymentReviewResolutions.CountAsync()==1,"only verified receipts paid; only matching fresh reversal released");
+            // Fulfillment tests use the real verified coordinator-generated
+            // receipts already present here; no production fake-payment path.
+            async Task<bool> Advance(long actor,long orderId,Guid op,Guid? revision,OrderFulfillmentState state,string? carrier=null,string? tracking=null,bool confirmed=true)
+            {
+                await using var c=Open();
+                return await new OrderFulfillmentService(c,time).AdvanceAsync(actor,orderId,op,revision,state,carrier,tracking,confirmed);
+            }
+            var shipped=orders[0].Id;var pack=Guid.NewGuid();
+            var beforePhysical=(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity;
+            var beforeReserved=(await db.InventoryBalances.AsNoTracking().SingleAsync()).ReservedQuantity;
+            var beforePayment=await db.PaymentAttempts.CountAsync();var beforeSales=await db.InventoryTransactions.CountAsync();
+            Check(!await Advance(nonAdmin.Id,shipped,pack,null,OrderFulfillmentState.Packing)&&
+                !await Advance(admin.Id,orders[1].Id,Guid.NewGuid(),null,OrderFulfillmentState.Packing)&&
+                !await Advance(admin.Id,orders[2].Id,Guid.NewGuid(),null,OrderFulfillmentState.Packing)&&
+                !await Advance(admin.Id,shipped,pack,null,OrderFulfillmentState.Packing,confirmed:false)&&
+                !await Advance(admin.Id,shipped,Guid.NewGuid(),null,OrderFulfillmentState.Delivered),"fulfillment denies nonadmin, held/reversed orders, unconfirmed and skipped transitions");
+            var packs=await Task.WhenAll(Advance(admin.Id,shipped,pack,null,OrderFulfillmentState.Packing),Advance(admin.Id,shipped,pack,null,OrderFulfillmentState.Packing));
+            Check(packs.All(x=>x)&&!await Advance(admin.Id,shipped,Guid.NewGuid(),null,OrderFulfillmentState.Packing),"concurrent packing exactly-once and duplicate idempotent");
+            var dispatch=Guid.NewGuid();
+            Check(!await Advance(admin.Id,shipped,dispatch,null,OrderFulfillmentState.Dispatched,"حمل واقعی","1234")&&
+                !await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.ReadyForPickup)&&
+                !await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"", "1234")&&
+                !await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"حمل واقعی","https://example.invalid")&&
+                !await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"<script>","1234"),
+                "stale revision, cross-mode transition, missing and unsafe tracking text refused");
+            Check(await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"حمل واقعی","TRACK-۱۲۳۴")&&
+                await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"حمل واقعی","TRACK-1234")&&
+                !await Advance(admin.Id,shipped,dispatch,pack,OrderFulfillmentState.Dispatched,"حمل واقعی","OTHER-1234"),
+                "exact tracking normalized; duplicate operation cannot change evidence");
+            Check(await Advance(admin.Id,shipped,Guid.NewGuid(),dispatch,OrderFulfillmentState.Delivered)&&
+                !await Advance(admin.Id,shipped,Guid.NewGuid(),dispatch,OrderFulfillmentState.Delivered),"delivery terminal and immutable");
+            db.ChangeTracker.Clear();
+            Check(await db.OrderFulfillmentEvents.CountAsync()==3&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity==beforePhysical&&
+                (await db.InventoryBalances.AsNoTracking().SingleAsync()).ReservedQuantity==beforeReserved&&
+                await db.PaymentAttempts.CountAsync()==beforePayment&&await db.InventoryTransactions.CountAsync()==beforeSales&&
+                (await db.Orders.SingleAsync(x=>x.Id==shipped)).Status==OrderStatus.Paid,"fulfillment has no financial or stock side effects");
+            // A second actual paid receipt is created through the fake-handler
+            // coordinator with zero-fee pickup, not through the shipping service.
+            var pickupTime=time.GetUtcNow().UtcDateTime;
+            var pickupMethod=new DeliveryMethod{Name="Fixture pickup",Kind=DeliveryMethodKind.Pickup,FeeIrr=0,ZeroFeeConfirmed=true,
+                Nationwide=true,IsEnabled=true,Instructions="Fixture pickup instructions",ModifiedByAdminId=admin.Id};
+            var pickup=Make();pickup.CreatedUtc=pickupTime;pickup.ModifiedUtc=pickupTime;pickup.ExpiresUtc=pickupTime.AddMinutes(30);
+            db.AddRange(pickupMethod,pickup);await db.SaveChangesAsync();
+            var pickupApproval=new DeliveryCheckoutApproval(user.Id,pickup.OperationId,30,new string('C',64),address.Id,Convert.ToBase64String(address.RowVersion),
+                pickupMethod.Id,Convert.ToBase64String(pickupMethod.RowVersion),pickupMethod.Name,pickupMethod.Kind,"زنجان","زنجان",pickupMethod.Instructions,
+                200000,0,200000,pickupTime,pickupTime.AddMinutes(15));
+            db.OrderDeliverySnapshots.Add(OrderDeliverySnapshot.Create(pickup,pickupApproval,pickupTime));
+            await using(var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
+            {
+                await OrderSettingsService.LockAsync(db,ct);
+                Check(await new InventoryService(db).ReserveOrderAsync(pickup,pickupTime,ct),"pickup fixture reserve actually held");
+                await db.SaveChangesAsync();await tx.CommitAsync();
+            }
+            var pickupTransport=new OfflinePaymentTransport(v1,
+                (amount,number,_)=>Task.FromResult(amount==200000&&number==pickup.Number?new ZarinpalRequestResult(ZarinpalRequestState.ReadyToRedirect,100,Authority(12),new Uri("https://example.invalid/fixture")):new ZarinpalRequestResult(ZarinpalRequestState.Indeterminate)),
+                (amount,authority,_)=>Task.FromResult(amount==200000&&authority==Authority(12)?new ZarinpalVerifyResult(ZarinpalVerifyState.Verified,100,30001,amount):new ZarinpalVerifyResult(ZarinpalVerifyState.Indeterminate)));
+            var pickupCoordinator=new DormantLivePaymentCoordinator(Open,new OfflineMerchantRegistry(v1,new[]{pickupTransport}),new(true,true),new Env(),time);
+            Check((await pickupCoordinator.StartAsync(user.Id,pickup.Number)).Outcome==CoordinatorOutcome.AuthorityReady&&
+                (await pickupCoordinator.ReconcileAsync(Authority(12))).Outcome==CoordinatorOutcome.Applied,"actual zero-fee pickup verified and consumed fixture");
+            var pickupPhysical=(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity;
+            var pickupPack=Guid.NewGuid();var ready=Guid.NewGuid();
+            Check(await Advance(admin.Id,pickup.Id,pickupPack,null,OrderFulfillmentState.Packing)&&
+                !await Advance(admin.Id,pickup.Id,ready,pickupPack,OrderFulfillmentState.Dispatched,"حمل واقعی","1234")&&
+                !await Advance(admin.Id,pickup.Id,ready,pickupPack,OrderFulfillmentState.ReadyForPickup,"حمل واقعی","1234")&&
+                await Advance(admin.Id,pickup.Id,ready,pickupPack,OrderFulfillmentState.ReadyForPickup)&&
+                await Advance(admin.Id,pickup.Id,Guid.NewGuid(),ready,OrderFulfillmentState.Collected),"pickup separate path with no carrier/tracking or fake dispatch");
+            db.ChangeTracker.Clear();
+            Check(await db.OrderFulfillmentEvents.CountAsync()==6&&(await db.InventoryBalances.AsNoTracking().SingleAsync()).OnHandQuantity==pickupPhysical&&
+                (await db.Orders.SingleAsync(x=>x.Id==pickup.Id)).Status==OrderStatus.Paid,"pickup no second deduction");
+            // A paid-looking row with altered consumed reservation no longer
+            // satisfies the proof gate; restore only this synthetic row.
+            var badPaid=orders[8].Id;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderReservations SET Quantity=1 WHERE OrderId={badPaid}");
+            Check(!await Advance(admin.Id,badPaid,Guid.NewGuid(),null,OrderFulfillmentState.Packing),"mismatched consumed quantity blocks fulfillment");
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE dbo.OrderReservations SET Quantity=2 WHERE OrderId={badPaid}");
+            var shipmentEvent=await db.OrderFulfillmentEvents.FirstAsync();bool shipmentImmutable=false;
+            try{db.OrderFulfillmentEvents.Remove(shipmentEvent);await db.SaveChangesAsync();}catch(InvalidOperationException){shipmentImmutable=true;}
+            db.ChangeTracker.Clear();Check(shipmentImmutable,"fulfillment audit append-only");
+            bool rollbackBlocked=false;
+            try{await db.GetService<IMigrator>().MigrateAsync("20270101110000_AddPaymentInquiryEvidence");}catch(Microsoft.Data.SqlClient.SqlException){rollbackBlocked=true;}
+            Check(rollbackBlocked&&(await db.Database.GetAppliedMigrationsAsync()).Count()==21&&await db.OrderFulfillmentEvents.CountAsync()==6,"downgrade refuses existing fulfillment history");
             await db.Database.ExecuteSqlRawAsync("DBCC CHECKDB WITH NO_INFOMSGS");
 
         }

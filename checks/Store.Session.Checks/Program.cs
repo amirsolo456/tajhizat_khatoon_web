@@ -143,7 +143,7 @@ async Task<ChildStore> Start(string release,string path,string name)
     psi.ArgumentList.Add("--contentRoot");psi.ArgumentList.Add(release);
     psi.ArgumentList.Add("--urls");psi.ArgumentList.Add(origin.ToString().TrimEnd('/'));
     foreach(var key in psi.Environment.Keys.Where(k=>k.StartsWith("CustomerAuth__",StringComparison.OrdinalIgnoreCase)||
-        k.StartsWith("AdminBootstrap__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("DataProtection__",StringComparison.OrdinalIgnoreCase)).ToArray())
+        k.StartsWith("AdminBootstrap__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("DataProtection__",StringComparison.OrdinalIgnoreCase)||k.StartsWith("Payments__",StringComparison.OrdinalIgnoreCase)).ToArray())
         psi.Environment.Remove(key);
     foreach(var pair in new Dictionary<string,string>
     {
@@ -151,6 +151,7 @@ async Task<ChildStore> Start(string release,string path,string name)
         ["ConnectionStrings__KhatoonEquipmentDb"]=connection,
         ["Media__StoragePath"]=media,["CustomerAuth__Provider"]="Disabled",["Orders__EnableRehearsal"]="false",
         ["Catalog__SeedDemoData"]="false",["Database__ApplyPendingMigrations"]="false",["Storefront__IndexingEnabled"]="false",
+        ["Payments__EnableNewCheckout"]="false",["Payments__EnableReconciliation"]="false",
         ["DataProtection__KeyRingPath"]=path,["DataProtection__ApplicationName"]=name,
         ["ASPNETCORE_Kestrel__Certificates__Default__Path"]=pfx,["ASPNETCORE_Kestrel__Certificates__Default__Password"]=pfxPassword
     })psi.Environment[pair.Key]=pair.Value;
@@ -207,7 +208,7 @@ try
         issuedTicket.Properties.ExpiresUtc-issuedTicket.Properties.IssuedUtc==TimeSpan.FromDays(7),"ticket remains persistent for exactly seven days");
     var expired=await SignIn(host.Services,CustomerPhoneAuth.Scheme,CustomerPrincipal(),new AuthenticationProperties
     {IsPersistent=true,IssuedUtc=DateTimeOffset.UtcNow.AddDays(-8),ExpiresUtc=DateTimeOffset.UtcNow.AddDays(-1)});
-    string adminCookie;
+    string adminCookie;long adminId;
     await using(var adminScope=host.Services.CreateAsyncScope())
     {
         var users=adminScope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
@@ -215,13 +216,24 @@ try
         var admin=new AdminUser{Email="session-ci@example.invalid",UserName="session-ci@example.invalid",EmailConfirmed=true};
         Check((await roles.CreateAsync(new AdminRole{Name="Administrator"})).Succeeded,"disposable administrator role seeded");
         Check((await users.CreateAsync(admin)).Succeeded&&(await users.AddToRoleAsync(admin,"Administrator")).Succeeded,"disposable administrator seeded");
+        adminId=admin.Id;
         var principal=await adminScope.ServiceProvider.GetRequiredService<SignInManager<AdminUser>>().CreateUserPrincipalAsync(admin);
         adminCookie=MintedValue(await SignIn(host.Services,IdentityConstants.ApplicationScheme,principal,new AuthenticationProperties{IsPersistent=true}));
     }
+    var foreign=new Customer{Phone="+989120000002",IsActive=true};
+    setup.Customers.Add(foreign);await setup.SaveChangesAsync();
+    var foreignPrincipal=new ClaimsPrincipal(new ClaimsIdentity(new[]{new Claim(CustomerPhoneAuth.CustomerClaim,foreign.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))},CustomerPhoneAuth.Scheme));
+    var foreignCookie=MintedValue(await SignIn(host.Services,CustomerPhoneAuth.Scheme,foreignPrincipal,new AuthenticationProperties{IsPersistent=true}));
+    var shipment=await FulfillmentHttpChecks.SeedAsync(setup,customer,adminId);
     await using(var first=await Start(releaseA,ring,appName))
     {
         await CheckPage(first.Origin,customerCookie,"Khatoon.Customer","/customer/orders",true,"actual first Store process accepts persistent customer cookie");
         await CheckPage(first.Origin,adminCookie,"Khatoon.Admin","/admin/orders",true,"actual admin session remains separate and valid");
+        using var fulfillmentAdmin=Client(first.Origin,adminCookie,"Khatoon.Admin");
+        using var fulfillmentOwner=Client(first.Origin,customerCookie);
+        using var fulfillmentOther=Client(first.Origin,foreignCookie);
+        using var fulfillmentGuest=Client(first.Origin);
+        await FulfillmentHttpChecks.RunAsync(setup,shipment,fulfillmentAdmin,fulfillmentOwner,fulfillmentOther,fulfillmentGuest);
     }
     await using(var restarted=await Start(releaseA,ring,appName))
         await CheckPage(restarted.Origin,customerCookie,"Khatoon.Customer","/customer/orders",true,"actual process restart and new client cookie jar retain session");
@@ -251,6 +263,7 @@ try
         await CheckPage(wrongRing.Origin,customerCookie,"Khatoon.Customer","/customer/orders",false,"different ring cannot decrypt old cookie");
     await using(var wrongName=await Start(releaseB,ring,alternateName))
         await CheckPage(wrongName.Origin,customerCookie,"Khatoon.Customer","/customer/orders",false,"different application discriminator cannot decrypt old cookie");
+    customer=await setup.Customers.SingleAsync(x=>x.Id==customer.Id);
     customer.IsActive=false;await setup.SaveChangesAsync();
     await using(var inactive=await Start(releaseB,ring,appName))
         await CheckPage(inactive.Origin,customerCookie,"Khatoon.Customer","/customer/orders",false,"actual customer principal check rejects inactive account despite valid ticket");

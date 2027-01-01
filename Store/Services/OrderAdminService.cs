@@ -9,7 +9,7 @@ public sealed record AdminOrderRow(long Id,string Number,string RecipientName,st
 public sealed record AdminOrderPage(IReadOnlyList<AdminOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record AdminOrderAllocation(string Sku,string Warehouse,string WarehouseCode,int Quantity,OrderReservationStatus Status,
     DateTime CreatedUtc,DateTime? CompletedUtc);
-public sealed record AdminOrderDetail(Order Order,IReadOnlyList<AdminOrderAllocation> Allocations,IReadOnlyList<OrderHistory> History,bool CanCancel,OrderPaymentView? Payment=null);
+public sealed record AdminOrderDetail(Order Order,IReadOnlyList<AdminOrderAllocation> Allocations,IReadOnlyList<OrderHistory> History,bool CanCancel,OrderPaymentView? Payment=null,AdminFulfillmentView? Fulfillment=null);
 public static class OrderPresentation
 {
     public static string StatusLabel(OrderStatus status,bool rehearsal,bool elapsed=false)=>status switch
@@ -92,8 +92,9 @@ public sealed class OrderAdminService(KhatoonDbContext db,OrderLifecycleService 
             select new AdminOrderAllocation(i.Sku,w.Name,w.Code,r.Quantity,r.Status,r.CreatedUtc,r.CompletedUtc)).ToListAsync(ct);
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==id).OrderBy(h=>h.Id).ToListAsync(ct);
         var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
+        var fulfillment=await OrderFulfillmentService.ReadAsync(db,order,ct);
         await tx.CommitAsync(ct);
-        return new(order,allocations,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment);
+        return new(order,allocations,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment,fulfillment);
     }
     public async Task<OrderResult> CancelAsync(long id,string? revision,string? reason,string adminId,string adminLabel,CancellationToken ct)
     {

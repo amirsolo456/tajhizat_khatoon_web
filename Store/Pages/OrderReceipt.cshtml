@@ -73,6 +73,28 @@
             }
         </section>
     </div>
+    @if(Model.Detail.Fulfillment is {} f)
+    {
+        <section class="cart-glass-panel customer-order-history" data-customer-fulfillment aria-labelledby="customer-fulfillment-title">
+            <h2 id="customer-fulfillment-title">پیگیری ارسال و تحویل</h2>
+            <p>روش تحویل: @(f.Kind==DeliveryMethodKind.Pickup?"حضوری":"ارسال")</p>
+            @if(f.Steps.Count==0){<p>هنوز مرحله‌ای از آماده‌سازی یا تحویل ثبت نشده است.</p>}
+            else
+            {
+                <ol>
+                @foreach(var step in f.Steps)
+                {
+                    <li data-fulfillment-state="@step.State"><span class="customer-history-dot" aria-hidden="true"></span><div>
+                        <strong>@FulfillmentPresentation.Label(step.State)</strong>
+                        @if(step.Carrier is string carrier){<p>شرکت حمل: @carrier</p>}
+                        @if(step.Tracking is string trackingCode){<p>کد رهگیری: <bdi class="fulfillment-tracking">@trackingCode</bdi></p>}
+                        <time datetime="@CustomerOrderPresentation.UtcIso(step.RecordedUtc)">@CustomerOrderPresentation.LocalDate(step.RecordedUtc) (ایران)</time>
+                    </div></li>
+                }
+                </ol>
+            }
+        </section>
+    }
     <section class="cart-glass-panel customer-order-history" aria-labelledby="order-history-title">
         <h2 id="order-history-title">مسیر و تاریخچه سفارش</h2>
         @if(Model.Detail.History.Count==0){<p>هنوز تاریخچه‌ای برای این سفارش ثبت نشده است.</p>}

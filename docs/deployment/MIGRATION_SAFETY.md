@@ -107,3 +107,17 @@ The additive `20270101100000_AddPublicInformationPages` migration creates an emp
 
 ## 011-B3b3b authenticated inquiry evidence (dormant)
 Migration `20270101110000_AddPaymentInquiryEvidence` is the twentieth, with empty PaymentInquiryEvidence and PaymentReviewResolutions tables; no transaction, refund or payment activation. Use `scripts/Upgrade-LocalMain011InquiryEvidence.ps1` without switch for a fresh local backup/restored copy, exact reviewed history (11–20 except partial14/incompatible sibling), old data fingerprints and CHECKDB. Only after separate local approval repeat with `-ApplyToMain`. Existing payment, inquiry, resolution or frozen payable evidence is a blocker for this foundation-only helper; never delete it. Production activation and migration remain separately reviewed.
+
+
+## 012-C fulfillment history (21 migrations)
+
+`20270101120000_AddOrderFulfillmentEvents` is additive and empty; it is not
+payment activation or shipment. For the reviewed local original, stop VS and run
+`scripts/Upgrade-LocalMain012Fulfillment.ps1` first without apply to rehearse
+on a fresh backup/restored copy; only after inspection and separate approval use
+`-ApplyToMain`. Exact known 11–21 chain (14 partial is blocked), all previous
+customer/consent/reviews/branding/delivery/public-page fingerprints and checks
+retained. Real existing payment or fulfillment evidence requires separate review,
+not removal or schema bypass. Downgrade refuses existing fulfillment rows.
+Production deployment must use a separately authorized backup/restore/release
+procedure; no new payment or SMS setting is enabled.

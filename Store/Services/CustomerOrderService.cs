@@ -10,7 +10,7 @@ public sealed record CustomerOrderRow(string Number,OrderStatus Status,bool IsRe
     string? FirstProductName,DateTime CreatedUtc,DateTime ExpiresUtc);
 public sealed record CustomerOrderPage(IReadOnlyList<CustomerOrderRow> Rows,int Page,int Pages,int Total);
 public sealed record CustomerOrderEvent(OrderStatus? FromStatus,OrderStatus ToStatus,OrderHistoryActor Actor,DateTime RecordedUtc);
-public sealed record CustomerOrderDetail(Order Order,IReadOnlyList<CustomerOrderEvent> History,bool CanCancel,OrderPaymentView? Payment=null);
+public sealed record CustomerOrderDetail(Order Order,IReadOnlyList<CustomerOrderEvent> History,bool CanCancel,OrderPaymentView? Payment=null,OrderFulfillmentView? Fulfillment=null);
 
 public static class CustomerOrderPresentation
 {
@@ -80,7 +80,8 @@ public sealed class CustomerOrderService(KhatoonDbContext db,OrderRehearsalPolic
         var history=await db.OrderStatusHistory.AsNoTracking().Where(h=>h.OrderId==order.Id).OrderBy(h=>h.Id)
             .Select(h=>new CustomerOrderEvent(h.FromStatus,h.ToStatus,h.Actor,h.RecordedUtc)).ToListAsync(ct);
         var payment=await OrderPayablePresentation.ReadAsync(db,order,ct);
+        var fulfillment=(await OrderFulfillmentService.ReadAsync(db,order,ct))?.CustomerView;
         await tx.CommitAsync(ct);
-        return new(order,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment);
+        return new(order,history,policy.IsRehearsalDatabase&&order.IsRehearsal&&order.Status==OrderStatus.Reserved&&order.ExpiresUtc>DateTime.UtcNow,payment,fulfillment);
     }
 }

@@ -25,6 +25,7 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<OrderDeliverySnapshot> OrderDeliverySnapshots => Set<OrderDeliverySnapshot>();
     public DbSet<PaymentInquiryEvidence> PaymentInquiryEvidence => Set<PaymentInquiryEvidence>();
     public DbSet<PaymentReviewResolution> PaymentReviewResolutions => Set<PaymentReviewResolution>();
+    public DbSet<OrderFulfillmentEvent> OrderFulfillmentEvents => Set<OrderFulfillmentEvent>();
     public DbSet<PaymentReviewEvent> PaymentReviewEvents => Set<PaymentReviewEvent>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
@@ -338,6 +339,30 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
             e.Property(x=>x.RowVersion).IsRowVersion();
         });
 
+        b.Entity<OrderFulfillmentEvent>(e =>
+        {
+            e.ToTable("OrderFulfillmentEvents",t=>
+            {
+                t.HasCheckConstraint("CK_OrderFulfillmentEvents_Chain","(([Sequence] = 1 AND [State] = 1 AND [PreviousId] IS NULL) OR ([Sequence] = 2 AND [PreviousId] IS NOT NULL AND (([Kind] = 1 AND [State] = 2) OR ([Kind] = 2 AND [State] = 4))) OR ([Sequence] = 3 AND [PreviousId] IS NOT NULL AND (([Kind] = 1 AND [State] = 3) OR ([Kind] = 2 AND [State] = 5)))) AND [Kind] IN (1, 2)");
+                t.HasCheckConstraint("CK_OrderFulfillmentEvents_Details","(([State] = 2 AND [Carrier] IS NOT NULL AND LEN([Carrier]) BETWEEN 1 AND 80 AND [Tracking] IS NOT NULL AND LEN([Tracking]) BETWEEN 4 AND 80 AND [Tracking] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^a-zA-Z0-9-]%') OR ([State] <> 2 AND [Carrier] IS NULL AND [Tracking] IS NULL))");
+                t.HasCheckConstraint("CK_OrderFulfillmentEvents_Identity","[OrderId] > 0 AND [AdministratorId] > 0 AND [Id] <> '00000000-0000-0000-0000-000000000000' AND ([PreviousId] IS NULL OR ([PreviousId] <> [Id] AND [PreviousId] <> '00000000-0000-0000-0000-000000000000'))");
+            });
+            e.HasKey(x=>x.Id);
+            e.Property(x=>x.Id).ValueGeneratedNever();
+            e.Property(x=>x.Carrier).HasMaxLength(80);
+            e.Property(x=>x.Tracking).HasMaxLength(80);
+            e.HasAlternateKey(x=>new{x.Id,x.OrderId});
+            e.HasIndex(x=>new{x.OrderId,x.Sequence}).IsUnique();
+            e.HasIndex(x=>new{x.OrderId,x.State}).IsUnique();
+            e.HasOne<Order>().WithMany().HasForeignKey(x=>x.OrderId).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_OrderFulfillmentEvents_Orders");
+            e.HasOne<AdminUser>().WithMany().HasForeignKey(x=>x.AdministratorId).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_OrderFulfillmentEvents_AdminUsers");
+            e.HasOne<OrderFulfillmentEvent>().WithMany().HasForeignKey(x=>new{x.PreviousId,x.OrderId})
+                .HasPrincipalKey(x=>new{x.Id,x.OrderId}).OnDelete(DeleteBehavior.NoAction)
+                .HasConstraintName("FK_OrderFulfillmentEvents_Previous");
+        });
+
         b.Entity<OrderHistory>(e =>
         {
             e.ToTable("OrderStatusHistory", t =>
@@ -540,6 +565,8 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     {
         if (ChangeTracker.Entries<InventoryTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
+        if (ChangeTracker.Entries<OrderFulfillmentEvent>().Any(x=>x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Fulfillment history is immutable.");
         if (ChangeTracker.Entries<OrderHistory>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("تاریخچه سفارش قابل ویرایش یا حذف نیست.");
         if (ChangeTracker.Entries<OrderDeliverySnapshot>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))

@@ -1347,3 +1347,5 @@ body.home-glass:has(.home-showcase){background:var(--home-bg)}
 .footer-information-links{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 20px;margin-top:18px;padding-block:12px;border-top:1px solid #ffffff20}
 .footer-information-links a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:4px;font-size:.92rem}
 @media(max-width:600px){.public-info-page{padding-block:20px 36px}.public-info-heading{gap:12px}.public-info-heading>div{flex:1 1 100%}.public-info-heading img{height:44px}.public-info-social .mobile-social-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.footer-information-links{gap:4px 14px}}
+/* Fulfillment tracking remains plain text and wraps on narrow screens. */
+.fulfillment-tracking{overflow-wrap:anywhere;white-space:normal;word-break:break-word}
