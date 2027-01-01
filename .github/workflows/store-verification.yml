@@ -708,8 +708,13 @@ jobs:
           $to='20270101120000_AddOrderFulfillmentEvents'
           if($history.Count -ne 21 -or $history[10] -cne $from -or $history[20] -cne $to){throw 'Reviewed migration boundaries changed; review and update this packaging job.'}
           $sql=Join-Path $root 'MIGRATION_11_TO_21.sql'
+          # Fresh package runner has no assets from the prior CI jobs.
+          dotnet restore Store/Store.csproj
+          if($LASTEXITCODE -ne 0){throw 'Maintenance restore failed.'}
+          dotnet build Store/Store.csproj --configuration Release --no-restore
+          if($LASTEXITCODE -ne 0){throw 'Maintenance build failed.'}
           # Generate only; never run database update or execute this SQL in the artifact job.
-          dotnet ef migrations script $from $to --idempotent --project Store --startup-project Store --configuration Release --output $sql
+          dotnet ef migrations script $from $to --idempotent --project Store --startup-project Store --configuration Release --no-build --output $sql
           if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $sql -PathType Leaf)){throw 'EF script generation failed.'}
           $sqlText=[IO.File]::ReadAllText($sql)
           foreach($id in $history[11..20]){if(!$sqlText.Contains($id)){throw 'Generated SQL is missing a target migration.'}}
