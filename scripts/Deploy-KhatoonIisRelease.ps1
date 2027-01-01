@@ -25,6 +25,8 @@ $original=$null
 $newPath=$null
 $maintenanceStarted=$false
 $priorCompatible=$false
+$releaseMutex=$null
+$mutexHeld=$false
 try{
     if($PSVersionTable.PSEdition -ne 'Desktop'){Stop-KhatoonSafety 'Use Windows PowerShell 5.1 for the IIS release helper.'}
     Assert-KhatoonSha $VerifiedCommit 40;Assert-KhatoonSha $ExpectedArchiveSha256
@@ -40,6 +42,7 @@ try{
     }
     $releases=Get-KhatoonFullPath (Join-Path $script:KhatoonRoot 'Releases')
     $null=Assert-KhatoonOrdinaryPath $releases -AllowMissing
+    if(Test-Path -LiteralPath $releases){Assert-KhatoonReleaseAcl $releases}
     $release=Get-KhatoonFullPath (Join-Path $releases $commit)
     $newPath=Get-KhatoonFullPath (Join-Path $release 'app')
     $backup=Assert-KhatoonOrdinaryPath $BackupBundlePath
@@ -76,6 +79,10 @@ try{
         Stop-KhatoonSafety 'Explicit -AcknowledgeNoCompatibleRollback required when the previous app-only rollback cannot be proven.'
     }
     if(-not $PSCmdlet.ShouldProcess('Reviewed isolated Khatoon website','Stage exact CI release, stop website and pool, switch application path and verify startup')){return}
+    # Serialize explicit applications before any filesystem or IIS mutation.
+    $releaseMutex=[Threading.Mutex]::new($false,'Global\KhatoonProductionIisRelease')
+    try{$mutexHeld=$releaseMutex.WaitOne(0)}catch([Threading.AbandonedMutexException]){$mutexHeld=$true;Stop-KhatoonSafety 'Previous release operation ended unexpectedly; inspect IIS and staging before retrying.'}
+    if(-not $mutexHeld){Stop-KhatoonSafety 'Another explicit Khatoon production release is already running.'}
     if(-not (Test-Path -LiteralPath $releases)){New-KhatoonReleaseDirectory $releases}
     else{Assert-KhatoonReleaseAcl $releases}
     New-KhatoonReleaseDirectory $release
@@ -130,8 +137,15 @@ try{
                 $live=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
                 if($live.Server -ine $original.SqlIdentity.Server -or $live.Machine -ine $original.SqlIdentity.Machine){Stop-KhatoonSafety 'SQL identity changed.'}
                 Assert-KhatoonHistory $live.History $history
-                Restore-KhatoonIisStates $SiteName $original.SiteState $original.PoolState
-                Write-Warning 'Release did not change the original application path; original site and pool states restored.'
+                if($original.SiteState -eq 'Stopped' -and $original.PoolState -eq 'Stopped'){
+                    Write-Warning 'Original site and pool were stopped and remain stopped; no old application restarted.'
+                }else{
+                    if(-not $priorCompatible -or -not (Test-KhatoonPreviousCompatibility $original.PhysicalPath $history)){
+                        Stop-KhatoonSafety 'The old application is not proven compatible with the current exact SQL schema; do not restart it.'
+                    }
+                    Restore-KhatoonIisStates $SiteName $original.SiteState $original.PoolState
+                    Write-Warning 'Release did not change the original application path; proven compatible original site and pool states restored.'
+                }
             }elseif(Test-KhatoonSamePath $observed.Path $newPath){
                 Stop-KhatoonIis $SiteName
                 $live=Get-KhatoonSqlIdentity $SqlInstance $Database -TrustLocalSqlCertificate:$TrustLocalSqlCertificate
@@ -163,4 +177,5 @@ try{
     throw $failure
 }finally{
     if($null -ne $verifiedArchive){$verifiedArchive.Archive.Dispose();$verifiedArchive.Stream.Dispose()}
+    if($null -ne $releaseMutex){if($mutexHeld){$releaseMutex.ReleaseMutex()};$releaseMutex.Dispose()}
 }

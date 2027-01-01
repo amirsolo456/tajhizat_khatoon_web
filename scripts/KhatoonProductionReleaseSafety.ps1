@@ -399,12 +399,20 @@ function Get-KhatoonPreflight([string]$SiteName,[string]$ExpectedPhysicalPath,[s
         $configuredConnection=Get-KhatoonPoolValue $collection 'ConnectionStrings__KhatoonEquipmentDb' -Required
         try{$appSql=[System.Data.SqlClient.SqlConnectionStringBuilder]::new($configuredConnection)}catch{Stop-KhatoonSafety 'Protected application SQL configuration is invalid.'}
         if($appSql.DataSource -ine $SqlInstance -or $appSql.InitialCatalog -cne $Database){Stop-KhatoonSafety 'Protected app-pool connection targets a different SQL database.'}
-        Assert-KhatoonPoolValue $collection 'CustomerAuth__Provider' 'Kavenegar' -Required
-        foreach($key in @('CustomerAuth__OtpSecret','CustomerAuth__Kavenegar__ApiKey','CustomerAuth__Kavenegar__Template')){
-            $null=Get-KhatoonPoolValue $collection $key -Required
+        $provider=Get-KhatoonPoolValue $collection 'CustomerAuth__Provider' -Required
+        if($provider -cne 'Kavenegar'){Stop-KhatoonSafety 'Existing public Kavenegar provider selection must remain exact.'}
+        $otp=Get-KhatoonPoolValue $collection 'CustomerAuth__OtpSecret' -Required
+        try{$otpBytes=[Convert]::FromBase64String($otp)}catch{Stop-KhatoonSafety 'Protected OTP secret is not valid base64.'}
+        try{if($otpBytes.Length -lt 32){Stop-KhatoonSafety 'Protected OTP secret does not meet the application minimum.'}}finally{[Array]::Clear($otpBytes,0,$otpBytes.Length)}
+        $apiKey=Get-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__ApiKey' -Required
+        $template=Get-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__Template' -Required
+        if($apiKey -cnotmatch '\A[A-Za-z0-9+/_=-]{16,256}\z' -or $template -cnotmatch '\A[A-Za-z0-9-]{1,100}\z'){
+            Stop-KhatoonSafety 'Protected Kavenegar key or template does not satisfy the existing adapter format.'
         }
         Assert-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__TemplateApproved' 'true' -Required
         Assert-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__PublicEnabled' 'true' -Required
+        $testRecipient=Get-KhatoonPoolValue $collection 'CustomerAuth__Kavenegar__TestRecipient'
+        if(-not [string]::IsNullOrEmpty($testRecipient)){Stop-KhatoonSafety 'Public Kavenegar must not retain a test-recipient restriction.'}
         Assert-KhatoonPoolValue $collection 'Storefront__IndexingEnabled' 'false'
         Assert-KhatoonPoolValue $collection 'Payments__Enabled' 'false'
         Assert-KhatoonSimpleWebConfig (Read-KhatoonWebXml (Join-Path $physical 'web.config'))
