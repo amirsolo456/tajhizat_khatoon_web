@@ -231,12 +231,15 @@ try{
     Reject 'invalid backup completion marker' { Assert-KhatoonBackup $bundle $commit 'localhost' 'KhatoonEquipmentDb' $id $history 24 }
     # New schema upgrade guards are pure, and never invoke production IIS or SQL.
     . (Join-Path $PSScriptRoot 'KhatoonSchemaUpgrade24.Common.ps1')
-    $prior23=@($history[0..22])
+    $schema25History=@($script:KhatoonExpectedHistory)
+    $script:KhatoonExpectedHistory=@($schema25History[0..23])
+    $historical24=@($script:KhatoonExpectedHistory)
+    $prior23=@($historical24[0..22])
     $known23='C:\Khatoon\Releases\6cf38122a25742ad7dcc475611a4fcef1437b222\app'
-    Assert-KhatoonSchema24Boundary $prior23 $history $known23
-    Reject 'schema upgrade refuses non-23 predecessor' {Assert-KhatoonSchema24Boundary @($prior23[0..21]) $history $known23}
+    Assert-KhatoonSchema24Boundary $prior23 $historical24 $known23
+    Reject 'schema upgrade refuses non-23 predecessor' {Assert-KhatoonSchema24Boundary @($prior23[0..21]) $historical24 $known23}
     Reject 'schema upgrade refuses target differing from exact 24' {Assert-KhatoonSchema24Boundary $prior23 $prior23 $known23}
-    Reject 'schema upgrade refuses unreviewed prior path' {Assert-KhatoonSchema24Boundary $prior23 $history 'C:\Khatoon\Releases\unknown\app'}
+    Reject 'schema upgrade refuses unreviewed prior path' {Assert-KhatoonSchema24Boundary $prior23 $historical24 'C:\Khatoon\Releases\unknown\app'}
     Assert-KhatoonSchema24Approval $false $false ''
     Assert-KhatoonSchema24Approval $true $true 'MIGRATE-23-TO-24'
     Reject 'schema apply refuses unacknowledged incompatible old binaries' {Assert-KhatoonSchema24Approval $true $false 'MIGRATE-23-TO-24'}
@@ -258,6 +261,29 @@ try{
     [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Deploy-KhatoonSchemaUpgrade24.ps1'),[ref]$tokens,[ref]$errors)
     if($errors.Count -ne 0){throw 'Schema upgrade wrapper parser failed.'}
     Write-Host 'PASS: exact 23-to-24 boundary, reviewed prior paths, explicit no-compatible-rollback approval, preserved counts/media/defaults and fail-closed post-SQL recovery.'
+    $script:KhatoonExpectedHistory=$schema25History
+    . (Join-Path $PSScriptRoot 'KhatoonSchemaUpgrade25.Common.ps1')
+    $knownCommit='a'*40;$known24='C:\Khatoon\Releases'+$knownCommit+'pp'
+    Assert-KhatoonSchema25Boundary $historical24 $schema25History $known24 $knownCommit
+    Reject '25 refuses wrong predecessor' {Assert-KhatoonSchema25Boundary $prior23 $schema25History $known24 $knownCommit}
+    Reject '25 refuses wrong candidate chain' {Assert-KhatoonSchema25Boundary $historical24 $historical24 $known24 $knownCommit}
+    Reject '25 refuses prior path and commit mismatch' {Assert-KhatoonSchema25Boundary $historical24 $schema25History $known24 ('b'*40)}
+    Assert-KhatoonSchema25Approval $false $false ''
+    Assert-KhatoonSchema25Approval $true $true 'MIGRATE-24-TO-25'
+    Reject '25 refuses missing interactive acknowledgement' {Assert-KhatoonSchema25Approval $true $true ''}
+    $before25=[pscustomobject]@{ Counts=@{'[dbo].[Products]'=9;'[dbo].[PaymentAttempts]'=1};References=@('demo.webp');MinimumPolicyHash=('a'*64);StockSchemaVerified=$false }
+    $after25=[pscustomobject]@{ Counts=@{'[dbo].[Products]'=9;'[dbo].[PaymentAttempts]'=1;'[dbo].[StockPurchaseReceipts]'=0;'[dbo].[StockPurchaseReceiptLines]'=0};References=@('demo.webp');MinimumPolicyHash=('a'*64);StockSchemaVerified=$true }
+    Assert-KhatoonSchema25Shape $before25 $after25
+    $after25.Counts['[dbo].[StockPurchaseReceipts]']=1
+    Reject '25 refuses backfilled receipts' {Assert-KhatoonSchema25Shape $before25 $after25}
+    $after25.Counts['[dbo].[StockPurchaseReceipts]']=0;$after25.MinimumPolicyHash='b'*64
+    Reject '25 refuses changed existing minimum policy' {Assert-KhatoonSchema25Shape $before25 $after25}
+    if(Test-KhatoonSchema25MayRestartPrior $true $true $true $true $true $true){throw 'Old binary must never restart after SQL attempt.'}
+    if(-not (Test-KhatoonSchema25MayRestartPrior $false $true $true $true $true $true)){throw 'Pre-SQL recovery requires all proofs.'}
+    $tokens=$null;$errors=$null
+    [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'Deploy-KhatoonSchemaUpgrade25.ps1'),[ref]$tokens,[ref]$errors)
+    if($errors.Count -ne 0){throw 'Schema25 upgrade wrapper parser failed.'}
+    Write-Host 'PASS: exact 24-to-25 boundary, independent prior commit, no old binary after an SQL attempt, immutable prior rows/media/policy and empty receipt shape.'
     Write-Host 'PASS: disposable application ZIP/CI digest/history, unsafe ZIP members, matching fresh backup completion/identity/history, missing verification, stale backup and tampered media guards. No IIS, SQL, provider or production filesystem touched.'
 }finally{
     if((Split-Path -Leaf $root) -match '^KhatoonReleaseGuards_[0-9a-f]{32}$' -and (Test-Path -LiteralPath $root)){

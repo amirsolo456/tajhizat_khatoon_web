@@ -13,7 +13,7 @@ $script:KhatoonExpectedHistory = @(
     '20270101020000_AddProductReviews','20270101030000_AddPaymentAttempts','20270101040000_AddPaymentApplicationEvidence',
     '20270101050000_AddDeliveryMethods','20270101060000_AddOrderDeliverySnapshots','20270101070000_AddLivePaymentReviewEvidence',
     '20270101100000_AddPublicInformationPages','20270101110000_AddPaymentInquiryEvidence',
-    '20270101120000_AddOrderFulfillmentEvents','20270101130000_AddZibalPaymentMode','20270101140000_AddPaymentReceiptIntegrity','20270101150000_AddMinimumOrderQuantity'
+    '20270101120000_AddOrderFulfillmentEvents','20270101130000_AddZibalPaymentMode','20270101140000_AddPaymentReceiptIntegrity','20270101150000_AddMinimumOrderQuantity','20270101160000_AddStockPurchaseReceipts'
 )
 function Stop-KhatoonSafety([string]$Message) { throw [InvalidOperationException]::new("Khatoon safety: $Message") }
 function Get-KhatoonSafeError($Record) {

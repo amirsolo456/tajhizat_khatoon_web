@@ -170,3 +170,6 @@ the effective tier table and server-calculated amounts. No flash, invented
 percentage/discount, preview fake product, extra button, new stylesheet theme or
 checkout price changes. The existing viewport image prewarming and reduced-motion
 handling apply to the new section.
+## 032 purchase receipt administration (isolated branch)
+
+The existing admin inventory navigation exposes a single purchase receipt page. Search for product, choose warehouse, add bounded line items with quantity and unit cost in Toman, then submit one immutable receipt. The page shows current physical and reserved units and asks that stale pairs be selected again; read-only receipt details show original commercial line snapshots and movement identifiers. No public storefront cost display. Uses existing admin fields, Persian RTL, table and button components.

@@ -839,6 +839,23 @@ try{
     await eventually(()=>evaluate("location.pathname.toLowerCase()==='/admin'&&document.readyState==='complete'"),'administrator login');
     await evaluate('document.fonts.ready.then(()=>true)');
     await layout('admin-dashboard-desktop',1366,true);
+    // Purchase invoice browser: actual form assembly, responsive rows, native cancel.
+    await navigate('/admin/inventory/purchases');await layout('admin-purchase-desktop',1366,true);
+    await evaluate(`(()=>{for(const name of ['VariantId','WarehouseId']){const s=document.querySelector('select[name="'+name+'"]');s.value=[...s.options].find(o=>o.value&&!o.disabled).value;s.dispatchEvent(new Event('change',{bubbles:true}));}return true;})()`);
+    await click('button[formaction*="handler=Add"]');
+    await eventually(()=>evaluate("!!document.querySelector('input[name=\"Input.Lines[0].VariantId\"]')"),'purchase line added');
+    await layout('admin-purchase-line-desktop',1366,true);await screenshot('admin-purchase-line-desktop');
+    await viewport(390,844);await layout('admin-purchase-line-mobile',390,true);await screenshot('admin-purchase-line-mobile');
+    await evaluate(`(()=>{const f=document.querySelector('.admin-content form.admin-form');const values={'Input.SupplierName':'CI browser supplier','Input.Lines[0].Quantity':'2','Input.Lines[0].UnitCostToman':'3700'};for(const [name,v] of Object.entries(values)){f.elements[name].value=v;f.elements[name].dispatchEvent(new Event('input',{bubbles:true}));}return true;})()`);
+    await click('button[formaction*="handler=Post"]');
+    await eventually(()=>evaluate("document.getElementById('admin-confirmation').open"),'purchase receipt explicit confirmation');
+    await click('#admin-confirmation button[value="cancel"]');
+    await eventually(()=>evaluate("!document.getElementById('admin-confirmation').open"),'purchase confirmation canceled');
+    assert.ok(await evaluate("!!document.querySelector('input[name=\"Input.Lines[0].VariantId\"]')"),'cancel retained purchase draft');
+    await click('button[formaction*="handler=Remove"]');
+    await eventually(()=>evaluate("!document.querySelector('input[name=\"Input.Lines[0].VariantId\"]')"),'purchase draft line removed');
+    await viewport(1366,900);
+    console.log('PASS: actual purchase receipt form, responsive desktop/mobile, native cancel and line removal.');
     await navigate('/admin/products?q=CI-VIDEO-SKU');await layout('admin-products-desktop',1366,true);
     async function checkFilterGrid(mobile){
         assert.ok(await evaluate(`(()=>{

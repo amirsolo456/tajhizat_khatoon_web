@@ -2,7 +2,7 @@
 # Default is rehearsal only. -ApplyToMain applies the explicitly selected approved
 # phase to original LOCALDB after backup and fresh-copy verification. The 007 entry point defaults to 007.
 [CmdletBinding()]
-param([switch]$ApplyToMain, [ValidateSet('007','008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')][string]$TargetPhase = '007')
+param([switch]$ApplyToMain, [ValidateSet('007','008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')][string]$TargetPhase = '007')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'This script is for Windows LocalDB only.' }
@@ -16,24 +16,25 @@ $backup = Join-Path $backupRoot 'Main.bak'
 $mediaRoot = Join-Path $env:LOCALAPPDATA 'KhatoonEquipment\CatalogMedia'
 $knownMediaRoots = @($mediaRoot, 'D:\KhatoonMedia', 'D:\KhatoonMedia_Rehearsal', $env:Media__StoragePath) | Where-Object { $_ -and [IO.Path]::IsPathRooted($_) } | Select-Object -Unique
 $expected = @('202603010001_InitialCatalog','202603240001_AddAdminIdentity','20261230124917_ReconcileCatalogSchema','20261230181300_AddProductVideos','20261230190500_AddCustomerPhoneAuth')
-if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261230203500_AddShoppingCart' }
-if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261231113000_AddCustomerAddresses' }
-if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261231120000_AddOrderReservations' }
-if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261231123500_AddOrderStatusHistory' }
-if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261231132000_AddStoreBranding' }
-if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20261231174500_AddStoreSocialLinks' }
-if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101010000_AddCustomerDisplayName' }
-if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101020000_AddProductReviews' }
-if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += @('20270101030000_AddPaymentAttempts','20270101040000_AddPaymentApplicationEvidence') }
-if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101050000_AddDeliveryMethods' }
-if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101060000_AddOrderDeliverySnapshots' }
-if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101070000_AddLivePaymentReviewEvidence' }
-if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101100000_AddPublicInformationPages' }
-if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101110000_AddPaymentInquiryEvidence' }
-if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101120000_AddOrderFulfillmentEvents' }
-if ($TargetPhase -in @('016Zibal','017Integrity','022MinimumOrder')) { $expected += '20270101130000_AddZibalPaymentMode' }
-if ($TargetPhase -in @('017Integrity','022MinimumOrder')) { $expected += '20270101140000_AddPaymentReceiptIntegrity' }
-if ($TargetPhase -eq '022MinimumOrder') { $expected += '20270101150000_AddMinimumOrderQuantity' }
+if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261230203500_AddShoppingCart' }
+if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261231113000_AddCustomerAddresses' }
+if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261231120000_AddOrderReservations' }
+if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261231123500_AddOrderStatusHistory' }
+if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261231132000_AddStoreBranding' }
+if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20261231174500_AddStoreSocialLinks' }
+if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101010000_AddCustomerDisplayName' }
+if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101020000_AddProductReviews' }
+if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += @('20270101030000_AddPaymentAttempts','20270101040000_AddPaymentApplicationEvidence') }
+if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101050000_AddDeliveryMethods' }
+if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101060000_AddOrderDeliverySnapshots' }
+if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101070000_AddLivePaymentReviewEvidence' }
+if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101100000_AddPublicInformationPages' }
+if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101110000_AddPaymentInquiryEvidence' }
+if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101120000_AddOrderFulfillmentEvents' }
+if ($TargetPhase -in @('016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101130000_AddZibalPaymentMode' }
+if ($TargetPhase -in @('017Integrity','022MinimumOrder','032StockReceipts')) { $expected += '20270101140000_AddPaymentReceiptIntegrity' }
+if ($TargetPhase -in @('022MinimumOrder','032StockReceipts')) { $expected += '20270101150000_AddMinimumOrderQuantity' }
+if ($TargetPhase -eq '032StockReceipts') { $expected += '20270101160000_AddStockPurchaseReceipts' }
 $targetMigration = $expected[-1]
 function ConnectionString([string]$Database) {
     "Server=(localdb)\MSSQLLocalDB;Database=$Database;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=10"
@@ -212,7 +213,7 @@ UNION SELECT LogoReference FROM dbo.Brands WHERE IsActive=1 AND IsArchived=0;
     $refs += @($meta | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}\.webp$' } | ForEach-Object { $_.Ref -replace '\.webp$','-thumb.webp' })
     $videos = @(Sql $Database 'SELECT FileReference AS Ref FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0 UNION SELECT PosterReference FROM dbo.ProductVideos WHERE IsActive=1 AND IsArchived=0;')
     $refs += @($videos | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}(\.mp4|-poster\.png)$' } | ForEach-Object { Join-Path 'videos' $_.Ref })
-    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         $logo = @(Sql $Database 'SELECT LogoReference AS Ref FROM dbo.StoreBranding WHERE Id=1;' | Where-Object { $_.Ref -is [string] -and $_.Ref -cmatch '^[a-f0-9]{32}\.webp$' })
         $refs += @($logo | ForEach-Object { [string]$_.Ref; $_.Ref -replace '\.webp$','-thumb.webp' })
     }
@@ -231,15 +232,15 @@ try {
     if (!(Test-Path (Join-Path $project "Migrations\$targetMigration.cs"))) { throw "Pull the approved phase $TargetPhase branch first." }
     $beforeHistory = @(Get-KhatoonMigrationHistory $main)
     if ($beforeHistory.Count -lt 2 -or $beforeHistory.Count -gt $expected.Count -or ($beforeHistory -join '|') -ne ($expected[0..($beforeHistory.Count-1)] -join '|')) { throw 'Unexpected original database migration history; no changes made.' }
-    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
+    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 5) { throw 'Complete phase 007 before promoting phase 008.' }
     Invoke-Dotnet @('restore',$project)
     Invoke-Dotnet @('ef','migrations','has-pending-model-changes','--project',$project,'--startup-project',$project)
     if ($TargetPhase -eq '010DisplayName' -and $beforeHistory.Count -lt 11) { throw 'Complete reviewed 009Social migration before adding customer display names.' }
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 11) { throw 'Complete reviewed 009Social migration before adding customer display names and reviews.' }
-    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and ($beforeHistory.Count -lt 11 -or $beforeHistory.Count -eq 14)) { throw 'Complete reviewed 009Social migration, or inspect a partially applied payment migration before proceeding.' }
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 11) { throw 'Complete reviewed 009Social migration before adding customer display names and reviews.' }
+    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and ($beforeHistory.Count -lt 11 -or $beforeHistory.Count -eq 14)) { throw 'Complete reviewed 009Social migration, or inspect a partially applied payment migration before proceeding.' }
     $minimumPolicyBefore = $null
-    if ($TargetPhase -eq '022MinimumOrder') {
-        if ($beforeHistory.Count -eq 24) {
+    if ($TargetPhase -in @('022MinimumOrder','032StockReceipts')) {
+        if ($beforeHistory.Count -ge 24) {
             $minimumPolicyBefore = @(Sql $main 'SELECT Id,MinimumOrderQuantity FROM dbo.Products ORDER BY Id;' | ForEach-Object {"$($_.Id):$($_.MinimumOrderQuantity)"}) -join '|'
         } else {
             Sql $main "IF COL_LENGTH('dbo.Products','MinimumOrderQuantity') IS NOT NULL THROW 51000, 'Unexpected minimum-order policy before migration.',1;" | Out-Null
@@ -247,43 +248,43 @@ try {
         }
     }
     $before = RowCounts $main
-    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($beforeHistory.Count -ge 21) { AssertFulfillmentFoundation $main }
         elseif ($before.ContainsKey('[dbo].[OrderFulfillmentEvents]')) { throw 'Unexpected fulfillment history before migration.' }
     }
-    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($beforeHistory.Count -ge 20) { AssertInquiryFoundation $main }
         elseif ($before.ContainsKey('[dbo].[PaymentInquiryEvidence]') -or $before.ContainsKey('[dbo].[PaymentReviewResolutions]')) { throw 'Unexpected inquiry evidence tables before migration.' }
     }
-    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($beforeHistory.Count -ge 18) { AssertLiveReviewFoundation $main }
         elseif ($before.ContainsKey('[dbo].[PaymentReviewEvents]')) { throw 'Unexpected review audit table before migration.' }
     }
-    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($beforeHistory.Count -ge 17) { AssertPayableFoundation $main }
         elseif ($before.ContainsKey('[dbo].[OrderDeliverySnapshots]')) { throw 'Unexpected frozen payable table before the migration.' }
     }
-    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($beforeHistory.Count -ge 15) { AssertPaymentFoundation $main }
         elseif ($before.ContainsKey('[dbo].[PaymentAttempts]')) { throw 'Unexpected payment table before payment migration; inspect and stop.' }
     }
     $customerFingerprint = $null
-    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { $customerFingerprint = CustomerFingerprint $main ($beforeHistory.Count -ge 12) }
+    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { $customerFingerprint = CustomerFingerprint $main ($beforeHistory.Count -ge 12) }
     $reviewsAlreadyApplied = $beforeHistory.Count -ge 13
     $reviewFingerprint = ''
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($reviewsAlreadyApplied) { $reviewFingerprint = ReviewFingerprint $main; AssertReviewUpgrade $main $true $reviewFingerprint }
         elseif ($before.ContainsKey('[dbo].[ProductReviews]')) { throw 'Unexpected review table before the review migration. Stop and inspect schema.' }
     }
     $deliveryAlreadyApplied = $beforeHistory.Count -ge 16
     $deliveryFingerprint = ''
-    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($deliveryAlreadyApplied) { $deliveryFingerprint = DeliveryFingerprint $main; AssertDeliveryUpgrade $main $true $deliveryFingerprint }
         elseif ($before.ContainsKey('[dbo].[DeliveryMethods]') -or $before.ContainsKey('[dbo].[DeliveryCoverages]')) { throw 'Unexpected delivery tables before the delivery migration. Stop and inspect schema.' }
     }
     $publicInformationAlreadyApplied = $beforeHistory.Count -ge 19
     $publicInformationFingerprint = ''
-    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) {
+    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) {
         if ($publicInformationAlreadyApplied) { $publicInformationFingerprint = PublicInformationFingerprint $main; AssertPublicInformationUpgrade $main $true $publicInformationFingerprint }
         elseif ($before.ContainsKey('[dbo].[PublicInformationPages]')) { throw 'Unexpected public information table before migration. Stop and inspect schema.' }
     }
@@ -303,54 +304,60 @@ try {
     # Unique name and files; deliberately no WITH REPLACE.
     Sql 'master' ("RESTORE DATABASE " + (Ident $copy) + " FROM DISK=" + (Literal $backup) + " WITH CHECKSUM,RECOVERY," + ($moves -join ',') + ';') | Out-Null
     AssertCounts $before (RowCounts $copy)
-    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertCustomerDisplayUpgrade $copy ($beforeHistory.Count -ge 12) $customerFingerprint $false }
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $reviewsAlreadyApplied) { AssertReviewUpgrade $copy $true $reviewFingerprint }
-    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $deliveryAlreadyApplied) { AssertDeliveryUpgrade $copy $true $deliveryFingerprint }
-    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $publicInformationAlreadyApplied) { AssertPublicInformationUpgrade $copy $true $publicInformationFingerprint }
+    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertCustomerDisplayUpgrade $copy ($beforeHistory.Count -ge 12) $customerFingerprint $false }
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $reviewsAlreadyApplied) { AssertReviewUpgrade $copy $true $reviewFingerprint }
+    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $deliveryAlreadyApplied) { AssertDeliveryUpgrade $copy $true $deliveryFingerprint }
+    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $publicInformationAlreadyApplied) { AssertPublicInformationUpgrade $copy $true $publicInformationFingerprint }
     Write-Host "Migrating fresh restored copy: $copy"
     $env:ConnectionStrings__KhatoonEquipmentDb = ConnectionString $copy
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $copy))
     AssertHistory $copy
     AssertCounts $before (RowCounts $copy)
-    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertCustomerDisplayUpgrade $copy ($beforeHistory.Count -ge 12) $customerFingerprint $true }
-    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertCustomerDisplayUpgrade $copy ($beforeHistory.Count -ge 12) $customerFingerprint $true }
+    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $copy
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected new cart rows; stop before original migration.' }
     }
-    if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 7) {
+    if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 7) {
         $addressCounts = RowCounts $copy
         if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
-    if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 8) {
+    if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 8) {
         $orderCounts = RowCounts $copy
         foreach ($orderTable in @('[dbo].[Orders]','[dbo].[OrderItems]','[dbo].[OrderReservations]','[dbo].[OrderSettings]')) {
             if (!$orderCounts.ContainsKey($orderTable) -or $orderCounts[$orderTable] -ne 0) { throw 'Unexpected new order/settings rows; inspect original backup.' }
         }
     }
-    if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 9) {
+    if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 9) {
         $existingOrderCount = if ($before.ContainsKey('[dbo].[Orders]')) { [long]$before['[dbo].[Orders]'] } else { 0L }
         $historyCounts = RowCounts $copy
         if (!$historyCounts.ContainsKey('[dbo].[OrderStatusHistory]') -or $historyCounts['[dbo].[OrderStatusHistory]'] -ne $existingOrderCount) { throw 'Unexpected status history baseline; inspect original backup.' }
         Sql $copy "IF EXISTS (SELECT 1 FROM dbo.OrderStatusHistory h JOIN dbo.Orders o ON h.OrderId=o.Id WHERE h.Actor<>5 OR h.FromStatus IS NOT NULL OR h.ToStatus<>o.Status) OR EXISTS (SELECT 1 FROM dbo.Orders o WHERE (SELECT COUNT(*) FROM dbo.OrderStatusHistory h WHERE h.OrderId=o.Id)<>1) THROW 51000, 'Invalid order history baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 10) {
+    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 10) {
         Sql $copy "IF (SELECT COUNT(*) FROM dbo.StoreBranding)<>1 OR NOT EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE Id=1 AND LogoReference=N'/images/branding/khatoon-logo.webp' AND ModifiedBy IS NULL) THROW 51000, 'Invalid branding baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 11) {
+    if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 11) {
         Sql $copy "IF EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE InstagramUrl IS NOT NULL OR WhatsAppUrl IS NOT NULL OR YouTubeUrl IS NOT NULL OR RubikaUrl IS NOT NULL) THROW 51000, 'Invalid social links baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertReviewUpgrade $copy $reviewsAlreadyApplied $reviewFingerprint }
-    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPaymentFoundation $copy }
-    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertDeliveryUpgrade $copy $deliveryAlreadyApplied $deliveryFingerprint }
-    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPayableFoundation $copy }
-    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertLiveReviewFoundation $copy }
-    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPublicInformationUpgrade $copy $publicInformationAlreadyApplied $publicInformationFingerprint }
-    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertInquiryFoundation $copy }
-    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertFulfillmentFoundation $copy }
-    if ($TargetPhase -eq '022MinimumOrder') {
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertReviewUpgrade $copy $reviewsAlreadyApplied $reviewFingerprint }
+    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPaymentFoundation $copy }
+    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertDeliveryUpgrade $copy $deliveryAlreadyApplied $deliveryFingerprint }
+    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPayableFoundation $copy }
+    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertLiveReviewFoundation $copy }
+    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPublicInformationUpgrade $copy $publicInformationAlreadyApplied $publicInformationFingerprint }
+    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertInquiryFoundation $copy }
+    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertFulfillmentFoundation $copy }
+    if ($TargetPhase -in @('022MinimumOrder','032StockReceipts')) {
         Sql $copy "IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.Products') AND name='CK_Products_MinimumOrderQuantity' AND is_disabled=0 AND is_not_trusted=0) OR EXISTS(SELECT 1 FROM dbo.Products WHERE MinimumOrderQuantity<1) THROW 51000, 'Minimum order constraint missing or invalid.',1;" | Out-Null
         $afterMinimum = @(Sql $copy 'SELECT Id,MinimumOrderQuantity FROM dbo.Products ORDER BY Id;' | ForEach-Object {"$($_.Id):$($_.MinimumOrderQuantity)"}) -join '|'
         if ($afterMinimum -cne $minimumPolicyBefore) { throw 'Existing product minimum-order data changed unexpectedly.' }
+    }
+    if ($TargetPhase -eq '032StockReceipts') {
+        Sql $copy "IF OBJECT_ID('dbo.StockPurchaseReceipts','U') IS NULL OR OBJECT_ID('dbo.StockPurchaseReceiptLines','U') IS NULL OR OBJECT_ID('dbo.PostStockPurchaseReceipt','P') IS NULL OR TYPE_ID('dbo.StockPurchaseReceiptInput') IS NULL THROW 51100,'Stock receipt schema missing.',1;" | Out-Null
+        if($beforeHistory.Count -lt 25) {
+            Sql $copy "IF EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts) OR EXISTS(SELECT 1 FROM dbo.StockPurchaseReceiptLines) THROW 51100,'Unexpected stock receipt backfill.',1;" | Out-Null
+        }
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $copy) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     Write-Host 'Fresh restored copy: migration history, row counts, and CHECKDB passed.'
@@ -372,15 +379,15 @@ try {
     if ($missing.Count) { throw 'Original database has missing referenced media. Recover these files before applying to main.' }
     if ((@(Get-KhatoonMigrationHistory $main) -join '|') -ne ($beforeHistory -join '|')) { throw 'Original migration history changed during rehearsal.' }
     AssertCounts $before (RowCounts $main)
-    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertCustomerDisplayUpgrade $main ($beforeHistory.Count -ge 12) $customerFingerprint $false }
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $reviewsAlreadyApplied) { AssertReviewUpgrade $main $true $reviewFingerprint }
-    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -ge 15) { AssertPaymentFoundation $main }
-    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $deliveryAlreadyApplied) { AssertDeliveryUpgrade $main $true $deliveryFingerprint }
-    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -ge 17) { AssertPayableFoundation $main }
-    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $publicInformationAlreadyApplied) { AssertPublicInformationUpgrade $main $true $publicInformationFingerprint }
-    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -ge 18) { AssertLiveReviewFoundation $main }
-    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -ge 20) { AssertInquiryFoundation $main }
-    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -ge 21) { AssertFulfillmentFoundation $main }
+    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertCustomerDisplayUpgrade $main ($beforeHistory.Count -ge 12) $customerFingerprint $false }
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $reviewsAlreadyApplied) { AssertReviewUpgrade $main $true $reviewFingerprint }
+    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -ge 15) { AssertPaymentFoundation $main }
+    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $deliveryAlreadyApplied) { AssertDeliveryUpgrade $main $true $deliveryFingerprint }
+    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -ge 17) { AssertPayableFoundation $main }
+    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $publicInformationAlreadyApplied) { AssertPublicInformationUpgrade $main $true $publicInformationFingerprint }
+    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -ge 18) { AssertLiveReviewFoundation $main }
+    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -ge 20) { AssertInquiryFoundation $main }
+    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -ge 21) { AssertFulfillmentFoundation $main }
     # Preserve each referenced asset in a separate backup before copying. Never overwrite assets.
     foreach ($entry in $plan) {
         $mediaBackup = Join-Path (Join-Path $backupRoot 'media') $entry.Reference
@@ -399,45 +406,51 @@ try {
     Invoke-Dotnet @('ef','database','update',$targetMigration,'--project',$project,'--startup-project',$project,'--connection',(ConnectionString $main))
     AssertHistory $main
     AssertCounts $before (RowCounts $main)
-    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertCustomerDisplayUpgrade $main ($beforeHistory.Count -ge 12) $customerFingerprint $true }
-    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -eq 5) {
+    if ($TargetPhase -in @('010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertCustomerDisplayUpgrade $main ($beforeHistory.Count -ge 12) $customerFingerprint $true }
+    if ($TargetPhase -in @('008','008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -eq 5) {
         $newCounts = RowCounts $main
         if (!$newCounts.ContainsKey('[dbo].[Carts]') -or !$newCounts.ContainsKey('[dbo].[CartItems]') -or $newCounts['[dbo].[Carts]'] -ne 0 -or $newCounts['[dbo].[CartItems]'] -ne 0) { throw 'Unexpected cart table state; inspect the original backup.' }
     }
-    if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 7) {
+    if ($TargetPhase -in @('008C','008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 7) {
         $addressCounts = RowCounts $main
         if (!$addressCounts.ContainsKey('[dbo].[CustomerAddresses]') -or $addressCounts['[dbo].[CustomerAddresses]'] -ne 0) { throw 'Unexpected new address rows; inspect original backup.' }
     }
-    if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 8) {
+    if ($TargetPhase -in @('008D','008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 8) {
         $orderCounts = RowCounts $main
         foreach ($orderTable in @('[dbo].[Orders]','[dbo].[OrderItems]','[dbo].[OrderReservations]','[dbo].[OrderSettings]')) {
             if (!$orderCounts.ContainsKey($orderTable) -or $orderCounts[$orderTable] -ne 0) { throw 'Unexpected new order/settings rows; inspect original backup.' }
         }
     }
-    if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 9) {
+    if ($TargetPhase -in @('008E','008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 9) {
         $existingOrderCount = if ($before.ContainsKey('[dbo].[Orders]')) { [long]$before['[dbo].[Orders]'] } else { 0L }
         $historyCounts = RowCounts $main
         if (!$historyCounts.ContainsKey('[dbo].[OrderStatusHistory]') -or $historyCounts['[dbo].[OrderStatusHistory]'] -ne $existingOrderCount) { throw 'Unexpected status history baseline; inspect original backup.' }
         Sql $main "IF EXISTS (SELECT 1 FROM dbo.OrderStatusHistory h JOIN dbo.Orders o ON h.OrderId=o.Id WHERE h.Actor<>5 OR h.FromStatus IS NOT NULL OR h.ToStatus<>o.Status) OR EXISTS (SELECT 1 FROM dbo.Orders o WHERE (SELECT COUNT(*) FROM dbo.OrderStatusHistory h WHERE h.OrderId=o.Id)<>1) THROW 51000, 'Invalid order history baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 10) {
+    if ($TargetPhase -in @('008Branding','009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 10) {
         Sql $main "IF (SELECT COUNT(*) FROM dbo.StoreBranding)<>1 OR NOT EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE Id=1 AND LogoReference=N'/images/branding/khatoon-logo.webp' AND ModifiedBy IS NULL) THROW 51000, 'Invalid branding baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder') -and $beforeHistory.Count -lt 11) {
+    if ($TargetPhase -in @('009Social','010DisplayName','010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts') -and $beforeHistory.Count -lt 11) {
         Sql $main "IF EXISTS (SELECT 1 FROM dbo.StoreBranding WHERE InstagramUrl IS NOT NULL OR WhatsAppUrl IS NOT NULL OR YouTubeUrl IS NOT NULL OR RubikaUrl IS NOT NULL) THROW 51000, 'Invalid social links baseline', 1;" | Out-Null
     }
-    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertReviewUpgrade $main $reviewsAlreadyApplied $reviewFingerprint }
-    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPaymentFoundation $main }
-    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertDeliveryUpgrade $main $deliveryAlreadyApplied $deliveryFingerprint }
-    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPayableFoundation $main }
-    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertLiveReviewFoundation $main }
-    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertPublicInformationUpgrade $main $publicInformationAlreadyApplied $publicInformationFingerprint }
-    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertInquiryFoundation $main }
-    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder')) { AssertFulfillmentFoundation $main }
-    if ($TargetPhase -eq '022MinimumOrder') {
+    if ($TargetPhase -in @('010Reviews','011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertReviewUpgrade $main $reviewsAlreadyApplied $reviewFingerprint }
+    if ($TargetPhase -in @('011PaymentFoundation','012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPaymentFoundation $main }
+    if ($TargetPhase -in @('012Delivery','011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertDeliveryUpgrade $main $deliveryAlreadyApplied $deliveryFingerprint }
+    if ($TargetPhase -in @('011Payable','011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPayableFoundation $main }
+    if ($TargetPhase -in @('011ReviewEvidence','013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertLiveReviewFoundation $main }
+    if ($TargetPhase -in @('013PublicInformation','011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertPublicInformationUpgrade $main $publicInformationAlreadyApplied $publicInformationFingerprint }
+    if ($TargetPhase -in @('011InquiryEvidence','012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertInquiryFoundation $main }
+    if ($TargetPhase -in @('012Fulfillment','016Zibal','017Integrity','022MinimumOrder','032StockReceipts')) { AssertFulfillmentFoundation $main }
+    if ($TargetPhase -in @('022MinimumOrder','032StockReceipts')) {
         Sql $main "IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID('dbo.Products') AND name='CK_Products_MinimumOrderQuantity' AND is_disabled=0 AND is_not_trusted=0) OR EXISTS(SELECT 1 FROM dbo.Products WHERE MinimumOrderQuantity<1) THROW 51000, 'Minimum order constraint missing or invalid.',1;" | Out-Null
         $afterMinimum = @(Sql $main 'SELECT Id,MinimumOrderQuantity FROM dbo.Products ORDER BY Id;' | ForEach-Object {"$($_.Id):$($_.MinimumOrderQuantity)"}) -join '|'
         if ($afterMinimum -cne $minimumPolicyBefore) { throw 'Existing product minimum-order data changed unexpectedly.' }
+    }
+    if ($TargetPhase -eq '032StockReceipts') {
+        Sql $main "IF OBJECT_ID('dbo.StockPurchaseReceipts','U') IS NULL OR OBJECT_ID('dbo.StockPurchaseReceiptLines','U') IS NULL OR OBJECT_ID('dbo.PostStockPurchaseReceipt','P') IS NULL OR TYPE_ID('dbo.StockPurchaseReceiptInput') IS NULL THROW 51100,'Stock receipt schema missing.',1;" | Out-Null
+        if($beforeHistory.Count -lt 25) {
+            Sql $main "IF EXISTS(SELECT 1 FROM dbo.StockPurchaseReceipts) OR EXISTS(SELECT 1 FROM dbo.StockPurchaseReceiptLines) THROW 51100,'Unexpected stock receipt backfill.',1;" | Out-Null
+        }
     }
     Sql 'master' ("DBCC CHECKDB (" + (Literal $main) + ") WITH NO_INFOMSGS, ALL_ERRORMSGS;") | Out-Null
     # Machine-specific settings belong to local user secrets, never the tracked repo.

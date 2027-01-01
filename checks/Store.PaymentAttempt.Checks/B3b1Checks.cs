@@ -86,7 +86,7 @@ internal static class B3b1Checks
             db.AddRange(method,manual,pickup,disabled,cap);await db.SaveChangesAsync();
             var methodRevision=method.RowVersion.ToArray();
             await db.Database.MigrateAsync();
-            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==24,"snapshot and twenty-four-migration history agree");
+            Check(!db.Database.HasPendingModelChanges()&&(await db.Database.GetAppliedMigrationsAsync()).Count()==25,"snapshot and twenty-five-migration history agree");
             db.ChangeTracker.Clear();
             Check(await db.OrderDeliverySnapshots.CountAsync()==0&&await db.DeliveryMethods.CountAsync()==5&&
                 (await db.DeliveryMethods.SingleAsync(x=>x.Id==method.Id)).RowVersion.SequenceEqual(methodRevision),"additive migration preserves populated delivery settings");

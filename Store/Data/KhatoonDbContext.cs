@@ -12,6 +12,9 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public DbSet<VariantAttributeValue> VariantAttributeValues => Set<VariantAttributeValue>(); public DbSet<PriceTier> PriceTiers => Set<PriceTier>(); public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<InventoryBalance> InventoryBalances => Set<InventoryBalance>(); public DbSet<InventoryTransaction> InventoryTransactions => Set<InventoryTransaction>();
 
+    public DbSet<StockPurchaseReceipt> StockPurchaseReceipts => Set<StockPurchaseReceipt>();
+    public DbSet<StockPurchaseReceiptLine> StockPurchaseReceiptLines => Set<StockPurchaseReceiptLine>();
+
     public DbSet<DeliveryMethod> DeliveryMethods => Set<DeliveryMethod>();
     public DbSet<DeliveryCoverage> DeliveryCoverages => Set<DeliveryCoverage>();
     public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
@@ -556,6 +559,35 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
                 .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_InventoryTransactions_Warehouses");
         });
 
+        b.Entity<StockPurchaseReceipt>(e =>
+        {
+            e.ToTable("StockPurchaseReceipts", t =>
+            {
+                t.HasCheckConstraint("CK_StockPurchaseReceipts_Supplier","LEN(SupplierName) BETWEEN 1 AND 200 AND (SupplierInvoiceNumber IS NULL OR LEN(SupplierInvoiceNumber) BETWEEN 1 AND 100)");
+                t.HasCheckConstraint("CK_StockPurchaseReceipts_Amounts","LineCount BETWEEN 1 AND 50 AND TotalCostIrr > 0");
+            });
+            e.HasKey(x=>x.OperationId); e.Property(x=>x.OperationId).ValueGeneratedNever();
+            e.Property(x=>x.SupplierName).HasMaxLength(200).IsRequired();
+            e.Property(x=>x.SupplierInvoiceNumber).HasMaxLength(100);
+            e.HasIndex(x=>new{x.PurchaseDate,x.OperationId}).IsDescending(true,false)
+                .HasDatabaseName("IX_StockPurchaseReceipts_PurchaseDate");
+            e.HasOne(x=>x.Administrator).WithMany().HasForeignKey(x=>x.AdministratorId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_StockPurchaseReceipts_AdminUsers");
+        });
+        b.Entity<StockPurchaseReceiptLine>(e =>
+        {
+            e.ToTable("StockPurchaseReceiptLines",t=>t.HasCheckConstraint("CK_StockPurchaseReceiptLines_Values","LineNumber BETWEEN 1 AND 50 AND UnitCostIrr > 0 AND LEN(ProductName)>0 AND LEN(Sku)>0 AND LEN(WarehouseName)>0"));
+            e.HasKey(x=>new{x.OperationId,x.LineNumber});
+            e.Property(x=>x.ProductName).HasMaxLength(400).IsRequired();
+            e.Property(x=>x.Sku).HasMaxLength(200).IsRequired();
+            e.Property(x=>x.WarehouseName).HasMaxLength(400).IsRequired();
+            e.HasIndex(x=>x.MovementId).IsUnique().HasDatabaseName("UQ_StockPurchaseReceiptLines_Movement");
+            e.HasOne(x=>x.Receipt).WithMany(x=>x.Lines).HasForeignKey(x=>x.OperationId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_StockPurchaseReceiptLines_Receipts");
+            e.HasOne(x=>x.Movement).WithMany().HasForeignKey(x=>x.MovementId)
+                .OnDelete(DeleteBehavior.NoAction).HasConstraintName("FK_StockPurchaseReceiptLines_InventoryTransactions");
+        });
+
         foreach (var e in b.Model.GetEntityTypes().Where(x => typeof(AuditedEntity).IsAssignableFrom(x.ClrType)))
         {
             e.FindProperty(nameof(AuditedEntity.Id))!.SetColumnType("bigint");
@@ -568,6 +600,9 @@ public sealed class KhatoonDbContext(DbContextOptions<KhatoonDbContext> options)
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default) { Stamp(); return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken); }
     private void Stamp()
     {
+        if (ChangeTracker.Entries<StockPurchaseReceipt>().Any(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            || ChangeTracker.Entries<StockPurchaseReceiptLine>().Any(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Purchase receipts are immutable and may only be posted atomically.");
         if (ChangeTracker.Entries<InventoryTransaction>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("سوابق گردش موجودی قابل ویرایش یا حذف نیستند.");
         if (ChangeTracker.Entries<OrderFulfillmentEvent>().Any(x=>x.State is EntityState.Modified or EntityState.Deleted))
