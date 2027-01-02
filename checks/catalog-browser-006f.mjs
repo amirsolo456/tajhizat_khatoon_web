@@ -388,17 +388,17 @@ try{
 
         // A fresh synthetic customer login in the same browser ensures an
         // administrator cookie cannot poison customer OTP or public form tokens.
-        await navigate('/customer/login');await evaluate("document.querySelector('[name=Phone]').value='09120000024';true");await click('form button[type="submit"]');
+        await navigate('/customer/login');await evaluate("document.querySelector('[name=Phone]').value='09129950381';true");await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'second synthetic customer OTP');
-        const secondOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000024 ')).at(-1)?.split(' ')[1];assert.match(secondOtp,/^\d{6}$/);
+        const secondOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989129950381 ')).at(-1)?.split(' ')[1];assert.match(secondOtp,/^\d{6}$/);
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(secondOtp)};true`);await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/display-name'&&document.readyState==='complete'"),'second customer verified');
         await click('.display-name-skip-form button[type=submit]');await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'second customer returns to storefront');
         assert.ok(await evaluate(`(async()=>{const r=await fetch('/customer/logout');return r.ok&&r.url.includes('/customer');})()`),'GET logout does not sign out');
 
-        const logoutAppMode=await appMode();await navigate(missingProduct);await openAppSheet('mobile-account');
+        const logoutAppMode=await appMode();await navigate('/');await openAppSheet('mobile-account');
         await click('#mobile-account form[method=post] button[type=submit]');
-        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'standalone missing-product account sheet POST logout');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'standalone glass-home account sheet POST logout');
         await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:logoutAppMode});
         await viewport(1440,900);
         await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'standalone logout preserves administrator session');
