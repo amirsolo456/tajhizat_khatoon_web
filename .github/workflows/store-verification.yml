@@ -614,9 +614,19 @@ jobs:
           if (!$originalBlocked) { throw 'Launcher accepted original database' }
           $beforeConnection = $env:ConnectionStrings__KhatoonEquipmentDb
           $beforeProvider = $env:CustomerAuth__Provider
-          & .\scripts\Start-LocalRehearsal.ps1 -Database $rehearsalName -VerifyOnly -Port 22227
-          if ($env:ConnectionStrings__KhatoonEquipmentDb -ne $beforeConnection -or $env:CustomerAuth__Provider -ne $beforeProvider) { throw 'Launcher leaked environment changes' }
-          Write-Host 'PASS: actual Windows rehearsal login launcher, original DB rejected, scoped environment restored.'
+          # Synthetic inherited live gates should neither reach the isolated launcher
+          # child nor be changed in the caller after it exits. No real merchant.
+          $priorInitiation=$env:Payments__EnableNewCheckout
+          $priorReconcile=$env:Payments__EnableReconciliation
+          try {
+            $env:Payments__EnableNewCheckout='true';$env:Payments__EnableReconciliation='true'
+            & .\scripts\Start-LocalRehearsal.ps1 -Database $rehearsalName -VerifyOnly -Port 22227
+            if ($env:ConnectionStrings__KhatoonEquipmentDb -ne $beforeConnection -or $env:CustomerAuth__Provider -ne $beforeProvider -or $env:Payments__EnableNewCheckout -cne 'true' -or $env:Payments__EnableReconciliation -cne 'true') { throw 'Launcher leaked environment changes' }
+          } finally {
+            $env:Payments__EnableNewCheckout=$priorInitiation
+            $env:Payments__EnableReconciliation=$priorReconcile
+          }
+          Write-Host 'PASS: actual Windows rehearsal login launcher, original DB rejected, inherited live gates isolated, scoped environment restored.'
 
   reliability-backup:
     runs-on: windows-latest
