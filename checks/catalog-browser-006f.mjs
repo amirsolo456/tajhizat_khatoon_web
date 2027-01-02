@@ -371,10 +371,38 @@ try{
         console.log('PASS: 008-F real profile navigation, owner orders desktop/mobile, live countdown, history, cancel confirmation and filtered cancelled list');
 
 
+        // Regression: an authenticated header appears even on a hidden pilot
+        // or missing product (HTTP 404). Its antiforgery token must be issued
+        // under the customer, not the concurrent administrator/anonymous user.
+        const missingProduct='/product/khatoon-payment-test-logout-ci';
+        await viewport(390,844);await navigate(missingProduct);
+        assert.equal(await evaluate("document.title.includes('محصول پیدا نشد')&&!!document.querySelector('.storefront-light-header .store-account-menu')"),true,'missing private product with customer header');
+        assert.equal(await evaluate(`(async()=>{const form=document.querySelector('.store-account-dropdown form');
+            return (await fetch(form.action,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'__RequestVerificationToken=invalid',redirect:'manual'})).status;})()`),400,'tampered logout CSRF is rejected');
+        await navigate(missingProduct);
         await click('[data-store-dropdown=account] summary');await delay(280);
         await click('.store-account-dropdown button[type=submit]');
-        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual header POST logout');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'actual mobile missing-product header POST logout');
         await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'customer logout preserves separate admin session');
+        await navigate('/');assert.ok(await evaluate("!!document.querySelector('.store-account-guest')&&!document.querySelector('.store-account-menu')"),'customer cookie no longer authenticates on public page');
+
+        // A fresh synthetic customer login in the same browser ensures an
+        // administrator cookie cannot poison customer OTP or public form tokens.
+        await navigate('/customer/login');await evaluate("document.querySelector('[name=Phone]').value='09120000024';true");await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/verify'&&document.readyState==='complete'"),'second synthetic customer OTP');
+        const secondOtp=(await readFile(process.env.CustomerAuth__DevelopmentOtpFile,'utf8')).split(/\r?\n/).filter(x=>x.startsWith('+989120000024 ')).at(-1)?.split(' ')[1];assert.match(secondOtp,/^\d{6}$/);
+        await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(secondOtp)};true`);await click('form button[type="submit"]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/display-name'&&document.readyState==='complete'"),'second customer verified');
+        await click('.display-name-skip-form button[type=submit]');await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'second customer returns to storefront');
+        assert.ok(await evaluate(`(async()=>{const r=await fetch('/customer/logout');return r.ok&&r.url.includes('/customer');})()`),'GET logout does not sign out');
+
+        const logoutAppMode=await appMode();await navigate(missingProduct);await openAppSheet('mobile-account');
+        await click('#mobile-account form[method=post] button[type=submit]');
+        await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/login'&&!!document.querySelector('.store-account-guest')"),'standalone missing-product account sheet POST logout');
+        await command('Page.removeScriptToEvaluateOnNewDocument',{identifier:logoutAppMode});
+        await viewport(1440,900);
+        await navigate('/admin/orders');assert.ok(await evaluate("!!document.querySelector('[data-order-count]')"),'standalone logout preserves administrator session');
+        console.log('PASS: authenticated missing/private-product logout from touch and standalone layouts, forged CSRF rejected, GET nonmutating, customer/admin separation');
         for(const width of [1440,390]){
             await viewport(width,width<600?844:900);await navigate('/admin/settings/branding');await layout('admin-branding-'+width,width,true);
             assert.ok(await evaluate("document.querySelectorAll('.branding-preview img').length===2&&!!document.querySelector('[name=Logo][type=file]')&&!!document.querySelector('.admin-logo .store-brand-logo')"),'real branding form and shared admin logo');

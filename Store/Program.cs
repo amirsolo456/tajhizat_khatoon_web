@@ -286,6 +286,26 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 app.UseAuthentication();
+// Razor forms must generate and validate antiforgery tokens under the same
+// identity. The storefront header can show a customer cookie independently of
+// the default administrator scheme; using that default principal on an
+// anonymous product page produces a token that CustomerOnly POST rejects.
+// Scope the customer principal to storefront Razor pages only. Admin/account
+// pages keep Identity; explicit authorization policies and API/media/payment
+// endpoints retain their existing scheme checks.
+app.Use(async (context,next)=>
+{
+    var page=context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()?.ViewEnginePath;
+    if(page is not null &&
+        !page.Equals("/Admin",StringComparison.OrdinalIgnoreCase)&&!page.StartsWith("/Admin/",StringComparison.OrdinalIgnoreCase)&&
+        !page.Equals("/Account",StringComparison.OrdinalIgnoreCase)&&!page.StartsWith("/Account/",StringComparison.OrdinalIgnoreCase))
+    {
+        var customer=await context.AuthenticateAsync(CustomerPhoneAuth.Scheme);
+        context.User=customer.Succeeded&&customer.Principal is not null
+            ?customer.Principal:new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity());
+    }
+    await next();
+});
 app.UseAuthorization();
 app.MapRazorPages();
 app.MapGet("/10830197.txt",(HttpContext context,IWebHostEnvironment environment,CancellationToken ct)=>PublicValidationFile.ReadAsync(context,environment,ct));
