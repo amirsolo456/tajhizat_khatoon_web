@@ -480,7 +480,7 @@ function Assert-KhatoonAppSettings([string]$ApplicationPath) {
                 Stop-KhatoonSafety 'Application-local payment gates must remain disabled before separate activation.'
             }
         }
-        if($payment.PSObject.Properties['Provider'] -and $payment.Provider -cne 'Zarinpal'){Stop-KhatoonSafety 'Application default payment choice must remain disabled.'}
+        if($payment.PSObject.Properties['Provider'] -and $payment.Provider -cnotin @('Zarinpal','Zibal')){Stop-KhatoonSafety 'Unexpected application default payment provider.'}
         if($payment.PSObject.Properties['Zibal']){
             foreach($key in $payment.Zibal.PSObject.Properties){if($key.Name -cne 'Mode'){Stop-KhatoonSafety 'Unexpected application-local Zibal configuration.'}}
             if($payment.Zibal.Mode -cne 'Disabled'){Stop-KhatoonSafety 'Application-local Zibal must remain disabled.'}

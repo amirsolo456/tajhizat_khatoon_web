@@ -94,6 +94,20 @@ try{
         if(Test-KhatoonSqlSourceMatch $bad '.\SQLEXPRESS'){throw 'Unexpected SQL alias accepted.'}
     }
     Write-Host 'PASS: preserve exact shared-memory SQL source; only explicit same local named-instance prefix equivalent.'
+    # Synthetic archived settings: both historical and new selector are accepted
+    # exclusively under the same disabled-package gates; no arbitrary provider.
+    $appFixture=Join-Path $root 'app-settings-fixture'
+    $null=New-Item -ItemType Directory -Path $appFixture
+    $appSettings=@{Storefront=@{IndexingEnabled=$false;CanonicalOrigin=''};CustomerAuth=@{Provider='Disabled'};Orders=@{EnableRehearsal=$false};Catalog=@{SeedDemoData=$false}
+        Payments=@{EnableNewCheckout=$false;EnableReconciliation=$false;ActivationConfirmed=$false;CallbackLoggingReviewed=$false;Provider='Zibal';Zibal=@{Mode='Disabled'};Zarinpal=@{Mode='Disabled'}}}
+    function Write-AppFixture { WriteUtf8 (Join-Path $appFixture 'appsettings.json') ($appSettings|ConvertTo-Json -Depth 8) }
+    Write-AppFixture; Assert-KhatoonAppSettings $appFixture
+    $appSettings.Payments.Provider='Zarinpal';Write-AppFixture;Assert-KhatoonAppSettings $appFixture
+    $appSettings.Payments.Provider='Other';Write-AppFixture;Reject 'unknown provider' {Assert-KhatoonAppSettings $appFixture}
+    $appSettings.Payments.Provider='Zibal';$appSettings.Payments.EnableNewCheckout=$true;Write-AppFixture;Reject 'active checkout in artifact' {Assert-KhatoonAppSettings $appFixture}
+    $appSettings.Payments.EnableNewCheckout=$false;$appSettings.Payments.Zibal.Mode='Live';Write-AppFixture;Reject 'live provider mode in artifact' {Assert-KhatoonAppSettings $appFixture}
+    $appSettings.Payments.Zibal.Mode='Disabled';$appSettings.Payments.Zibal.Merchants=@{};Write-AppFixture;Reject 'merchant binding in artifact' {Assert-KhatoonAppSettings $appFixture}
+    Write-Host 'PASS: new disabled Zibal selector and historical disabled Zarinpal selector; live gates, live mode, unknown selectors and embedded merchant configuration rejected.'
     # Synthetic payment config only: no production credentials, IIS or SQL.
     function ToMockPool($Map) {
         return @($Map.GetEnumerator() | ForEach-Object {@{name=[string]$_.Key;value=[string]$_.Value}})

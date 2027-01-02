@@ -82,6 +82,10 @@ $previewEnv=@{
     'Catalog__SeedDemoData'='false'; 'Database__ApplyPendingMigrations'='false'
     'CustomerAuth__Provider'='Development'; 'CustomerAuth__OtpSecret'=[Convert]::ToBase64String($key)
     'CustomerAuth__DevelopmentOtpFile'=$otpFile; 'Orders__EnableRehearsal'='true'
+    # Keep a development rehearsal independent of any inherited live flags.
+    'Payments__Provider'='Zibal'; 'Payments__EnableNewCheckout'='false'; 'Payments__EnableReconciliation'='false'
+    'Payments__ActivationConfirmed'='false'; 'Payments__CallbackLoggingReviewed'='false'
+    'Payments__PublicCheckoutApproved'='false'; 'Payments__Zibal__Mode'='Disabled'; 'Payments__Zarinpal__Mode'='Disabled'
 }
 $previous=@{}
 $appProcess=$null

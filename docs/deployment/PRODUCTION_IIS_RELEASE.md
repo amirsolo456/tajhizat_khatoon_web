@@ -184,3 +184,73 @@ Parameters: `-ExpectedPhysicalPath` exact known live application path,
 `-VerifiedCiRunId` independently verified successful run, `-ConfirmCiSucceeded`.
 The explicit apply and no-compatible-rollback switches are additional, never
 implied by backup/rehearsal.
+
+
+## Zibal checkout readiness after a verified release
+
+The project selects Zibal by default (both providers remain Disabled, and
+all live gates default false in GitHub and published artifacts). The actual
+reviewed production IIS app-pool environment variables override the
+application defaults; never change the release archive, commit a merchant
+credential, or put active settings in appsettings.Production.json. Older
+genuine inactive releases used the Zarinpal selector: both inactive archive
+selectors are accepted with the same fail-closed checks. Provider selection
+alone does not enable checkout.
+
+### Local checkout (no bank transaction)
+
+Use the existing restored-copy migration procedure in MIGRATION_SAFETY.md,
+then `scripts/Start-LocalRehearsal.ps1 -Database <exact reviewed rehearsal DB name>`.
+The launcher scopes Development, isolated LocalDB, development OTP and
+Orders__EnableRehearsal=true to its child process; it explicitly disables both
+live payment gates and restores the calling environment on completion.
+Sign in with the locally displayed OTP, confirm prices/stock, then select
+**ادامه ثبت سفارش آزمایشی** in the cart. This is intentionally not a live
+payment and the original local/production database is rejected by the launcher.
+Normal VS startup with the primary local database remains nonpaying.
+
+### Production activation (operator procedure, not automatic deployment)
+
+1. Complete verified release/backup, real catalog price review, actual public
+   delivery methods/fees, and owner OTP access. Preserve the existing protected
+   merchant version, callback origin, signing key and reconciliation. Never
+   print secrets or expose the price export on a public route.
+2. With the exact deployed application and its protected production SQL
+   connection supplied only to the local operator process, run
+   `dotnet Store.dll --review-payment-prices` in the deployed app directory.
+   Compare the policy JSON (IRR amounts, all products, tier ranges, delivery
+   rules) with actual business records. The final APPROVED_PRICING_DIGEST line
+   is the exact hash to approve independently; do not approve a mismatched or
+   stale policy automatically. The CLI has no web route, migrations, transport,
+   SMS or writes.
+3. For the restricted pilot, preserve the existing keys/merchant and bind only
+   the approved existing test product, customer and delivery method. Review
+   exactly these IIS app-pool names and values (do not copy literal placeholders):
+   * Payments__Provider=Zibal; Payments__Zarinpal__Mode=Disabled
+   * Payments__Zibal__Mode=Live; Payments__Zibal__CallbackOrigin=https://ariadamkhatoon.com
+   * Payments__Zibal__CurrentVersion=<existing verified merchant version>
+   * Payments__Zibal__Merchants__<same version>__MerchantId=<protected existing merchant>
+   * Payments__Integrity__SigningKey=<existing protected key>; Payments__Integrity__ApprovedPricingDigest=<independently approved exact digest>
+   * Payments__ActivationConfirmed=true; Payments__CallbackLoggingReviewed=true
+   * Payments__EnableReconciliation=true; Payments__PublicCheckoutApproved=false
+   * Payments__Pilot__CustomerId / VariantId / DeliveryMethodId / ProductSlug = verified private fixture identities
+   * Payments__EnableNewCheckout=true only after owner approves restricted live purchase.
+   Save via the protected operator procedure, confirm no additional machine-level
+   payment variables, and verify canonical HTTPS readiness after IIS reload.
+4. Sign in as the one pilot customer, add only the exact private item, confirm
+   quantity and amount, choose its private delivery, and complete one real
+   merchant payment with the owner. Never claim payment from transport/HTTP
+   reachability alone; verify actual callback, frozen amount, receipt, stock,
+   ownership and reconciliation. Do not retry an uncertain payment blindly.
+5. Approve public sale only after the actual test receipt succeeds, approved
+   real prices/stock and delivery rules are available, and independent backup
+   retention is established. Replace the pilot restrictions by removing the
+   entire protected Payments__Pilot subtree and setting
+   Payments__PublicCheckoutApproved=true in the same separately reviewed
+   change. Exactly one of restricted pilot/public mode is required. If checkout
+   must be closed, set Payments__EnableNewCheckout=false; preserve reconciliation,
+   existing merchant version(s), key and audit history. Re-approve the price
+   digest after legitimate pricing/delivery changes before new checkout.
+
+A successful CI artifact is evidence of code readiness, not proof of actual
+merchant activation. No deployment script in the release changes payment gates.
