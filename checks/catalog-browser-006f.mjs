@@ -394,7 +394,7 @@ try{
         await evaluate(`document.querySelector('[name=Code]').value=${JSON.stringify(secondOtp)};true`);await click('form button[type="submit"]');
         await eventually(()=>evaluate("location.pathname.toLowerCase()==='/customer/display-name'&&document.readyState==='complete'"),'second customer verified');
         await click('.display-name-skip-form button[type=submit]');await eventually(()=>evaluate("location.pathname==='/'&&document.readyState==='complete'"),'second customer returns to storefront');
-        assert.ok(await evaluate(`(async()=>{const r=await fetch('/customer/logout');return r.ok&&r.url.includes('/customer');})()`),'GET logout does not sign out');
+        assert.ok(await evaluate(`(async()=>{const r=await fetch('/customer/logout');const path=new URL(r.url).pathname.toLowerCase();return r.ok&&['/customer','/customer/','/customer/index'].includes(path)&&(await r.text()).includes('display-name-settings');})()`),'GET logout does not sign out');
 
         const logoutAppMode=await appMode();await navigate('/');await openAppSheet('mobile-account');
         await click('#mobile-account form[method=post] button[type=submit]');
